@@ -19,8 +19,11 @@ from pymilvus import (
     Milvus,
 )
 
+from .utils import *
+
 milvus_ip = '127.0.0.1'
 milvus_port = '19530'
+milvus_log_file = './database/milvus.log'
 
 fmt = "\n=== {:30} ===\n"
 
@@ -62,10 +65,16 @@ def show_collections_schema(collection_name):
 
 
 def milvus_process_docs(documents, collection_name, overwrite=False):
-    # TODO: Filter out documents that have been processed, which can be achieved using log files.
-    # TODO: use bge to extract the kg elements.
+    # TODO: use bge to generate vector
 
-    # milvus_vector_store = MilvusVectorStore(dim=1536, overwrite=False)
+    # filter documents
+    filter_documents = [doc for doc in documents if not is_file_processed(milvus_log_file, doc.id_)]
+    print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
+    documents = filter_documents
+
+    if len(documents) == 0:
+        return
+
     milvus_vector_store = MilvusVectorStore(dim=1536, collection_name=collection_name, overwrite=overwrite)
     milvus_storage_context = StorageContext.from_defaults(vector_store=milvus_vector_store)
 
@@ -74,4 +83,8 @@ def milvus_process_docs(documents, collection_name, overwrite=False):
         storage_context=milvus_storage_context,
         show_progress=True
     )
+
+    for doc in documents:
+        append_log(milvus_log_file, doc.id_)
+
     return vec_index

@@ -40,8 +40,8 @@ def get_wiki_docs(wiki_pages):
   loader = WikipediaReader()
   wiki_documents = loader.load_data(pages=wiki_pages, auto_suggest=False)
   text_length = [len(wiki.text) for wiki in wiki_documents]
-  text_ids = [len(wiki.id_) for wiki in wiki_documents]
-  doc_ids = [len(wiki.doc_id) for wiki in wiki_documents]
+  text_ids = [wiki.id_ for wiki in wiki_documents]
+  doc_ids = [wiki.doc_id for wiki in wiki_documents]
   logging.info(f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}')
   return wiki_documents
 
@@ -102,20 +102,22 @@ from database.milvus import show_collections_stats
 if __name__ == '__main__':
   logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-  wiki_pages = ["Guardians of the Galaxy Vol. 3",]
+  wiki_pages = ["Guardians of the Galaxy Vol. 3", 'Graph_neural_network']
 
   docs = get_wiki_docs(wiki_pages)
+  # print(docs)
+  # exit(-1)
 
   ##### NebulaGraph
   # nebula_execute_query('MATCH ()-[e]->() RETURN e LIMIT 10')
-  # nebula_process_docs(docs)
-  nebula_show_edges()
+  nebula_process_docs(docs)
+  # nebula_show_edges()
   nebula_count_edges()
 
 
   ##### Milvus
   collection_name = 'test'
-  # milvus_process_docs(docs)
-  show_all_collections()
+  milvus_process_docs(docs, collection_name)
+  # show_all_collections()
   show_collections_stats(collection_name)
-  show_collections_schema(collection_name)
+  # show_collections_schema(collection_name)

@@ -1,5 +1,7 @@
 import os
 
+from .utils import *
+nebula_log_file = './database/nebula.log'
 nebula_server_ip = '127.0.0.1'
 nebula_server_port = '9669'
 
@@ -35,13 +37,22 @@ nebula_store = NebulaGraphStore(
     tags=tags,
 )
 
+fmt = "\n=== {:30} ===\n"
 
 nebula_storage_context = StorageContext.from_defaults(graph_store=nebula_store)
 
 
 def nebula_process_docs(documents, triplets_per_chunk=10, include_embeddings=True):
-    # TODO: Filter out documents that have been processed, which can be achieved using log files.
     # TODO: use rebel to extract the kg elements.
+
+    # filter documents
+    filter_documents = [doc for doc in documents if not is_file_processed(nebula_log_file, doc.id_)]
+    print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
+    documents = filter_documents
+
+    if len(documents) == 0:
+        return
+
     kg_index = KnowledgeGraphIndex.from_documents(
         documents,
         storage_context=nebula_storage_context,
@@ -53,6 +64,10 @@ def nebula_process_docs(documents, triplets_per_chunk=10, include_embeddings=Tru
         include_embeddings=True,
         show_progress=True,
     )
+
+    for doc in documents:
+        append_log(nebula_log_file, doc.id_)
+
     return kg_index
 
 
@@ -80,11 +95,11 @@ def nebula_execute_query(query):
 
 def nebula_count_edges():
     query = 'MATCH (m)-[e]->(n) RETURN COUNT(*)'
-    print(f'###### nebula query:{query}')
+    print(fmt.format(f'count all edges'))
     nebula_execute_query(query)
 
 
 def nebula_show_edges(limits=10):
     query = f'MATCH ()-[e]->() RETURN e LIMIT {limits}'
-    print(f'###### nebula query:{query}')
+    print(fmt.format(f'show all edges'))
     nebula_execute_query(query)
