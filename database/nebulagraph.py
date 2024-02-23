@@ -26,7 +26,7 @@ from nebula3.gclient.net import Connection
 from nebula3.gclient.net.SessionPool import SessionPool
 from nebula3.Config import SessionPoolConfig
 from nebula3.common import *
-from FormatResp import print_resp
+from .FormatResp import print_resp
 
 nebula_store = NebulaGraphStore(
     space_name=space_name,

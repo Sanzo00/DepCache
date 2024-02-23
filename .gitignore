@@ -1,2 +1,9 @@
 # docker images
 volumes/
+
+# python files
+__pycache__/
+
+# local data
+data/
+log/
