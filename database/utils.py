@@ -1,5 +1,8 @@
 import os
 
+fmt = "\n=== {:30} ===\n"
+
+
 def is_file_processed(log_file, doc_id):
     if not os.path.exists(log_file):
         return False
@@ -21,3 +24,8 @@ def append_log(log_file, stuff):
             out.write(f",{stuff}")
         else:
             out.write(stuff)
+
+
+def create_dir(path=None):
+  if path and not os.path.exists(path):
+    os.makedirs(path)            

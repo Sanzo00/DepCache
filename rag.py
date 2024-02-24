@@ -88,15 +88,8 @@ def get_vector_index(data_dir):
   return vector_index
 
 
-from database.nebulagraph import nebula_execute_query
-from database.nebulagraph import nebula_show_edges
-from database.nebulagraph import nebula_count_edges
-from database.nebulagraph import nebula_process_docs
-
-from database.milvus import milvus_process_docs
-from database.milvus import show_all_collections
-from database.milvus import show_collections_schema
-from database.milvus import show_collections_stats
+from database.nebulagraph import NebulaDB
+from database.milvus import MilvusDB
 
 
 if __name__ == '__main__':
@@ -105,19 +98,24 @@ if __name__ == '__main__':
   wiki_pages = ["Guardians of the Galaxy Vol. 3", 'Graph_neural_network']
 
   docs = get_wiki_docs(wiki_pages)
-  # print(docs)
-  # exit(-1)
 
   ##### NebulaGraph
-  # nebula_execute_query('MATCH ()-[e]->() RETURN e LIMIT 10')
-  nebula_process_docs(docs)
-  # nebula_show_edges()
-  nebula_count_edges()
+  nebula_space_name = 'test'
+  nebula_db = NebulaDB(nebula_space_name, './database/nebula.log')
+
+  nebula_db.process_docs(docs)
+  nebula_db.show_edges()
+  nebula_db.count_edges()
 
 
   ##### Milvus
-  collection_name = 'test'
-  milvus_process_docs(docs, collection_name)
-  # show_all_collections()
-  show_collections_stats(collection_name)
-  # show_collections_schema(collection_name)
+  milvus_collection_name = 'test'
+  milvus_dim = 1536
+
+  milvus_db = MilvusDB(milvus_collection_name, milvus_dim, overwrite=False, log_file='./database/milvus.log')
+
+  # milvus_db.process_docs(docs)
+
+  milvus_db.show_all_collections()
+  milvus_db.show_collections_stats()
+  milvus_db.show_collections_schema()
