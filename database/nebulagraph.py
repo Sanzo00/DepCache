@@ -43,6 +43,10 @@ class NebulaDB:
         )
         storage_context = StorageContext.from_defaults(graph_store=nebula_store)
         return nebula_store, storage_context
+    
+
+    def get_storage_context(self):
+        return self.storage_context
 
 
 

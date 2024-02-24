@@ -3,7 +3,7 @@ import sys
 import os
 
 # from openai_env import *
-from openai_env import service_context, chunk_size
+from openai_env import service_context, chunk_size, llm
 # from llama_index.core import download_loader
 
 from llama_index.readers.wikipedia import WikipediaReader
@@ -30,12 +30,6 @@ from llama_index.core import (
 # )
 
 
-
-def create_dir(path=None):
-  if path and not os.path.exists(path):
-    os.makedirs(path)
-
-
 def get_wiki_docs(wiki_pages):
   loader = WikipediaReader()
   wiki_documents = loader.load_data(pages=wiki_pages, auto_suggest=False)
@@ -46,50 +40,13 @@ def get_wiki_docs(wiki_pages):
   return wiki_documents
 
 
-def store_vector_index(docs, data_dir):
-  create_dir(data_dir)
-  try:
-    storage_context = StorageContext.from_defaults(persist_dir=data_dir)
-    vector_index = load_index_from_storage(
-        storage_context=storage_context,
-        service_context=service_context,
-        show_progress=True,
-    )
-    index_loaded = True
-    logging.info(f"vector index alread store to {data_dir}.")
-  except:
-    index_loaded = False
-  
-  if not index_loaded:
-    vector_index = VectorStoreIndex.from_documents(
-      documents=docs,
-      service_context=service_context,
-      show_progress=True,
-    )
-    vector_index.storage_context.persist(persist_dir=data_dir)
-    logging.info(f"vector index store to {data_dir}.")
-  
-  return vector_index
-
-
-
-def get_vector_index(data_dir):
-  try:
-    storage_context = StorageContext.from_defaults(persist_dir=data_dir)
-    vector_index = load_index_from_storage(
-        storage_context=storage_context,
-        service_context=service_context,
-        show_progress=True,
-    )
-    logging.info(f"vector index load from {data_dir}.")
-  except:
-    assert False, "There is no vector_index, please call store_vector_index first!"
-  
-  return vector_index
-
-
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
+
+from llama_index.core.query_engine import RetrieverQueryEngine
+from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
+from llama_index.core.utils import print_text
+
 
 
 if __name__ == '__main__':
@@ -97,25 +54,51 @@ if __name__ == '__main__':
 
   wiki_pages = ["Guardians of the Galaxy Vol. 3", 'Graph_neural_network']
 
-  docs = get_wiki_docs(wiki_pages)
 
   ##### NebulaGraph
   nebula_space_name = 'test'
   nebula_db = NebulaDB(nebula_space_name, './database/nebula.log')
 
-  nebula_db.process_docs(docs)
-  nebula_db.show_edges()
-  nebula_db.count_edges()
-
-
   ##### Milvus
   milvus_collection_name = 'test'
   milvus_dim = 1536
-
   milvus_db = MilvusDB(milvus_collection_name, milvus_dim, overwrite=False, log_file='./database/milvus.log')
 
+  # docs = get_wiki_docs(wiki_pages)
+  # nebula_db.process_docs(docs)
   # milvus_db.process_docs(docs)
+
+
+  nebula_db.show_edges()
+  nebula_db.count_edges()
 
   milvus_db.show_all_collections()
   milvus_db.show_collections_stats()
-  milvus_db.show_collections_schema()
+  # milvus_db.show_collections_schema()
+
+
+  question = "Tell me about Peter Quill?"
+
+
+  nebula_storage_context = nebula_db.get_storage_context()
+  graph_rag_retriever = KnowledgeGraphRAGRetriever(
+      storage_context=nebula_storage_context,
+      service_context=service_context,
+      llm=llm,
+      graph_traversal_depth=2,
+      retriever_mode='keyword',
+  )
+  kg_rag_query_engine = RetrieverQueryEngine.from_args(
+      graph_rag_retriever, service_context=service_context
+  )
+
+  graph_response = kg_rag_query_engine.query(question)
+  print_text(f'question: {question}\ngraph_response: {graph_response}\n', color='blue')
+
+
+  milvus_vector_index = milvus_db.get_vector_index()
+  milvus_query_engine = milvus_vector_index.as_query_engine()
+
+  vector_response = milvus_query_engine.query(question)
+  
+  print_text(f'question: {question}\nvector_response: {vector_response}\n', color='blue')

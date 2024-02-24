@@ -5,7 +5,10 @@ import sys
 # logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
 # logging.getLogger().addHandler(logging.StreamHandler(stream=sys.stdout))
 
-from llama_index.legacy.vector_stores.milvus import MilvusVectorStore
+# from llama_index.legacy.vector_stores.milvus import MilvusVectorStore
+from llama_index.vector_stores.milvus import MilvusVectorStore
+
+
 from llama_index.core import (
   VectorStoreIndex, 
   SimpleDirectoryReader, 
@@ -45,6 +48,9 @@ class MilvusDB:
         )
         self.storage_context = StorageContext.from_defaults(vector_store=self.store)
             
+    def get_vector_index(self):
+        vector_index = VectorStoreIndex.from_vector_store(vector_store=self.store)
+        return vector_index
 
     def show_all_collections(self):
         print(fmt.format('all collections name'))
@@ -84,6 +90,3 @@ class MilvusDB:
             append_log(self.log_file, doc.id_)
 
         return vec_index
-
-
-
