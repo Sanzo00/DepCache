@@ -3,8 +3,7 @@ import sys
 import os
 
 # from llama_index.core import download_loader
-from utils.openai_env import service_context, chunk_size, llm
-from llama_index.core.retrievers import BaseRetriever, VectorIndexRetriever, KGTableRetriever
+from utils.openai_env import OpenAIEnv
 from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core import (
     download_loader,
@@ -39,53 +38,50 @@ def get_wiki_docs(wiki_pages):
 if __name__ == '__main__':
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-    wiki_pages = ["Guardians of the Galaxy Vol. 3", 'Graph_neural_network']
-
-    ##### NebulaGraph
     nebula_space_name = 'test'
-    nebula_db = NebulaDB(nebula_space_name, './database/nebula.log')
+    milvus_collection_name = 'test'
+
+    ##### NebulaGraphOpenAIEnv
+    nebula_db = NebulaDB(nebula_space_name)
+    # nebula_db.clear()
+    # nebula_db.show_edges()
+    nebula_db.count_edges()
 
     ##### Milvus
-    milvus_collection_name = 'test'
     milvus_dim = 1536
-    milvus_db = MilvusDB(milvus_collection_name,
-                         milvus_dim,
-                         overwrite=False,
-                         log_file='./database/milvus.log')
-
-    # docs = get_wiki_docs(wiki_pages)
-    # nebula_db.process_docs(docs)
-    # milvus_db.process_docs(docs)
-
-    nebula_db.show_edges()
-    nebula_db.count_edges()
+    milvus_db = MilvusDB(
+        milvus_collection_name,
+        milvus_dim,
+        overwrite=False,
+    )
 
     milvus_db.show_all_collections()
     milvus_db.show_collections_stats()
-    # milvus_db.show_collections_schema()
+    # milvus_db.clear()
+
+    wiki_pages = ["Guardians of the Galaxy Vol. 3"]
+
+    current_directory = os.getcwd()
+    graph_data_dir = os.path.join(current_directory, './data/storage_graph')
+    vector_data_dir = os.path.join(current_directory, './data/storage_vector')
+
+    print(f'graph_data_dir: {graph_data_dir}')
+    print(f'vector_data_dir: {vector_data_dir}')
+
+    openai_env = OpenAIEnv()
+
+    docs = get_wiki_docs(wiki_pages)
+    kg_index = nebula_db.process_docs(docs, data_dir=graph_data_dir)
+    vector_index = milvus_db.process_docs(docs, data_dir=vector_data_dir)
+
+    kg_query_engine = kg_index.as_query_engine()
+    vector_query_engine = vector_index.as_query_engine()
 
     question = "Tell me about Peter Quill?"
+    print_text(f'question: {question}\n')
 
-    nebula_storage_context = nebula_db.get_storage_context()
-    graph_rag_retriever = KnowledgeGraphRAGRetriever(
-        storage_context=nebula_storage_context,
-        service_context=service_context,
-        llm=llm,
-        graph_traversal_depth=2,
-        retriever_mode='keyword',
-        verbose=True,
-    )
-    kg_rag_query_engine = RetrieverQueryEngine.from_args(
-        graph_rag_retriever, service_context=service_context)
+    graph_response = kg_query_engine.query(question)
+    print_text(f'graph_response: {graph_response}\n', color='blue')
 
-    graph_response = kg_rag_query_engine.query(question)
-    print_text(f'question: {question}\ngraph_response: {graph_response}\n',
-               color='blue')
-
-    milvus_vector_index = milvus_db.get_vector_index()
-    milvus_query_engine = milvus_vector_index.as_query_engine()
-
-    vector_response = milvus_query_engine.query(question)
-
-    print_text(f'question: {question}\nvector_response: {vector_response}\n',
-               color='blue')
+    vector_response = vector_query_engine.query(question)
+    print_text(f'vector_response: {vector_response}\n', color='blue')
