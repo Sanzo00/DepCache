@@ -1,7 +1,5 @@
 import os
 
-fmt = "\n=== {:30} ===\n"
-
 
 def is_file_processed(log_file, doc_id):
     if not os.path.exists(log_file):
@@ -15,7 +13,7 @@ def is_file_processed(log_file, doc_id):
     else:
         processed_ids = set()
 
-    return doc_id in processed_ids  
+    return doc_id in processed_ids
 
 
 def append_log(log_file, stuff):
@@ -27,5 +25,5 @@ def append_log(log_file, stuff):
 
 
 def create_dir(path=None):
-  if path and not os.path.exists(path):
-    os.makedirs(path)            
+    if path and not os.path.exists(path):
+        os.makedirs(path)
