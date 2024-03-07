@@ -1,0 +1,5 @@
+# for format.sh
+yapf==0.40.2  # Specify the desired version
+codespell==2.2.6  # Specify the desired version
+mypy==1.8.0  # Specify the desired version
+ruff==0.3.1  # Specify the desired version
