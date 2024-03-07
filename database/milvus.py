@@ -8,6 +8,10 @@ import sys
 # from llama_index.legacy.vector_stores.milvus import MilvusVectorStore
 from llama_index.vector_stores.milvus import MilvusVectorStore
 
+import sys
+# sys.path.append('..')
+# from utils.openai_env import service_context
+
 
 from llama_index.core import (
   VectorStoreIndex, 
@@ -67,26 +71,58 @@ class MilvusDB:
         ret = self.client.describe_collection(self.collection_name)
         print(ret)
 
+    def clear(self):
+        print(fmt.format(f'clear collection {self.collection_name}'))
+        ret = self.client.drop_collection(self.collection_name)
 
     def process_docs(self, documents):
         # TODO: use bge to generate vector
 
         # filter documents
-        filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
-        print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
-        documents = filter_documents
+        # filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
+        # print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
+        # documents = filter_documents
 
-        if len(documents) == 0:
-            return
+        # if len(documents) == 0:
+        #     return
 
 
-        vec_index = VectorStoreIndex.from_documents(
-            documents,
-            storage_context=self.storage_context,
-            show_progress=True
-        )
+        # vec_index = VectorStoreIndex.from_documents(
+        #     documents,
+        #     storage_context=self.storage_context,
+        #     show_progress=True
+        # )
 
-        for doc in documents:
-            append_log(self.log_file, doc.id_)
+        # for doc in documents:
+        #     append_log(self.log_file, doc.id_)
 
-        return vec_index
+        # return vec_index
+    
+        data_dir = './storage_vector'
+        try:
+            storage_context = StorageContext.from_defaults(persist_dir=data_dir, vector_store=self.store)
+            vector_index = load_index_from_storage(
+                storage_context=storage_context,
+                # service_context=service_context,
+                show_progress=True,
+            )
+            index_loaded = True
+            print(f"vector index load from {data_dir}.")
+        except:
+            index_loaded = False
+        
+        if not index_loaded:
+            vector_index = VectorStoreIndex.from_documents(
+                documents=documents,
+                # service_context=service_context,
+                show_progress=True,
+                storage_context=self.storage_context,
+            )
+            vector_index.storage_context.persist(persist_dir=data_dir)
+            print(f"vector index store to {data_dir}.")
+        return vector_index
+
+
+
+if __name__ == '__main__':
+    print('hello')

@@ -10,9 +10,16 @@ from nebula3.gclient.net import Connection
 from nebula3.gclient.net.SessionPool import SessionPool
 from nebula3.Config import SessionPoolConfig
 from nebula3.common import *
-from .FormatResp import print_resp
 
-from .utils import *
+# import sys
+# sys.path.append('.')
+# sys.path.append('..')
+
+from database.FormatResp import print_resp
+from database.utils import *
+
+# from utils.openai_env import service_context
+from llama_index.core import load_index_from_storage
 
 
 class NebulaDB:
@@ -47,40 +54,77 @@ class NebulaDB:
 
     def get_storage_context(self):
         return self.storage_context
-
-
+    
+    def get_index(self):
+        return load_index_from_storage(self.storage_context)
 
     def process_docs(self, documents, triplets_per_chunk=10, include_embeddings=True):
 
         # TODO: use rebel to extract the kg elements.
 
         # filter documents
-        filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
-        print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
-        documents = filter_documents
+        # filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
+        # print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
+        # documents = filter_documents
 
-        if len(documents) == 0:
-            return
+        # if len(documents) == 0:
+        #     return
 
-        kg_index = KnowledgeGraphIndex.from_documents(
-            documents,
-            storage_context=self.storage_context,
-            max_triplets_per_chunk=triplets_per_chunk,
-            space_name=self.space_name,
-            edge_types=self.edge_types,
-            rel_prop_names=self.rel_prop_names,
-            tags=self.tags,
-            include_embeddings=True,
-            show_progress=True,
-        )
+        # kg_index = KnowledgeGraphIndex.from_documents(
+        #     documents,
+        #     storage_context=self.storage_context,
+        #     max_triplets_per_chunk=triplets_per_chunk,
+        #     space_name=self.space_name,
+        #     edge_types=self.edge_types,
+        #     rel_prop_names=self.rel_prop_names,
+        #     tags=self.tags,
+        #     include_embeddings=True,
+        #     show_progress=True,
+        # )
 
-        for doc in documents:
-            append_log(self.log_file, doc.id_)
+        data_dir = "./storage_graph"
+
+        try:
+            storage_context = StorageContext.from_defaults(persist_dir=data_dir, graph_store=self.store)
+            kg_index = load_index_from_storage(
+                storage_context=storage_context,
+                # service_context=service_context,
+                max_triplets_per_chunk=triplets_per_chunk,
+                space_name=self.space_name,
+                edge_types=self.edge_types,
+                rel_prop_names=self.rel_prop_names,
+                tags=self.tags,
+                verbose=True,
+                show_progress=True,
+            )
+            index_loaded = True
+            print(f"graph index load from {data_dir}.")
+        except:
+            index_loaded = False
+        
+        if not index_loaded:
+            kg_index = KnowledgeGraphIndex.from_documents(
+                documents,
+                storage_context=self.storage_context,
+                # service_context=service_context,
+                max_triplets_per_chunk=triplets_per_chunk,
+                space_name=self.space_name,
+                edge_types=self.edge_types,
+                rel_prop_names=self.rel_prop_names,
+                tags=self.tags,
+                include_embeddings=True,
+                show_progress=True,
+            )
+            kg_index.storage_context.persist(persist_dir=data_dir)
+            print(f"kg index store to {data_dir}.")
+
+        # for doc in documents:
+        #     append_log(self.log_file, doc.id_)
 
         return kg_index
     
 
-    def query(self, query_str):
+    def query(self, query_str, verbose=True):
         try:
             config = SessionPoolConfig()
             conn = Connection()
@@ -93,7 +137,8 @@ class NebulaDB:
             
             resp = session_pool.execute(query_str)
             assert resp.is_succeeded(), resp.error_msg()
-            print_resp(resp)
+            if verbose:
+                print_resp(resp)
             
         except Exception as x:
             import traceback
@@ -111,3 +156,33 @@ class NebulaDB:
         query = f'MATCH ()-[e]->() RETURN e LIMIT {limits}'
         print(fmt.format(f'show all edges'))
         self.query(query)
+
+    def clear(self):
+        query = f'CLEAR SPACE {self.space_name};'
+        print(fmt.format(f'clear space {self.space_name}'))
+        self.query(query, verbose=False)
+
+
+
+
+# CREATE SPACE llamaindex(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);
+# :sleep 10;
+# USE llamaindex;
+# CREATE TAG entity(name string);
+# CREATE EDGE relationship(relationship string);
+# :sleep 10;
+# CREATE TAG INDEX entity_index ON entity(name(256));
+        
+
+
+if __name__ == '__main__':
+    print('hello')
+
+    space_name = 'test'
+    db = NebulaDB(space_name)
+    db.show_edges()
+    db.count_edges()
+
+    db.clear()
+    db.count_edges()
+

@@ -9,3 +9,4 @@ data/
 log/
 nebula.log
 milvus.log
+storage_*/
