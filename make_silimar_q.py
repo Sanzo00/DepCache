@@ -5,6 +5,7 @@ from llama_index_client import OpenAiEmbedding
 from llama_index.core import PromptTemplate
 
 from llama_index.llms.openai import OpenAI
+import json
 
 # from llama_index.core import download_loader
 from utils.openai_env import OpenAIEnv
@@ -78,6 +79,37 @@ if __name__ == '__main__':
     print(prompt)
 
     print("LLM Output:")
-    print(llm.complete(prompt).text)
+    answer = llm.complete(prompt).text
+    print(answer)
+
+    qa_pairs = answer.strip().split('\n\n')
+
+    # 解析问题和答案，构造JSON结构
+    qa_list = []
+    for i, qa in enumerate(qa_pairs, start=1):
+        lines = qa.split('\n')
+        user_line = lines[0]
+        answer_line = lines[1] if len(lines) > 1 else ''
+        
+        # 提取问题和答案文本
+        user_question = user_line.split(': ', 1)[1] if ': ' in user_line else ''
+        answer_text = answer_line.split(': ', 1)[1] if ': ' in answer_line else ''
+        
+        # 构造字典
+        qa_dict = {
+            "id": i,
+            "user": user_question,
+            "answer": answer_text
+        }
+        qa_list.append(qa_dict)
+
+    # 指定要保存JSON数据的文件路径
+    file_path = 'qa_data.json'
+
+    # 将数据写入JSON文件
+    with open(file_path, 'w', encoding='utf-8') as f:
+        json.dump(qa_list, f, ensure_ascii=False, indent=4)
+
+    print(f"Data has been successfully saved to {file_path}")
         
 
