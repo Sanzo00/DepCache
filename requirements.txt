@@ -2,6 +2,11 @@ nebula3-python==3.5.0
 pymilvus==2.3.6
 prettytable==3.10.0
 wikipedia==1.4.0
+transformers==4.38.2
+torch==1.12.1+cu113
+# torchvision==0.13.1+cu113
+# torchaudio==0.12.1
+
 
 llama-index==0.10.10
 llama-index-readers-wikipedia==0.1.2

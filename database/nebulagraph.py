@@ -67,7 +67,8 @@ class NebulaDB:
                      documents,
                      triplets_per_chunk=10,
                      include_embeddings=True,
-                     data_dir='./storage_graph'):
+                     data_dir='./storage_graph',
+                     extract_fn=None):
 
         # TODO: use rebel to extract the kg elements.
 
@@ -114,6 +115,7 @@ class NebulaDB:
             kg_index = KnowledgeGraphIndex.from_documents(
                 documents,
                 storage_context=self.storage_context,
+                kg_triplet_extract_fn=extract_fn,
                 # service_context=service_context,
                 max_triplets_per_chunk=triplets_per_chunk,
                 space_name=self.space_name,

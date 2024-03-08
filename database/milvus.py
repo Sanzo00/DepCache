@@ -5,6 +5,7 @@
 
 # from llama_index.legacy.vector_stores.milvus import MilvusVectorStore
 from llama_index.vector_stores.milvus import MilvusVectorStore
+import time
 
 # import sys
 # sys.path.append('..')
@@ -18,14 +19,19 @@ from llama_index.core import (
     load_index_from_storage,
 )
 
+import logging
+
 from pymilvus import (
-    # connections,
-    # utility,
-    # FieldSchema,
-    # CollectionSchema,
-    # DataType,
-    # Collection,
-    Milvus, )
+    connections,
+    utility,
+    FieldSchema,
+    CollectionSchema,
+    DataType,
+    Collection,
+    Milvus,
+    MilvusClient,
+    Connections,
+)
 
 # from utils import *
 
@@ -40,7 +46,10 @@ class MilvusDB:
                  overwrite=False,
                  server_ip='127.0.0.1',
                  server_port='19530',
-                 log_file='./database/milvus.log'):
+                 log_file='./database/milvus.log',
+                 store=False,
+                 verbose=False,
+                 metric='COSINE'):
         self.collection_name = collection_name
         self.dim = dim
         self.overwrite = overwrite
@@ -49,7 +58,20 @@ class MilvusDB:
         self.log_file = log_file
 
         self.client = Milvus(server_ip, server_port)
+        # self.client = MilvusClient()
 
+        self.store = None
+        self.storage_context = None
+        self.db = None
+        self.verbose = verbose
+        self.metric = metric
+
+        connections.connect("default", host="localhost", port="19530")
+
+        if store:
+            self.init_store()
+
+    def init_store(self):
         self.store = MilvusVectorStore(dim=self.dim,
                                        collection_name=self.collection_name,
                                        overwrite=self.overwrite)
@@ -69,6 +91,8 @@ class MilvusDB:
     def show_collections_stats(self):
         print(fmt.format(f'stat of {self.collection_name}'))
         ret = self.client.get_collection_stats(self.collection_name)
+        # ret = self.client.num_entities(self.collection_name)
+
         print(ret)
 
     def show_collections_schema(self):
@@ -76,10 +100,112 @@ class MilvusDB:
         ret = self.client.describe_collection(self.collection_name)
         print(ret)
 
+    # def insert(self, embedding):
+    #     self.client.insert(self.collection_name, embedding)
+
+    def insert(self, entities):
+        time_s = time.time()
+        # self.client.insert(self.collection_name, entities)
+        self.db.insert(entities)
+        time_e = time.time()
+        if self.verbose:
+            print(f'insert cost {time_e - time_s}')
+
+        self.db.load()
+
+    def search(self, embedding, limit=3):
+        # self.db.load()
+        # time_s = time.time()
+        # self.db.flush()
+        # time_e = time.time()
+        # print(f'time cost {time_e - time_s:.3f}')
+        search_params = {
+            "metric_type": self.metric,
+            "params": {
+                "nprobe": 10
+            },
+        }
+        start_time = time.time()
+        result = self.db.search(embedding, "vec", search_params, limit=limit)
+        end_time = time.time()
+
+        # logging.info(f'embedding {embedding}, search cost {end_time-start_time:.3f}')
+
+        # print(type(result), type(result[0]), type(result[0][0]))
+
+        distance = [hit.distance for hits in result for hit in hits]
+        pk = [hit.pk for hits in result for hit in hits]
+
+        if self.verbose:
+            print(f'search cost {end_time-start_time:.3f}')
+
+        # for hits in result:
+        #     print(hits)
+        #     for hit in hits:
+        #         print(f"hit: {hit}, random field: {hit.entity.get('distance')}, {hit.distance}")
+
+        return pk, distance
+
     def clear(self):
         print(fmt.format(f'clear collection {self.collection_name}'))
         ret = self.client.drop_collection(self.collection_name)
         return ret
+
+    def create(self):
+
+        # connections.connect("default", host="localhost", port="19530")
+
+        if self.overwrite and self.collection_name in self.client.list_collections(
+        ):
+            self.client.drop_collection(self.collection_name)
+
+        # fields = [
+        #     FieldSchema(name="pk", dtype=DataType.INT64, is_primary=True, auto_id=False),
+        #     # FieldSchema(name="random", dtype=DataType.DOUBLE),
+        #     FieldSchema(name="vec", dtype=DataType.FLOAT_VECTOR, dim=self.dim)
+        # ]
+
+        fields = {
+            "fields": [{
+                "name": "pk",
+                "type": DataType.INT64,
+                "is_primary": True
+            }, {
+                "name": "vec",
+                "type": DataType.FLOAT_VECTOR,
+                "params": {
+                    "dim": self.dim
+                }
+            }],
+            "auto_id":
+            False
+        }
+
+        self.client.create_collection(self.collection_name,
+                                      fields,
+                                      consistency_level="Strong")
+
+        index = {
+            "index_type": "IVF_FLAT",
+            "metric_type": self.metric,
+            "params": {
+                "nlist": 128
+            },
+        }
+        # self.db.create_index("embeddings", index)
+
+        # schema = CollectionSchema(fields, "customize schema")
+
+        # self.db = Collection(self.collection_name, schema)
+
+        self.client.create_index(self.collection_name, 'vec', index)
+
+        # print(Connections().list_connections)
+
+        # print('has', self.client.has_collection(self.collection_name))
+
+        self.db = Collection(self.collection_name, consistency_level="Strong")
+        self.db.load()
 
     def process_docs(self, documents, data_dir='./storage_vector'):
         # TODO: use bge to generate vector
@@ -128,4 +254,28 @@ class MilvusDB:
 
 
 if __name__ == '__main__':
-    print('hello')
+
+    vector_db = MilvusDB('cache', 4, overwrite=True, metric='COSINE')
+
+    vector_db.create()
+    print("create done!")
+
+    print(f'schema {vector_db.db.schema}')
+
+    vector_db.show_collections_stats()
+    pk, dis = vector_db.search([[1, 1, 1, 1]], limit=10)
+    print(f'pk {pk}, dis {dis}')
+
+    vector_db.insert([[1], [[1, 1, 1, 1]]])
+    vector_db.insert([[2], [[2, 2, 2, 2]]])
+    vector_db.insert([[3], [[3, 3, 3, 3]]])
+    pk, dis = vector_db.search([[1, 1, 1, 1]], limit=10)
+    print(f'pk {pk}, dis {dis}')
+
+    vector_db.insert([[5, 6, 7, 8],
+                      [[5, 5, 5, 5], [6, 6, 6, 6], [7, 7, 7, 7], [8, 8, 8,
+                                                                  8]]])
+    pk, dis = vector_db.search([[7, 7, 7, 7]], limit=10)
+    print(f'pk {pk}, dis {dis}')
+
+    vector_db.show_collections_stats()

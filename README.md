@@ -6,7 +6,7 @@
 
 ```bash
 # install python package
-pip install -r requirements.txt
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu113
 
 # setup enviroments
 ## export project_dir into PYTHONPATH
