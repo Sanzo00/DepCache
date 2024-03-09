@@ -10,7 +10,7 @@ pip install -r requirements.txt --extra-index-url https://download.pytorch.org/w
 
 # setup enviroments
 ## export project_dir into PYTHONPATH
-export PYTHONPATH=$PYTHONPATH:/your/path/rag_cache
+export PYTHONPATH=$PYTHONPATH:/your/path/rag-cache
 ```
 
 

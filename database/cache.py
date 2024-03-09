@@ -102,7 +102,7 @@ if __name__ == '__main__':
     def retrieve_nodes(query):
         return [query, query]
 
-    cache = SimilarCache(retrieve_nodes)
+    cache = SimilarCache('test_cache', retrieve_nodes)
 
     query = "hello world"
     embed = cache.get_embedding(query)
