@@ -6,9 +6,11 @@ from llama_index.core import KnowledgeGraphIndex
 from llama_index.legacy.graph_stores.nebulagraph import NebulaGraphStore
 
 # from nebula3.common.ttypes import ErrorCode
-from nebula3.gclient.net import Connection
-from nebula3.gclient.net.SessionPool import SessionPool
-from nebula3.Config import SessionPoolConfig
+# from nebula3.gclient.net import Connection
+# from nebula3.gclient.net.SessionPool import SessionPool
+# from nebula3.Config import SessionPoolConfig
+from nebula3.gclient.net import ConnectionPool
+from nebula3.Config import Config
 # from nebula3.common import *
 
 # import sys
@@ -24,13 +26,74 @@ from llama_index.core import load_index_from_storage
 fmt = "\n=== {:30} ===\n"
 
 
+class NebulaClient:
+
+    def __init__(self):
+        config = Config()
+        config.max_connection_pool_size = 10
+
+        self.connection_pool = ConnectionPool()
+        ok = self.connection_pool.init([('127.0.0.1', 9669)], config)
+        assert ok
+
+        self.session = self.connection_pool.get_session('root', 'nebula')
+
+    def __del__(self):
+        self.session.release()
+        self.connection_pool.close()
+
+    def create_space(self, space_name):
+        self.session.execute(
+            f'CREATE SPACE IF NOT EXISTS {space_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);'
+        )
+        self.session.execute(
+            f'USE {space_name}; CREATE TAG IF NOT EXISTS entity(name string);')
+        self.session.execute(
+            f'USE {space_name}; CREATE EDGE IF NOT EXISTS relationship(relationship string);'
+        )
+        self.session.execute(
+            f'USE {space_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));'
+        )
+
+    def drop_space(self, space_name):
+        if not isinstance(space_name, list):
+            space_name = [space_name]
+        for space in space_name:
+            self.session.execute(f'drop space {space}')
+
+    def info(self, space_name):
+        result = self.session.execute(
+            f'use {space_name}; submit job stats; show stats;')
+        print(result)
+        print_resp(result)
+
+    def count_edges(self, space_name):
+        result = self.session.execute(
+            f'use {space_name}; MATCH (m)-[e]->(n) RETURN COUNT(*);')
+        print_resp(result)
+
+    def show_space(self):
+        result = self.session.execute('SHOW SPACES;')
+        print_resp(result)
+
+    def show_edges(self, space_name, limits):
+        result = self.session.execute(
+            f'use {space_name}; MATCH ()-[e]->() RETURN e LIMIT {limits};')
+        print_resp(result)
+
+    def clear(self, space_name):
+        query = f'CLEAR SPACE {space_name};'
+        self.session.execute(query)
+
+
 class NebulaDB:
 
     def __init__(self,
                  space_name,
                  log_file='./database/nebula.log',
                  server_ip='127.0.0.1',
-                 server_port='9669'):
+                 server_port='9669',
+                 create=False):
         self.log_file = log_file
         self.server_ip = server_ip
         self.server_port = server_port
@@ -44,7 +107,17 @@ class NebulaDB:
         self.rel_prop_names = ['relationship']
         self.tags = ['entity']
 
-        self.store, self.storage_context = self.init_nebula_store()
+        self.client = NebulaClient()
+
+        try:
+            self.store, self.storage_context = self.init_nebula_store()
+        except Exception:
+            print(
+                f'please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n'
+            )
+
+    def __del__(self):
+        pass
 
     def init_nebula_store(self):
         nebula_store = NebulaGraphStore(
@@ -133,59 +206,47 @@ class NebulaDB:
 
         return kg_index
 
-    def query(self, query_str, verbose=True):
-        try:
-            config = SessionPoolConfig()
-            conn = Connection()
-            conn.open(self.server_ip, self.server_port, 1000)
-            auth_result = conn.authenticate('root', 'nebula')
-            assert auth_result.get_session_id() != 0
+    def drop(self):
+        self.client.drop_space(self.space_name)
 
-            session_pool = SessionPool('root', 'nebula', self.space_name,
-                                       [(self.server_ip, self.server_port)])
-            assert session_pool.init(config)
-
-            resp = session_pool.execute(query_str)
-            assert resp.is_succeeded(), resp.error_msg()
-            if verbose:
-                print_resp(resp)
-
-        except Exception:
-            import traceback
-            print(traceback.format_exc())
-            exit(1)
+    def info(self):
+        self.client.info(self.space_name)
 
     def count_edges(self):
-        query = 'MATCH (m)-[e]->(n) RETURN COUNT(*)'
-        print(fmt.format('count all edges'))
-        self.query(query)
+        self.client.count_edges(self.space_name)
 
     def show_edges(self, limits=10):
-        query = f'MATCH ()-[e]->() RETURN e LIMIT {limits}'
-        print(fmt.format('show all edges'))
-        self.query(query)
+        self.client.show_edges(self.space_name, limits)
 
     def clear(self):
-        query = f'CLEAR SPACE {self.space_name};'
-        print(fmt.format(f'clear space {self.space_name}'))
-        self.query(query, verbose=False)
+        self.client.clear(self.space_name)
 
+    def show_space(self):
+        self.client.show_space()
 
-# CREATE SPACE llamaindex(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);
-# :sleep 10;
-# USE llamaindex;
-# CREATE TAG entity(name string);
-# CREATE EDGE relationship(relationship string);
-# :sleep 10;
-# CREATE TAG INDEX entity_index ON entity(name(256));
 
 if __name__ == '__main__':
-    print('hello')
+    client = NebulaClient()
 
-    space_name = 'test'
-    db = NebulaDB(space_name)
-    db.show_edges()
-    db.count_edges()
+    # # create space
+    # client.create_space('test')
+    # client.show_space()
+    # exit(0)
 
-    db.clear()
-    db.count_edges()
+    # # drop space
+    # client.drop_space('test')
+
+    # client usage
+    space_name = 'llamaindex'
+    client.show_space()
+    client.info(space_name)
+    client.count_edges(space_name)
+    client.show_edges(space_name, 5)
+
+    # space_name = 'test'
+    # # db = NebulaDB(space_name, create=False)
+    # db = NebulaDB(space_name)
+    # db.info()
+    # db.count_edges()
+    # db.show_edges()
+    # db.show_space()
