@@ -33,12 +33,25 @@ class SimilarCache:
         self.capacity = capacity
         self.verbose = verbose
         self.retrieve_nodes = retrieve_nodes
+        self.cache_hit = 0
 
     # Transfer query into embedding
     def get_embedding(self, query_str):
         embedding = self.embed_model.get_text_embedding(query_str)
         # embedding = [1,2,3,4]
         return embedding
+
+    def clear(self):
+
+        self.cache_db.show_collections_stats()
+        print(f'cache_lru: {len(self.cache_lru)}, cache_hit: {self.cahce_hit}')
+
+        self.cache_hit = 0
+        self.cache_lru.clear()
+        self.cache_db.clear()
+
+        self.cache_db.show_collections_stats()
+        print(f'cache_lru: {len(self.cache_lru)}, cache_hit: {self.cahce_hit}')
 
     def info(self):
         print(
@@ -56,6 +69,9 @@ class SimilarCache:
     #         self.cache_lru[embedding] = retrieve_nodes()
     #     return self.cache_lru[embedding]
 
+    def get_cahce_hit(self):
+        return self.cache_hit
+
     def search_nodes(self, query_str, threshold=0.8):
         if self.verbose:
             print(f'\n#####query: {query_str}')
@@ -72,6 +88,7 @@ class SimilarCache:
         # Update cache and kv based on the similar_embedding results
         if id is not None:
             self.cache_lru.move_to_end(id)
+            self.cache_hit += 1
         else:
             if self.verbose:
                 print(f'query_embedding has no similar embedding')
@@ -95,6 +112,28 @@ class SimilarCache:
             print(f'similar_nodes: {similar_nodes}')
 
         return similar_nodes
+
+    def test_similar(self, query_str):
+        if self.verbose:
+            print(f'\n#####query: {query_str}')
+        # First, get the query's embedding
+        query_embedding = self.get_embedding(query_str)
+
+        # similar_embedding = self.cache_db.search(query_embedding, threshold)
+        ids, distances = self.cache_db.search([query_embedding], limit=1)
+
+        if self.verbose:
+            print(f'ids: {ids}, distances: {distances}')
+
+        distance = distances[0] if len(ids) > 0 else 0
+        id = ids[0] if len(ids) > 0 else -1
+        query = self.cache_lru[id] if id >= 0 else None
+
+        self.cache_db.insert([[self.cache_id], [query_embedding]])
+        self.cache_lru[self.cache_id] = query_str
+        self.cache_id += 1
+
+        return distance, query
 
 
 if __name__ == '__main__':
