@@ -161,6 +161,7 @@ def generate_to_dataset(query_list,ratio,file_path,new_file_path):
     new_data = []
     for i in range(10):
         random_number = random.randint(0, length - 1)  
+        print("rand id:",random_number)
         original_instance = data[random_number]  
         new_query = generate_base_query(query_list[random_number])
         similar_query = extract_question(new_query)
