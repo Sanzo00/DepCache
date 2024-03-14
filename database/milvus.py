@@ -71,6 +71,9 @@ class MilvusDB:
         if store:
             self.init_store()
 
+    def get_storage_context(self):
+        return self.storage_context
+
     def init_store(self):
         self.store = MilvusVectorStore(dim=self.dim,
                                        collection_name=self.collection_name,
@@ -207,7 +210,7 @@ class MilvusDB:
         self.db = Collection(self.collection_name, consistency_level="Strong")
         self.db.load()
 
-    def process_docs(self, documents, data_dir='./storage_vector'):
+    def process_docs(self, documents, data_dir='./storage_vector', cache=True):
         # TODO: use bge to generate vector
 
         # filter documents
@@ -228,18 +231,21 @@ class MilvusDB:
         #     append_log(self.log_file, doc.id_)
 
         # return vec_index
-        try:
-            storage_context = StorageContext.from_defaults(
-                persist_dir=data_dir, vector_store=self.store)
-            vector_index = load_index_from_storage(
-                storage_context=storage_context,
-                # service_context=service_context,
-                show_progress=True,
-            )
-            index_loaded = True
-            print(f"vector index load from {data_dir}.")
-        except Exception:
-            index_loaded = False
+        index_loaded = False
+        if cache:
+            try:
+                storage_context = StorageContext.from_defaults(
+                    persist_dir=data_dir, vector_store=self.store)
+                vector_index = load_index_from_storage(
+                    storage_context=storage_context,
+                    # service_context=service_context,
+                    show_progress=True,
+                )
+                index_loaded = True
+                print(f"vector index load from {data_dir}.")
+                return vector_index
+            except Exception:
+                index_loaded = False
 
         if not index_loaded:
             vector_index = VectorStoreIndex.from_documents(
@@ -248,6 +254,8 @@ class MilvusDB:
                 show_progress=True,
                 storage_context=self.storage_context,
             )
+
+        if cache:
             vector_index.storage_context.persist(persist_dir=data_dir)
             print(f"vector index store to {data_dir}.")
         return vector_index

@@ -20,12 +20,18 @@ from llama_index.core.retrievers import (
     KGTableRetriever,
     KnowledgeGraphRAGRetriever,
 )
+from llama_index.core import KnowledgeGraphIndex
+
 from typing import List
 from llama_index.core.response_synthesizers import ResponseMode
 
 from llama_index.core import (Document, get_response_synthesizer)
 
 import json
+import uuid
+
+from llama_index.core import (
+    VectorStoreIndex, )
 
 
 def get_wiki_docs(wiki_pages):
@@ -40,9 +46,6 @@ def get_wiki_docs(wiki_pages):
     return wiki_documents
 
 
-import uuid, random
-
-
 def get_fix_uuid(base_name, number):
     namespace = uuid.UUID('00000000-0000-0000-0000-000000000000')
     name_list = [f'{base_name}_{i}' for i in range(number)]
@@ -50,23 +53,54 @@ def get_fix_uuid(base_name, number):
     return uuid_list
 
 
-def process_data(docs, name):
+def process_kg_data(nebula_db, documents, start, end):
     process_time = -time.time()
-    graph_data_dir = os.path.join(home_dir,
-                                  f'./rag-cache/database/data/{name}_graph')
-    vector_data_dir = os.path.join(home_dir,
-                                   f'./rag-cache/database/data/{name}_vector')
 
-    kg_index = nebula_db.process_docs(docs, data_dir=graph_data_dir)
-    # kg_index = nebula_db.process_docs(docs,
-    #                                   data_dir=graph_data_dir
-    #                                   extract_fn=extract_triplets)
+    storage_context = nebula_db.get_storage_context()
+    extract_fn = None
 
-    vector_index = milvus_db.process_docs(docs, data_dir=vector_data_dir)
+    triplets_per_chunk = 10
+    space_name = nebula_db.get_space_name()
+    edge_types = ['relationship']
+    rel_prop_names = ['relationship']
+    tags = ['entity']
+
+    kg_index = KnowledgeGraphIndex.from_documents(
+        documents,
+        storage_context=storage_context,
+        kg_triplet_extract_fn=extract_fn,
+        max_triplets_per_chunk=triplets_per_chunk,
+        space_name=space_name,
+        edge_types=edge_types,
+        rel_prop_names=rel_prop_names,
+        tags=tags,
+        include_embeddings=True,
+        show_progress=True,
+        start_idx=start,
+        end_idx=end)
+
     process_time += time.time()
-    print(f'processing data cost {process_time}')
+    print(f'processing kg data cost {process_time}')
 
-    return kg_index, vector_index
+    return kg_index
+
+
+def process_vector_data(milvus_db, documents, start, end):
+    process_time = -time.time()
+
+    storage_context = milvus_db.get_storage_context()
+
+    vector_index = VectorStoreIndex.from_documents(
+        documents=documents,
+        show_progress=True,
+        storage_context=storage_context,
+        start_idx=start,
+        end_idx=end,
+    )
+
+    process_time += time.time()
+    print(f'processing vector data cost {process_time}')
+    return vector_index
 
 
 class CustomRetriever(BaseRetriever):
@@ -209,18 +243,31 @@ def get_accuracy(results):
     return tt / len(results)
 
 
+import argparse
+import multiprocessing
+
 if __name__ == '__main__':
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--start', type=int, required=True, help='start nodes')
+    parser.add_argument('--end', type=int, required=True, help='end nodes')
+    parser.add_argument('--data', type=str, required=True, help='vector or kg')
+
+    args = parser.parse_args()
 
     openai_env = OpenAIEnv()
 
-    nebula_space_name = 'rgb'
+    # database_name = 'test'
+    database_name = 'rgb'
+
+    nebula_space_name = database_name
     nebula_db = NebulaDB(nebula_space_name)
     nebula_db.count_edges()
     nebula_db.info()
 
     # nebula_db.clear()
 
-    milvus_collection_name = 'rgb'
+    milvus_collection_name = database_name
     milvus_dim = openai_env.dim
     milvus_db = MilvusDB(milvus_collection_name,
                          milvus_dim,
@@ -230,7 +277,10 @@ if __name__ == '__main__':
     milvus_db.show_collections_stats()
     # milvus_db.clear()
     # milvus_db.show_collections_stats()
-    # exit(-1)
+
+    # milvus_db.clear()
+    # nebula_db.clear()
+    # exit(0)
 
     home_dir = os.path.expanduser("~")
     rgb_data_path = os.path.join(home_dir, "./rag-cache/database/data/en.json")
@@ -255,157 +305,11 @@ if __name__ == '__main__':
 
     # build document for llamaindex
     rgb_docs = [Document(text=t) for t in text_list]
+    print(f'all_rgb_docs: {len(rgb_docs)}')
 
-    #### for test
-    first_instances = 5
-    rgb_docs = rgb_docs[:first_instances]
-
-    test_alpha_count = sum([len(x.text) for x in rgb_docs])
-    test_word_count = sum([len(x.text.split(' ')) for x in rgb_docs])
-    print(
-        f'rgb_docs: {len(rgb_docs)}, alpha: {test_alpha_count}, word_count: {test_word_count}'
-    )
-
-    # questions = query_list[:first_instances]
-    # ground_truths = answer_list[:first_instances]
-
-    # print('first instances query and answer:')
-    # for query, answer in zip(questions, ground_truths):
-    #     print(query, '\n', answer, '\n')
-    # print()
-
-    # # update document id
-    # uuid_list = get_fix_uuid('rgb_data', len(text_list))
-    # for doc,id in zip(rgb_docs, uuid_list):
-    #     doc.doc_id = id
-
-    # print(rgb_docs[0].doc_id)
-    # print(rgb_docs[100].doc_id)
-    # print(rgb_docs[-1].doc_id)
-
-    # wiki_pages = ["Peaky_Blinders_(TV_series)"]
-    # docs = get_wiki_docs(wiki_pages)
-
-    # processing rgb data
-    process_data(rgb_docs, 'rgb')
-
-    vector_index = milvus_db.get_vector_index()
-    vector_retriever = VectorIndexRetriever(index=vector_index)
-    vector_query_engine = vector_index.as_query_engine()
-
-    nebula_storage_context = nebula_db.get_storage_context()
-    graph_rag_retriever = KnowledgeGraphRAGRetriever(
-        storage_context=nebula_storage_context,
-        graph_traversal_depth=2,
-        retriever_mode='keyword',
-        verbose=True,
-    )
-    graph_rag_query_engine = RetrieverQueryEngine.from_args(
-        graph_rag_retriever)
-
-    custom_retriever = CustomRetriever(vector_retriever, graph_rag_retriever)
-
-    response_synthesizer = get_response_synthesizer(
-        response_mode=ResponseMode.TREE_SUMMARIZE)
-
-    custom_query_engine = RetrieverQueryEngine(
-        retriever=custom_retriever,
-        # response_synthesizer=response_synthesizer,
-    )
-
-    query_engines = [
-        vector_query_engine, graph_rag_query_engine, custom_query_engine
-    ]
-    engine_names = ['vector', 'graph_rag', 'graph_vector']
-
-    # question = "Tell me about Tommy shelby?"
-    # question = "Tell me about Peaky Blinders?"
-
-    # llm_query(question)
-    # rag_query(openai_env, question, query_engines, engine_names)
-    # rag_query(openai_env, question, graph_rag_query_engine, "graph_rag")
-    # rag_query(openai_env, question, custom_query_engine, "graph_vector")
-
-    # test cache optim
-
-    prediction_filename = f'{home_dir}/rag-cache/database/data/prediction_en.json'
-
-    print(prediction_filename)
-
-    useddata = {}
-    if os.path.exists(prediction_filename):
-        with open(prediction_filename) as f:
-            for line in f:
-                data = json.loads(line)
-                useddata[str(data['id']) + data['type']] = data
-
-    engine_name = 'graph_vector'
-
-    results = []
-    with open(prediction_filename, 'w') as f:
-        for instance in instances[:first_instances]:
-            id = instance['id']
-            query = instance['query']
-            answer = instance['answer']
-
-            k = str(id) + engine_name
-
-            if k in useddata and query == useddata[k][
-                    'query'] and answer == useddata[k]['answer']:
-                results.append(useddata[k])
-                f.write(json.dumps(useddata[k], ensure_ascii=False) + '\n')
-                continue
-
-            try:
-                prediction = rag_query(openai_env,
-                                       query,
-                                       custom_query_engine,
-                                       engine_name,
-                                       verbose=True)
-                label = checkanswer(prediction, answer, verbose=True)
-
-                newinstance = {
-                    'id': instance['id'],
-                    'type': engine_name,
-                    'query': query,
-                    'answer': answer,
-                    'label': label,
-                    'prediction': prediction,
-                }
-                results.append(newinstance)
-                f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
-
-            except Exception as e:
-                print("Error:", e)
-                continue
-
-    print('accuracy: ', get_accuracy(results))
-
-    # question = 'When is the premiere of "Carole King & James Taylor: Just Call Out My Name"?'
-
-    # question = questions[0]
-    # ground_truth = ground_truths[0]
-
-    # prediction = rag_query(openai_env, question, custom_query_engine, engine_name, verbose=True)
-    # label = checkanswer(prediction, ground_truth, verbose=True)
-
-    # newinstance = {
-    #     'id': instance['id'],
-    #     'type': engine_name,
-    #     'query': question,
-    #     'answer': ground_truth,
-    #     'label': label,
-    #     'prediction': answer,
-    # }
-
-    # question = 'The genre of the drama "Good Sam" is what?'
-    # rag_query(openai_env, question, custom_query_engine, "graph_vector")
-
-    # question = 'Who won the 2022 Citrus Bowl?'
-    # rag_query(openai_env, question, custom_query_engine, "graph_vector")
-
-    # question = "Could you provide me with information on Peaky Blinders?"
-    # rag_query(openai_env, question, custom_query_engine, "graph_vector")
-
-    # question = "Tell me about Sanzo?"
-    # rag_query(openai_env, question, custom_query_engine, "graph_vector")
+    if args.data == 'kg':
+        process_kg_data(nebula_db, rgb_docs, args.start, args.end)
+    elif args.data == 'vector':
+        process_vector_data(milvus_db, rgb_docs, args.start, args.end)
+    else:
+        raise NotImplementedError

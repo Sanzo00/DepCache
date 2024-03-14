@@ -18,6 +18,7 @@ from nebula3.Config import Config
 # sys.path.append('..')
 
 from database.FormatResp import print_resp
+import time
 # from database.utils import *
 
 # from utils.openai_env import service_context
@@ -46,6 +47,7 @@ class NebulaClient:
         self.session.execute(
             f'CREATE SPACE IF NOT EXISTS {space_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);'
         )
+        time.sleep(10)
         self.session.execute(
             f'USE {space_name}; CREATE TAG IF NOT EXISTS entity(name string);')
         self.session.execute(
@@ -54,6 +56,7 @@ class NebulaClient:
         self.session.execute(
             f'USE {space_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));'
         )
+        time.sleep(10)
 
     def drop_space(self, space_name):
         if not isinstance(space_name, list):
@@ -133,6 +136,9 @@ class NebulaDB:
     def get_storage_context(self):
         return self.storage_context
 
+    def get_space_name(self):
+        return self.space_name
+
     def get_index(self):
         return load_index_from_storage(self.storage_context)
 
@@ -141,7 +147,8 @@ class NebulaDB:
                      triplets_per_chunk=10,
                      include_embeddings=True,
                      data_dir='./storage_graph',
-                     extract_fn=None):
+                     extract_fn=None,
+                     cache=True):
 
         # TODO: use rebel to extract the kg elements.
 
@@ -165,24 +172,27 @@ class NebulaDB:
         #     show_progress=True,
         # )
         print(os.getcwd(), data_dir)
-        try:
-            storage_context = StorageContext.from_defaults(
-                persist_dir=data_dir, graph_store=self.store)
-            kg_index = load_index_from_storage(
-                storage_context=storage_context,
-                # service_context=service_context,
-                max_triplets_per_chunk=triplets_per_chunk,
-                space_name=self.space_name,
-                edge_types=self.edge_types,
-                rel_prop_names=self.rel_prop_names,
-                tags=self.tags,
-                verbose=True,
-                show_progress=True,
-            )
-            index_loaded = True
-            print(f"graph index load from {data_dir}.")
-        except Exception:
-            index_loaded = False
+        index_loaded = False
+        if cache:
+            try:
+                storage_context = StorageContext.from_defaults(
+                    persist_dir=data_dir, graph_store=self.store)
+                kg_index = load_index_from_storage(
+                    storage_context=storage_context,
+                    # service_context=service_context,
+                    max_triplets_per_chunk=triplets_per_chunk,
+                    space_name=self.space_name,
+                    edge_types=self.edge_types,
+                    rel_prop_names=self.rel_prop_names,
+                    tags=self.tags,
+                    verbose=True,
+                    show_progress=True,
+                )
+                index_loaded = True
+                print(f"graph index load from {data_dir}.")
+                return kg_index
+            except Exception:
+                index_loaded = False
 
         if not index_loaded:
             kg_index = KnowledgeGraphIndex.from_documents(
@@ -198,12 +208,11 @@ class NebulaDB:
                 include_embeddings=True,
                 show_progress=True,
             )
+        if cache:
             kg_index.storage_context.persist(persist_dir=data_dir)
             print(f"kg index store to {data_dir}.")
-
         # for doc in documents:
         #     append_log(self.log_file, doc.id_)
-
         return kg_index
 
     def drop(self):
@@ -229,15 +238,17 @@ if __name__ == '__main__':
     client = NebulaClient()
 
     # # create space
-    # client.create_space('test')
+    # client.create_space('rgb')
     # client.show_space()
     # exit(0)
 
     # # drop space
-    # client.drop_space('test')
+    # client.drop_space('rgb')
+    # client.clear('rgb')
 
     # client usage
     space_name = 'llamaindex'
+    space_name = 'rgb'
     client.show_space()
     client.info(space_name)
     client.count_edges(space_name)
