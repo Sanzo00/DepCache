@@ -55,7 +55,14 @@ if __name__ == '__main__':
             print(cmd)
             os.system(cmd)
 
-        ret = grep_str(f'{log_dir}/{args.data}-{i}-{endi}.log')
+        if args.data == 'vector':
+            ret = grep_str(f'{log_dir}/{args.data}-{i}-{endi}.log',
+                           "Generating embeddings: 100%")
+        elif args.data == 'kg':
+            ret = grep_str(f'{log_dir}/{args.data}-{i}-{endi}.log',
+                           "Processing nodes: 100%")
+        else:
+            raise NotImplementedError
         not_finish_count += ret
         if ret:
             files.append(f'{log_dir}/{args.data}-{i}-{endi}.log')
