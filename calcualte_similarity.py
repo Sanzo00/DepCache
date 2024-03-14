@@ -6,6 +6,7 @@ import json
 import argparse
 import numpy as np
 
+
 from llama_index.core import (
     download_loader,
     load_index_from_storage,
@@ -17,11 +18,14 @@ from llama_index.core import (
 )
 
 from database.milvus import MilvusDB
+from utils.openai_env import OpenAIEnv
 
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
+
 embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
 from collections import OrderedDict
+import random
 
 
 def get_embedding(query_str):
@@ -48,24 +52,23 @@ def calculate_similarity(query1, query2):
     
     return similarity_rounded
 
-def get_queryset(file_path):
-
-
+def get_querylist(file_path):
     instances = []
     with open(file_path, 'r') as f:
         for line in f:
             instances.append(json.loads(line))
 
-    query_set = set()
+    seen_queries = set()  # 用于跟踪已经添加的查询，避免重复
+    query_list = []  # 用于保持查询的顺序
 
     for instance in instances:
-        # 从每个实例中提取query并添加到集合中
         query = instance['query']
-        query_set.add(query)
+        if query not in seen_queries:  # 检查查询是否已经在列表中
+            seen_queries.add(query)  # 标记此查询已处理
+            query_list.append(query)  
 
-    print(f"Unique queries ({len(query_set)}):")
-
-    return query_set
+    print(f"Unique queries ({len(query_list)}):")
+    return query_list
 
 def calculate_similarity_matrix(query_set):
     # 将query_set转换为列表以保持顺序
@@ -90,18 +93,115 @@ def save_similarity_matrix_txt(matrix, file_path):
     np.savetxt(file_path, matrix, fmt='%0.6f') 
 
 
+def generate_base_query(query):
+    logging.basicConfig(stream=sys.stdout, level=logging.INFO)
+    openai_env = OpenAIEnv()
+    llm = openai_env.llm
+    # for i in range(length):
+    #     print(query_list[i])
+    template = (
+    "I will provide you with a question, and I would like you to generate one similar question based on the topic or theme of the original question. The similar question should be varied in wording but maintain the core focus of the original question. \n"
+    "here is an example\n"
+    "Original Question: What are the health benefits of eating apples?\n"
+    "Similar Questions:\n"
+    "How does consuming apples affect your health?"
+    "\n---------------------\n"
+    "This is my original question:{origin}\n"
+    )
+
+    # origin = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
+    origin = query
+    prompt = template.format(origin=origin)
+    answer = llm.complete(prompt).text
+    print("llm answer:"+answer)
+    # similar_query = extract_question(answer)
+    # print("extract_question:"+similar_query)
+    return answer
+
+def extract_question(answer_text):
+    try:
+        # 定位“Similar Question:”文本并提取之后的部分作为相似问题
+        prefix = "Similar Question: "
+        start_index = answer_text.find(prefix)
+        if start_index != -1:
+            # 找到了前缀，提取相似问题
+            start_index += len(prefix)
+            similar_question = answer_text[start_index:].strip()
+            return similar_question
+        else:
+            # 如果没有找到前缀，返回一个错误消息或空字符串
+            return "Could not extract the question."
+    except Exception as e:
+        # 通用错误处理，返回错误消息
+        return f"Error extracting question: {e}"
+
+def load_json_objects(file_path):
+    data = []
+    with open(file_path, 'r') as f:
+        for line in f:
+            try:
+                data.append(json.loads(line))
+            except json.JSONDecodeError as e:
+                print(f"Error decoding JSON from line: {e}")
+    return data
+
+# 使用修改后的加载函数
+
+
+
+def generate_to_dataset(query_list,ratio,file_path,new_file_path):
+    if(ratio>=1):
+        print("ratio must be range(0,1)")
+        return 
+    with open(file_path, 'r') as f:
+        data = load_json_objects(file_path)
+    
+    length = len(query_list)
+    num = int((ratio*length)/(1-ratio))
+    new_data = []
+    for i in range(10):
+        random_number = random.randint(0, length - 1)  
+        original_instance = data[random_number]  
+        new_query = generate_base_query(query_list[random_number])
+        similar_query = extract_question(new_query)
+
+        # 创建一个新的元素，除了query部分不同，其他与原始实例相同
+        new_instance = {
+            "id": original_instance["id"],  
+            "query": similar_query,
+            "answer": original_instance["answer"],
+            "positive": original_instance["positive"],
+            "negative": original_instance["negative"]
+        }
+        new_data.append(new_instance)
+
+    
+    updated_data = data + new_data
+
+    # 写入到一个新的JSON文件
+    with open(new_file_path, 'w') as f:
+        json.dump(updated_data, f, indent=4)
+
+
+
+
 
 if __name__ == '__main__':
-    query1 = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
-    query2 = "The genre of the drama \"Good Sam\" is what?"
-    similarity_score = calculate_similarity(query1, query2)
-    print(f"The cosine similarity between the queries is: {similarity_score}")
+    # query1 = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
+    # query2 = "What is the release date for the 'Carole King & James Taylor: Just Call Out My Name' premiere?"
+    # similarity_score = calculate_similarity(query1, query2)
+    # print(f"The cosine similarity between the queries is: {similarity_score}")
     file_path = './data/stroage_query/en.json'
-    query_set = get_queryset(file_path)
-    similarity_matrix = calculate_similarity_matrix(query_set)
-    print(f"Similarity matrix shape: {similarity_matrix.shape}")
-    save_similarity_matrix_txt(similarity_matrix, 'similarity_matrix.txt')
-    print("Similarity matrix saved as similarity_matrix.txt.")
+    new_file_path = './data/stroage_query/new_en.json'
+    query_list = get_querylist(file_path)
+    # for i in range(10):
+    #     print(query_list[i])
+    # similarity_matrix = calculate_similarity_matrix(query_set)
+    # print(f"Similarity matrix shape: {similarity_matrix.shape}")
+    # save_similarity_matrix_txt(similarity_matrix, 'similarity_matrix.txt')
+    # print("Similarity matrix saved as similarity_matrix.txt.")
+    # generate_base_query(query_list)
+    generate_to_dataset(query_list,0.25,file_path,new_file_path)
 
 
 
