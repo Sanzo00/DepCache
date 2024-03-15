@@ -25,22 +25,26 @@ python python database-info.py
 +----------+
 | COUNT(*) |
 +----------+
-|   3711   |
+|  88741   |
 +----------+
-ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 3855],["Edge", "relationship", 3711],["Space", "vertices", 3855],["Space", "edges", 3711])
+ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 31841],["Edge", "relationship", 38112],["Space", "vertices", 31841],["Space", "edges", 38112])
 +-------+--------------+-------+
 |  Type |     Name     | Count |
 +-------+--------------+-------+
-|  Tag  |    entity    |  3855 |
-|  Edge | relationship |  3711 |
-| Space |   vertices   |  3855 |
-| Space |    edges     |  3711 |
+|  Tag  |    entity    | 31841 |
+|  Edge | relationship | 38112 |
+| Space |   vertices   | 31841 |
+| Space |    edges     | 38112 |
 +-------+--------------+-------+
 [WARNING] PyMilvus: 
 
 === stat of rgb                    ===
 
-{'row_count': 500}
+{'row_count': 11641}
+
+=== all collections name           ===
+
+['vector_cache', 'kg_cache', 'rgb']
 ```
 
 
@@ -50,16 +54,16 @@ Please be careful with the commands below, especially the "--process" parameter,
 
 
 ```bash
-# check the progress of processing vector data
+# check the progress of processing data
+python run-process.py --start 0 --end 100 --data kg --proc 5
 python run-process.py --start 0 --end 100 --data vector --proc 5
 
-# check the progress of processing kg data
-python run-process.py --start 0 --end 100 --data kg --proc 5
-
-# process vector data
+# start processing data
+python run-process.py --start 0 --end 100 --data kg --proc 5 --process
 python run-process.py --start 0 --end 100 --data vector --proc 5 --process
 
-# process kg data
-python run-process.py --start 0 --end 100 --data kg --proc 5 --process
+# retry failed process
+python run-process.py --start 0 --end 100 --data kg --proc 5 --retry
+python run-process.py --start 0 --end 100 --data vector --proc 5 --retry
 ```
 

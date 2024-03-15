@@ -1,20 +1,20 @@
 from database.milvus import MilvusDB
-
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-
-embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-
-from database.milvus import MilvusDB
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-
-embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
 from collections import OrderedDict
 
 
 class SimilarCache:
 
-    def __init__(self, db_name, retrieve_nodes, capacity=10000, verbose=False):
+    def __init__(self,
+                 db_name,
+                 retrieve_nodes,
+                 capacity=10000,
+                 verbose=False,
+                 embed_model=False):
         self.db_name = db_name
+        # if embed_model:
+        #     self.embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
+
         self.embed_model = HuggingFaceEmbedding(
             model_name="BAAI/bge-large-en-v1.5")
         self.embed_dim = 1024

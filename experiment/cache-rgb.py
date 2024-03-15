@@ -197,13 +197,10 @@ def get_accuracy(results):
 
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
-embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-
-
-def get_embedding(query_str):
-    embedding = embed_model.get_text_embedding(query_str)
-    return embedding
-
+# embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
+# def get_embedding(query_str, embed_model):
+#     embedding = embed_model.get_text_embedding(query_str)
+#     return embedding
 
 if __name__ == '__main__':
 

@@ -28,6 +28,7 @@ if __name__ == '__main__':
     parser.add_argument('--end', type=int, required=True, help='end nodes')
     parser.add_argument('--data', type=str, required=True, help='vector or kg')
     parser.add_argument('--process', action='store_true', help='')
+    parser.add_argument('--retry', action='store_true', help='')
     args = parser.parse_args()
 
     print(args)
@@ -50,7 +51,6 @@ if __name__ == '__main__':
     for i in range(start, end, step):
         endi = min(end, i + step)
         cmd = f'nohup python process_rgb_data.py --start {i} --end {endi} --data {args.data} > {log_dir}/{args.data}-{i}-{endi}.log 2>&1 &'
-
         if args.process:
             print(cmd)
             os.system(cmd)
@@ -66,6 +66,10 @@ if __name__ == '__main__':
         not_finish_count += ret
         if ret:
             files.append(f'{log_dir}/{args.data}-{i}-{endi}.log')
+            if args.retry:
+                cmd = f'nohup python process_rgb_data.py --start {i} --end {endi} --data {args.data} >> {log_dir}/{args.data}-{i}-{endi}.log 2>&1 &'
+                print(cmd)
+                os.system(cmd)
 
     print(f"\n{not_finish_count} not finish.")
     for file in files:

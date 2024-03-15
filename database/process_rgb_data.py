@@ -33,6 +33,8 @@ import uuid
 from llama_index.core import (
     VectorStoreIndex, )
 
+import argparse
+
 
 def get_wiki_docs(wiki_pages):
     loader = WikipediaReader()
@@ -243,8 +245,6 @@ def get_accuracy(results):
     return tt / len(results)
 
 
-import argparse
-import multiprocessing
 
 if __name__ == '__main__':
 
@@ -263,7 +263,7 @@ if __name__ == '__main__':
     nebula_space_name = database_name
     nebula_db = NebulaDB(nebula_space_name)
     nebula_db.count_edges()
-    nebula_db.info()
+    # nebula_db.info()
 
     # nebula_db.clear()
 

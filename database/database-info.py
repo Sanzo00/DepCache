@@ -28,3 +28,6 @@ if __name__ == '__main__':
     milvus_db = MilvusDB(database_name, 1536, overwrite=False, store=True)
 
     milvus_db.show_collections_stats()
+    milvus_db.show_all_collections()
+    # milvus_db.clear()
+    # milvus_db.client.drop_collection('hello_milvus')
