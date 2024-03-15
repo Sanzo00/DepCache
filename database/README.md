@@ -21,20 +21,20 @@ python ./database/test_generate_similar_query.py
 python python database-info.py
 ```
 
-```latex
+```bash
 +----------+
 | COUNT(*) |
 +----------+
 |  88741   |
 +----------+
-ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 31841],["Edge", "relationship", 38112],["Space", "vertices", 31841],["Space", "edges", 38112])
+ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 68258],["Edge", "relationship", 88741],["Space", "vertices", 68258],["Space", "edges", 88741])
 +-------+--------------+-------+
 |  Type |     Name     | Count |
 +-------+--------------+-------+
-|  Tag  |    entity    | 31841 |
-|  Edge | relationship | 38112 |
-| Space |   vertices   | 31841 |
-| Space |    edges     | 38112 |
+|  Tag  |    entity    | 68258 |
+|  Edge | relationship | 88741 |
+| Space |   vertices   | 68258 |
+| Space |    edges     | 88741 |
 +-------+--------------+-------+
 [WARNING] PyMilvus: 
 

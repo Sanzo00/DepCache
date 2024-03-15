@@ -1,15 +1,15 @@
-import logging
-import sys
+# import logging
+# import sys
 import os
 import time
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
 from utils.openai_env import OpenAIEnv
-from utils.extract import extract_triplets
+# from utils.extract import extract_triplets
 
 from llama_index.core.utils import print_text
-from llama_index.readers.wikipedia import WikipediaReader
+# from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
 
 from llama_index.core.indices.query.schema import QueryBundle
@@ -22,16 +22,18 @@ from llama_index.core.retrievers import (
 )
 from typing import List
 from llama_index.core.response_synthesizers import ResponseMode
-from llama_index.core import (Document, get_response_synthesizer)
+from llama_index.core import (
+    # Document,
+    get_response_synthesizer)
 
 import json
-import uuid
-from multiprocessing import Pool
+# import uuid
+# from multiprocessing import Pool
 from database.cache import SimilarCache
-from collections import OrderedDict
+# from collections import OrderedDict
 import argparse
-import multiprocessing
-import numpy as np
+# import multiprocessing
+# import numpy as np
 
 
 class CustomRetriever(BaseRetriever):
@@ -41,7 +43,7 @@ class CustomRetriever(BaseRetriever):
                  vector_retriever: VectorIndexRetriever,
                  kg_retriever: KGTableRetriever,
                  mode: str = "OR",
-                 cache_optim=False,
+                 similar_threshhold=-1,
                  verbose=False) -> None:
         """Init params."""
 
@@ -50,13 +52,15 @@ class CustomRetriever(BaseRetriever):
         if mode not in ("AND", "OR"):
             raise ValueError("Invalid mode.")
         self._mode = mode
-        self.cache_optim = cache_optim
+        self.cache_optim = similar_threshhold >= 0
 
         self.vector_cache = SimilarCache('vector_cache',
                                          vector_retriever.retrieve,
+                                         similar_threshhold=similar_threshhold,
                                          verbose=verbose)
         self.kg_cache = SimilarCache('kg_cache',
                                      kg_retriever.retrieve,
+                                     similar_threshhold=similar_threshhold,
                                      verbose=verbose)
 
     def get_cache_hit(self):
@@ -106,12 +110,12 @@ class CustomRetriever(BaseRetriever):
 def checkanswer(prediction, ground_truth, verbose=False):
 
     prediction = prediction.lower()
-    if type(ground_truth) is not list:
+    if not isinstance(ground_truth, list):
         ground_truth = [ground_truth]
     labels = []
     for instance in ground_truth:
         flag = True
-        if type(instance) == list:
+        if isinstance(instance, list):
             flag = False
             instance = [i.lower() for i in instance]
             for i in instance:
@@ -195,8 +199,7 @@ def get_accuracy(results):
     return tt / len(results)
 
 
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-
+# from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 # embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
 # def get_embedding(query_str, embed_model):
 #     embedding = embed_model.get_text_embedding(query_str)
@@ -208,8 +211,9 @@ if __name__ == '__main__':
     parser.add_argument('--mode',
                         type=str,
                         required=True,
-                        help='mode: kg, vector, kg_graph')
-    parser.add_argument('--cache', action='store_true', help='Use cache mode')
+                        help='mode: kg, vector, kg_vector')
+    # parser.add_argument('--cache', action='store_true', help='Use cache mode')
+    parser.add_argument('--similar', type=float, default=-1, help='cache rate')
     parser.add_argument('--db',
                         required=True,
                         type=str,
@@ -220,10 +224,11 @@ if __name__ == '__main__':
 
     engine_name = args.mode
     database_name = args.db
-    cache_optim = args.cache
+    cache_optim = args.similar >= 0
+    similar_threshhold = args.similar
 
     print(
-        f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}'
+        f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}, similarly: {similar_threshhold}'
     )
 
     openai_env = OpenAIEnv()
@@ -273,9 +278,10 @@ if __name__ == '__main__':
             verbose=False,
         )
 
-        custom_retriever = CustomRetriever(vector_retriever,
-                                           graph_rag_retriever,
-                                           cache_optim=cache_optim)
+        custom_retriever = CustomRetriever(
+            vector_retriever,
+            graph_rag_retriever,
+            similar_threshhold=similar_threshhold)
 
         response_synthesizer = get_response_synthesizer(
             response_mode=ResponseMode.TREE_SUMMARIZE)
@@ -300,7 +306,7 @@ if __name__ == '__main__':
     print(f'all_query: {len(all_query)}')
 
     if cache_optim:
-        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_cache.json'
+        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_cache_{similar_threshhold}.json'
     else:
         prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}.json'
 
@@ -308,7 +314,7 @@ if __name__ == '__main__':
 
     # exit(0)
 
-    # read alread compute result
+    # read already compute result
     useddata = {}
     if os.path.exists(prediction_filename):
         with open(prediction_filename) as f:
@@ -316,10 +322,12 @@ if __name__ == '__main__':
                 data = json.loads(line)
                 useddata[str(data['id']) + data['type']] = data
 
-    first_instances = 3
+    first_instances = 10
     instances = instances[:first_instances]
 
     results = []
+    # run_time only counts the time spent by query_engine
+    run_time = 0
     with open(prediction_filename, 'w') as f:
         for instance in instances:
             id, query, answer = instance['id'], instance['query'], instance[
@@ -334,11 +342,13 @@ if __name__ == '__main__':
 
             try:
                 print(f'query: {query}')
+                run_time -= time.time()
                 prediction = rag_query(openai_env,
                                        query,
                                        query_engine,
                                        engine_name,
                                        verbose=True)
+                run_time += time.time()
 
                 label = checkanswer(prediction, answer)
 
@@ -361,10 +371,14 @@ if __name__ == '__main__':
                 print("Error:", e)
                 continue
 
-    print('accuracy: ', get_accuracy(results))
+    acc = get_accuracy(results)
+    print(f'accuracy: {acc:.2%}')
+    print(f'run_time: {run_time:.2f}s')
 
     if cache_optim:
         vector_hit, kg_hit = custom_retriever.get_cache_hit()
         print(
-            f'vector cache_hit: {vector_hit}, {vector_hit/len(instances):.3f}')
-        print(f'kg cache_hit: {kg_hit}, {kg_hit/len(instances):.3f}')
+            f'vector cache_hit: {vector_hit}, cache_rate: {vector_hit/len(instances):.3f}'
+        )
+        print(
+            f'kg cache_hit: {kg_hit}, cache_rate: {kg_hit/len(instances):.3f}')

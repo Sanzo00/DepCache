@@ -10,6 +10,7 @@ class SimilarCache:
                  retrieve_nodes,
                  capacity=10000,
                  verbose=False,
+                 similar_threshhold=0.8,
                  embed_model=False):
         self.db_name = db_name
         # if embed_model:
@@ -34,6 +35,7 @@ class SimilarCache:
         self.verbose = verbose
         self.retrieve_nodes = retrieve_nodes
         self.cache_hit = 0
+        self.threshold = similar_threshhold
 
     # Transfer query into embedding
     def get_embedding(self, query_str):
@@ -72,7 +74,8 @@ class SimilarCache:
     def get_cahce_hit(self):
         return self.cache_hit
 
-    def search_nodes(self, query_str, threshold=0.8):
+    # def search_nodes(self, query_str, threshold=0.8):
+    def search_nodes(self, query_str):
         if self.verbose:
             print(f'\n#####query: {query_str}')
         # First, get the query's embedding
@@ -84,21 +87,22 @@ class SimilarCache:
         if self.verbose:
             print(f'ids: {ids}, distances: {distances}')
 
-        id = ids[0] if len(ids) > 0 and distances[0] >= threshold else None
+        id = ids[0] if len(
+            ids) > 0 and distances[0] >= self.threshold else None
         # Update cache and kv based on the similar_embedding results
         if id is not None:
             self.cache_lru.move_to_end(id)
             self.cache_hit += 1
         else:
             if self.verbose:
-                print(f'query_embedding has no similar embedding')
+                print('query_embedding has no similar embedding')
             if len(self.cache_lru) >= self.capacity:
                 rm_k, rm_v = self.cache_lru.popitem(last=False)
                 self.cache_db.delete(rm_k)
                 if self.verbose:
                     print(f'remote first embedding in lru ({rm_k}, {rm_v})')
 
-            # TODO: parellel lock cachd_id
+            # TODO: parallel lock cachd_id
             self.cache_db.insert([[self.cache_id], [query_embedding]])
             self.cache_lru[self.cache_id] = self.retrieve_nodes(query_str)
             if self.verbose:
