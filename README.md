@@ -5,8 +5,13 @@
 # setup
 
 ```bash
+# create python envrioment
+conda create --name rag-cache python=3.10.0 -y
+
+conda activate rag-cache
+
 # install python package
-pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu113
+pip install -r requirements.txt
 
 # setup enviroments
 ## export project_dir into PYTHONPATH

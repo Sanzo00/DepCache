@@ -360,15 +360,19 @@ if __name__ == '__main__':
             try:
                 print_text(f'start processing query_{id}: {query}',
                            color='yellow')
-                run_time -= time.time()
+                query_time = -time.time()
                 prediction = rag_query(llm_env,
                                        query,
                                        query_engine,
                                        engine_name,
                                        verbose=True)
+                query_time += time.time()
+
                 run_time += time.time()
 
-                print(f'query: {id}, run_time: {run_time}')
+                print(
+                    f'query: {id}, query_time: {query_time}, run_time: {run_time}'
+                )
 
                 label = checkanswer(prediction, answer)
 
@@ -388,8 +392,7 @@ if __name__ == '__main__':
                 f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
 
             except Exception as e:
-                print("Error:", e)
-                assert False
+                print("Query Error:", e)
                 continue
 
     acc = get_accuracy(results)

@@ -43,7 +43,7 @@ python cache-rgb.py --db rgb --llm openai --mode kg_vector
 # with cache, similarity threshold is 0.9
 python cache-rgb.py --db rgb --llm openai --mode kg_vector --similar 0.9
 
-# local llm
+# local llm, support llama2, llama2:13b, vicuna, vicuna:13b, mixtral:8x7b
 python cache-rgb.py --db rgb --llm vicuna:13b --mode kg_vector --similar 0.9
 
 # with cache, similarity threshold is 0.9
