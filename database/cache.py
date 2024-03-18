@@ -112,8 +112,8 @@ class SimilarCache:
             self.cache_id += 1
 
         similar_nodes = self.cache_lru.get(id, [])
-        if self.verbose:
-            print(f'similar_nodes: {similar_nodes}')
+        # if self.verbose:
+        #     print(f'similar_nodes: {similar_nodes}')
 
         return similar_nodes
 

@@ -37,9 +37,15 @@ similary threshold: 0.9, cache_hit: 13, 0.043
 > cache experiment
 
 ```bash
-# baseline with out cache
-python cache-rgb.py --db rgb --mode kg_vector
+# openai
+python cache-rgb.py --db rgb --llm openai --mode kg_vector
 
-# with cache, similarity threshold is 0.1
-python cache-rgb.py --db rgb --mode kg_vector --similar 0.1
+# with cache, similarity threshold is 0.9
+python cache-rgb.py --db rgb --llm openai --mode kg_vector --similar 0.9
+
+# local llm
+python cache-rgb.py --db rgb --llm vicuna:13b --mode kg_vector --similar 0.9
+
+# with cache, similarity threshold is 0.9
+python cache-rgb.py --db rgb --llm vicuna:13b --mode kg_vector --similar 0.9
 ```

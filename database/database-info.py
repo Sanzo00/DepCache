@@ -27,6 +27,9 @@ if __name__ == '__main__':
 
     milvus_db = MilvusDB(database_name, 1536, overwrite=False, store=True)
 
+    # database_name = 'rgb_bge'
+    # milvus_db = MilvusDB('rgb_bge', 1024, overwrite=False, store=True)
+    # milvus_db.create()
     milvus_db.show_collections_stats()
     milvus_db.show_all_collections()
     # milvus_db.clear()

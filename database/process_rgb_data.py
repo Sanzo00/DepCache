@@ -1,16 +1,17 @@
 import logging
-import sys
+# import sys
 import os
 import time
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
-from utils.openai_env import OpenAIEnv
-from utils.extract import extract_triplets
+from utils.llm_env import OpenAIEnv
+# from utils.llm_env import OllamaEnv
+# from utils.extract import extract_triplets
 
 from llama_index.core.utils import print_text
 from llama_index.readers.wikipedia import WikipediaReader
-from llama_index.core.query_engine import RetrieverQueryEngine
+# from llama_index.core.query_engine import RetrieverQueryEngine
 
 from llama_index.core.indices.query.schema import QueryBundle
 from llama_index.core.schema import NodeWithScore
@@ -18,14 +19,17 @@ from llama_index.core.retrievers import (
     BaseRetriever,
     VectorIndexRetriever,
     KGTableRetriever,
-    KnowledgeGraphRAGRetriever,
+    # KnowledgeGraphRAGRetriever,
 )
 from llama_index.core import KnowledgeGraphIndex
 
 from typing import List
-from llama_index.core.response_synthesizers import ResponseMode
+# from llama_index.core.response_synthesizers import ResponseMode
 
-from llama_index.core import (Document, get_response_synthesizer)
+from llama_index.core import (
+    Document,
+    #   get_response_synthesizer
+)
 
 import json
 import uuid
@@ -156,12 +160,12 @@ class CustomRetriever(BaseRetriever):
 def checkanswer(prediction, ground_truth, verbose=False):
 
     prediction = prediction.lower()
-    if type(ground_truth) is not list:
+    if not isinstance(ground_truth, list):
         ground_truth = [ground_truth]
     labels = []
     for instance in ground_truth:
         flag = True
-        if type(instance) == list:
+        if isinstance(instance, list):
             flag = False
             instance = [i.lower() for i in instance]
             for i in instance:
@@ -182,7 +186,7 @@ def checkanswer(prediction, ground_truth, verbose=False):
     return labels
 
 
-def multi_rag_query(openai_env,
+def multi_rag_query(llm_env,
                     questions,
                     query_engines,
                     engine_names,
@@ -204,9 +208,9 @@ def multi_rag_query(openai_env,
     for question in questions:
         answer_list = []
         for engine, name in zip(query_engines, engine_names):
-            openai_env.clear_token_counter()
+            llm_env.clear_token_counter()
             answer = engine.query(question)
-            openai_env.print_token_info()
+            llm_env.print_token_info()
             answer_list.append(answer.response)
 
             if verbose:
@@ -218,15 +222,15 @@ def multi_rag_query(openai_env,
     return query_answer
 
 
-def rag_query(openai_env, question, query_engine, engine_name, verbose=False):
+def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
 
     if verbose:
-        openai_env.clear_token_counter()
+        llm_env.clear_token_counter()
 
     answer = query_engine.query(question)
 
     if verbose:
-        openai_env.print_token_info()
+        llm_env.print_token_info()
 
     if verbose:
         print_text(f'\nquestion: {question} ({engine_name})\n', color='yellow')
@@ -245,7 +249,6 @@ def get_accuracy(results):
     return tt / len(results)
 
 
-
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
@@ -255,20 +258,23 @@ if __name__ == '__main__':
 
     args = parser.parse_args()
 
-    openai_env = OpenAIEnv()
+    llm_env = OpenAIEnv()
 
     # database_name = 'test'
-    database_name = 'rgb'
+    database_name = 'rgb-tmp'
 
     nebula_space_name = database_name
     nebula_db = NebulaDB(nebula_space_name)
-    nebula_db.count_edges()
+    # nebula_db.count_edges()
     # nebula_db.info()
 
     # nebula_db.clear()
 
+    # llm_env = OllamaEnv(embed_batch_size=25, device='cuda:0')
+    # database_name = 'rgb_bge'
+
     milvus_collection_name = database_name
-    milvus_dim = openai_env.dim
+    milvus_dim = llm_env.dim
     milvus_db = MilvusDB(milvus_collection_name,
                          milvus_dim,
                          overwrite=False,

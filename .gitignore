@@ -6,6 +6,7 @@ __pycache__/
 
 # local data
 data/
+*.log
 log/
 nebula.log
 milvus.log

@@ -5,7 +5,8 @@ import time
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
-from utils.openai_env import OpenAIEnv
+from utils.llm_env import OpenAIEnv
+from utils.llm_env import OllamaEnv
 # from utils.extract import extract_triplets
 
 from llama_index.core.utils import print_text
@@ -136,7 +137,7 @@ def checkanswer(prediction, ground_truth, verbose=False):
     return labels
 
 
-def multi_rag_query(openai_env,
+def multi_rag_query(llm_env,
                     questions,
                     query_engines,
                     engine_names,
@@ -158,9 +159,9 @@ def multi_rag_query(openai_env,
     for question in questions:
         answer_list = []
         for engine, name in zip(query_engines, engine_names):
-            openai_env.clear_token_counter()
+            llm_env.clear_token_counter()
             answer = engine.query(question)
-            openai_env.print_token_info()
+            llm_env.print_token_info()
             answer_list.append(answer.response)
 
             if verbose:
@@ -172,15 +173,15 @@ def multi_rag_query(openai_env,
     return query_answer
 
 
-def rag_query(openai_env, question, query_engine, engine_name, verbose=False):
+def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
 
     if verbose:
-        openai_env.clear_token_counter()
+        llm_env.clear_token_counter()
 
     answer = query_engine.query(question)
 
     if verbose:
-        openai_env.print_token_info()
+        llm_env.print_token_info()
 
     if verbose:
         print_text(f'\nquestion: {question} ({engine_name})\n', color='yellow')
@@ -219,6 +220,11 @@ if __name__ == '__main__':
                         type=str,
                         help='database name, such as --db test')
 
+    parser.add_argument('--llm',
+                        required=True,
+                        type=str,
+                        help='LLM model (openai, llama2)')
+
     args = parser.parse_args()
     print(args)
 
@@ -231,15 +237,25 @@ if __name__ == '__main__':
         f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}, similarly: {similar_threshhold}'
     )
 
-    openai_env = OpenAIEnv()
+    if args.llm == 'openai':
+        llm_env = OpenAIEnv()
+    else:
+        llm_env = OllamaEnv(llm_mode_name=args.llm)
+    # else:
+    #     raise NotImplementedError(f'{args.llm} not support!')
 
     nebula_space_name = database_name
     nebula_db = NebulaDB(nebula_space_name)
     nebula_db.count_edges()
     nebula_db.info()
 
-    milvus_collection_name = database_name
-    milvus_dim = openai_env.dim
+    if args.llm != 'openai':
+        milvus_collection_name = 'rgb_bge'
+    else:
+        milvus_collection_name = database_name
+
+    milvus_dim = llm_env.dim
+    print_text(f'embedd_dim: {milvus_dim}', color='red')
     milvus_db = MilvusDB(milvus_collection_name,
                          milvus_dim,
                          overwrite=False,
@@ -281,7 +297,8 @@ if __name__ == '__main__':
         custom_retriever = CustomRetriever(
             vector_retriever,
             graph_rag_retriever,
-            similar_threshhold=similar_threshhold)
+            similar_threshhold=similar_threshhold,
+            verbose=True)
 
         response_synthesizer = get_response_synthesizer(
             response_mode=ResponseMode.TREE_SUMMARIZE)
@@ -306,9 +323,9 @@ if __name__ == '__main__':
     print(f'all_query: {len(all_query)}')
 
     if cache_optim:
-        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_cache_{similar_threshhold}.json'
+        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_{args.llm}_cache_{similar_threshhold}.json'
     else:
-        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}.json'
+        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_{args.llm}.json'
 
     print(prediction_filename)
 
@@ -341,14 +358,17 @@ if __name__ == '__main__':
                 continue
 
             try:
-                print(f'query: {query}')
+                print_text(f'start processing query_{id}: {query}',
+                           color='yellow')
                 run_time -= time.time()
-                prediction = rag_query(openai_env,
+                prediction = rag_query(llm_env,
                                        query,
                                        query_engine,
                                        engine_name,
                                        verbose=True)
                 run_time += time.time()
+
+                print(f'query: {id}, run_time: {run_time}')
 
                 label = checkanswer(prediction, answer)
 
@@ -369,6 +389,7 @@ if __name__ == '__main__':
 
             except Exception as e:
                 print("Error:", e)
+                assert False
                 continue
 
     acc = get_accuracy(results)
