@@ -91,29 +91,30 @@ class SimilarCache:
             ids) > 0 and distances[0] >= self.threshold else None
         # Update cache and kv based on the similar_embedding results
         if id is not None:
+            if self.verbose:
+                print(f'There is a similar query {id}, distance {distances[0]}')
             self.cache_lru.move_to_end(id)
             self.cache_hit += 1
         else:
             if self.verbose:
-                print('query_embedding has no similar embedding')
+                print(f'There are no similar queries.')
             if len(self.cache_lru) >= self.capacity:
                 rm_k, rm_v = self.cache_lru.popitem(last=False)
                 self.cache_db.delete(rm_k)
                 if self.verbose:
-                    print(f'remote first embedding in lru ({rm_k}, {rm_v})')
+                    print(f'remove first element ({rm_k}) in cache_lru.')
 
             # TODO: parallel lock cachd_id
             self.cache_db.insert([[self.cache_id], [query_embedding]])
             self.cache_lru[self.cache_id] = self.retrieve_nodes(query_str)
             if self.verbose:
-                print(
-                    f'insert (cache_id, nodes) ({self.cache_id}, {query_str})')
+                print(f'insert query ({self.cache_id}) in cache_lru')
             id = self.cache_id
             self.cache_id += 1
 
         similar_nodes = self.cache_lru.get(id, [])
-        # if self.verbose:
-        #     print(f'similar_nodes: {similar_nodes}')
+        if self.verbose:
+            print(f'similar_nodes: {similar_nodes}')
 
         return similar_nodes
 
@@ -145,7 +146,7 @@ if __name__ == '__main__':
     def retrieve_nodes(query):
         return [query, query]
 
-    cache = SimilarCache('test_cache', retrieve_nodes)
+    cache = SimilarCache('test_cache', retrieve_nodes, verbose=True)
 
     query = "hello world"
     embed = cache.get_embedding(query)

@@ -339,8 +339,8 @@ if __name__ == '__main__':
                 data = json.loads(line)
                 useddata[str(data['id']) + data['type']] = data
 
-    first_instances = 10
-    instances = instances[:first_instances]
+    # instances = instances[:10]
+    print(f'instances: {len(instances)}')
 
     results = []
     # run_time only counts the time spent by query_engine
@@ -367,8 +367,7 @@ if __name__ == '__main__':
                                        engine_name,
                                        verbose=True)
                 query_time += time.time()
-
-                run_time += time.time()
+                run_time += query_time
 
                 print(
                     f'query: {id}, query_time: {query_time}, run_time: {run_time}'
@@ -392,7 +391,7 @@ if __name__ == '__main__':
                 f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
 
             except Exception as e:
-                print("Query Error:", e)
+                print_text(f"Query Error: id {id}, query {query}, error {e}\n", color='red')
                 continue
 
     acc = get_accuracy(results)
