@@ -39,7 +39,10 @@ import argparse
 # milvus_db.create()
 # milvus_db.client.drop_collection('hello_milvus')
 
-# pass
+
+def func():
+    pass
+
 
 if __name__ == '__main__':
 
@@ -79,4 +82,4 @@ if __name__ == '__main__':
     nebula_db.info()
 
     milvus_db.show_collections_stats()
-    milvus_db.show_collections_schema()
+    # milvus_db.show_collections_schema()
