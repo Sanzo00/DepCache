@@ -5,25 +5,25 @@ import time
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv
+from utils.llm_env import OpenAIEnv, OllamaEnv
 # from utils.llm_env import OllamaEnv
 # from utils.extract import extract_triplets
 
-from llama_index.core.utils import print_text
+# from llama_index.core.utils import print_text
 from llama_index.readers.wikipedia import WikipediaReader
 # from llama_index.core.query_engine import RetrieverQueryEngine
 
-from llama_index.core.indices.query.schema import QueryBundle
-from llama_index.core.schema import NodeWithScore
-from llama_index.core.retrievers import (
-    BaseRetriever,
-    VectorIndexRetriever,
-    KGTableRetriever,
-    # KnowledgeGraphRAGRetriever,
-)
+# from llama_index.core.indices.query.schema import QueryBundle
+# from llama_index.core.schema import NodeWithScore
+# from llama_index.core.retrievers import (
+#     BaseRetriever,
+#     VectorIndexRetriever,
+#     KGTableRetriever,
+#     # KnowledgeGraphRAGRetriever,
+# )
 from llama_index.core import KnowledgeGraphIndex
 
-from typing import List
+# from typing import List
 # from llama_index.core.response_synthesizers import ResponseMode
 
 from llama_index.core import (
@@ -109,164 +109,38 @@ def process_vector_data(milvus_db, documents, start, end):
     return vector_index
 
 
-class CustomRetriever(BaseRetriever):
-    """Custom retriever that performs both Vector search and Knowledge Graph search"""
-
-    def __init__(self,
-                 vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KGTableRetriever,
-                 mode: str = "OR") -> None:
-        """Init params."""
-
-        self._vector_retriever = vector_retriever
-        self._kg_retriever = kg_retriever
-        if mode not in ("AND", "OR"):
-            raise ValueError("Invalid mode.")
-        self._mode = mode
-
-    def _retrieve(self, query_bundle: QueryBundle) -> List[NodeWithScore]:
-        """Retrieve nodes given query."""
-
-        vector_nodes = self._vector_retriever.retrieve(query_bundle)
-        kg_nodes = self._kg_retriever.retrieve(query_bundle)
-
-        vector_ids = {n.node.node_id for n in vector_nodes}
-        kg_ids = {n.node.node_id for n in kg_nodes}
-
-        combined_dict = {n.node.node_id: n for n in vector_nodes}
-        combined_dict.update({n.node.node_id: n for n in kg_nodes})
-        print(f'vector_ids: {len(vector_ids)}, kg_ids: {len(kg_ids)}')
-
-        if self._mode == "AND":
-            retrieve_ids = vector_ids.intersection(kg_ids)
-        else:
-            retrieve_ids = vector_ids.union(kg_ids)
-        print(f'retrieve_ids: {len(retrieve_ids)}')
-
-        ret_ids = retrieve_ids
-
-        # ret_vec_ids  = [n.node.node_id for n in vector_nodes if n.node.node_id in retrieve_ids]
-        # ret_kg_ids  = [n.node.node_id for n in kg_nodes if n.node.node_id in retrieve_ids]
-
-        # ret_ids = ret_vec_ids + ret_kg_ids
-
-        for id in ret_ids:
-            print(id)
-
-        retrieve_nodes = [combined_dict[rid] for rid in ret_ids]
-        return retrieve_nodes
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    if verbose:
-        print_text(
-            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
-            color='yellow')
-
-    return labels
-
-
-def multi_rag_query(llm_env,
-                    questions,
-                    query_engines,
-                    engine_names,
-                    verbose=False):
-
-    if not isinstance(questions, list):
-        questions = [questions]
-
-    if not isinstance(query_engines, list):
-        query_engines = [query_engines]
-
-    if not isinstance(engine_names, list):
-        engine_names = [engine_names]
-
-    assert len(query_engines) == len(
-        engine_names), "the number of query_engine and engine_name must equal!"
-
-    query_answer = []
-    for question in questions:
-        answer_list = []
-        for engine, name in zip(query_engines, engine_names):
-            llm_env.clear_token_counter()
-            answer = engine.query(question)
-            llm_env.print_token_info()
-            answer_list.append(answer.response)
-
-            if verbose:
-                print_text(f'\nquestion: {question} ({name})\n',
-                           color='yellow')
-                print_text(f'response: {answer}', color='yellow')
-                print()
-        query_answer.append(answer_list)
-    return query_answer
-
-
-def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
-
-    if verbose:
-        llm_env.clear_token_counter()
-
-    answer = query_engine.query(question)
-
-    if verbose:
-        llm_env.print_token_info()
-
-    if verbose:
-        print_text(f'\nquestion: {question} ({engine_name})\n', color='yellow')
-        print_text(f'response: {answer}', color='yellow')
-        print()
-
-    return answer.response
-
-
-def get_accuracy(results):
-    tt = 0
-    for i in results:
-        label = i['label']
-        if 0 not in label and 1 in label:
-            tt += 1
-    return tt / len(results)
-
-
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
     parser.add_argument('--start', type=int, required=True, help='start nodes')
     parser.add_argument('--end', type=int, required=True, help='end nodes')
     parser.add_argument('--data', type=str, required=True, help='vector or kg')
+    parser.add_argument('--llm',
+                        choices=[
+                            'chatgpt', 'llama:7b', 'llama:13b', 'vicuna:7b',
+                            'vicuna:13b'
+                        ],
+                        type=str,
+                        help='llm, e.g. chatgpt,llama2:7b,',
+                        required=True)
 
     args = parser.parse_args()
 
-    llm_env = OpenAIEnv()
+    print(args.llm)
+
+    if args.llm == 'chatgpt':
+        llm_env = OpenAIEnv()
+    else:
+        llm_env = OllamaEnv(llm_mode_name=args.llm)
 
     # database_name = 'test'
-    database_name = 'rgb-tmp'
+    # database_name = 'rgb-tmp'
+    database_name = 'lpztest'
 
     nebula_space_name = database_name
     nebula_db = NebulaDB(nebula_space_name)
     # nebula_db.count_edges()
-    # nebula_db.info()
+    nebula_db.info()
 
     # nebula_db.clear()
 

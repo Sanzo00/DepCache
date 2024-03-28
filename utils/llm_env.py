@@ -135,11 +135,11 @@ class EmbeddingEnv:
 class OllamaEnv(LLMEnv):
 
     def __init__(self,
-                 llm_mode_name="llama2",
+                 llm_mode_name="llama2:7b",
                  llm_embed_name="BAAI/bge-large-en-v1.5",
                  chunk_size=512,
                  chunk_overlap=20,
-                 embed_batch_size=40,
+                 embed_batch_size=20,
                  device='cuda:0',
                  verbose=False):
 
@@ -243,15 +243,24 @@ class OllamaEnv(LLMEnv):
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--model', type=str, default='llama2:13b')
     parser.add_argument('--num', type=int, default=10)
 
-    args = parser.parse_args()
+    parser.add_argument('--llm',
+                        choices=[
+                            'chatgpt', 'llama:7b', 'llama:13b', 'vicuna:7b',
+                            'vicuna:13b'
+                        ],
+                        type=str,
+                        help='llm, e.g. openai,llama2:7b,',
+                        required=True)
 
-    # from utils.openai_env import OpenAIEnv
-    # openai_env = OpenAIEnv()
-    # llm_env = OpenAIEnv()
-    llm_env = OllamaEnv(llm_mode_name='llama2')
+    args = parser.parse_args()
+    print('args:', args)
+
+    if args.llm == 'chatgpt':
+        llm_env = OpenAIEnv()
+    else:
+        llm_env = OllamaEnv(llm_mode_name=args.llm)
     # llm_env = OllamaEnv(llm_mode_name='llama2:13b')
     # llm_env = OllamaEnv(llm_mode_name='vicuna')
     # llm_env = OllamaEnv(llm_mode_name='vicuna:13b')

@@ -221,9 +221,13 @@ if __name__ == '__main__':
                         help='database name, such as --db test')
 
     parser.add_argument('--llm',
-                        required=True,
+                        choices=[
+                            'chatgpt', 'llama2:7b', 'llama2:13b', 'vicuna:7b',
+                            'vicuna:13b'
+                        ],
                         type=str,
-                        help='LLM model (openai, llama2)')
+                        help='llm, e.g. openai,llama2:7b,',
+                        required=True)
 
     args = parser.parse_args()
     print(args)
@@ -237,7 +241,7 @@ if __name__ == '__main__':
         f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}, similarly: {similar_threshhold}'
     )
 
-    if args.llm == 'openai':
+    if args.llm == 'chatgpt':
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm)
@@ -249,7 +253,7 @@ if __name__ == '__main__':
     nebula_db.count_edges()
     nebula_db.info()
 
-    if args.llm != 'openai':
+    if args.llm != 'chatgpt':
         milvus_collection_name = 'rgb_bge'
     else:
         milvus_collection_name = database_name
@@ -342,7 +346,6 @@ if __name__ == '__main__':
     # first_instances = 10
     # instances = instances[52:55]
     instances = instances[50:55]
-                
 
     print(f'instances: {len(instances)}')
 

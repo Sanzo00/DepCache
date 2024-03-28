@@ -1,36 +1,82 @@
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
+import argparse
+
+# def other_op():
+# milvus_db.clear()
+# nebula_db.clear()
+# exit(0)
+
+# # create space
+# client.create_space('rgb')
+# client.show_space()
+# exit(0)
+
+# # drop space
+# client.drop_space('rgb')
+# client.clear('rgb')
+
+# client usage
+# space_name = 'llamaindex'
+
+# nebula_db = NebulaDB(db_name)
+# # nebula_db.count_edges()
+# # nebula_db.info()
+# nebula_db.show_space()
+# nebula_db.create_space('lpz-test')
+
+# exit(-1)
+
+# db_name = 'lpztest'
+# nebula_db = NebulaDB(db_name)
+# nebula_db.info()
+
+# milvus_db = MilvusDB(db_name, 1536, overwrite=False, store=True)
+
+# milvus_db.create()
+# db_name = 'rgb_bge'
+# milvus_db = MilvusDB('rgb_bge', 1024, overwrite=False, store=True)
+# milvus_db.create()
+# milvus_db.client.drop_collection('hello_milvus')
+
+# pass
 
 if __name__ == '__main__':
 
-    # milvus_db.clear()
-    # nebula_db.clear()
-    # exit(0)
+    parser = argparse.ArgumentParser(description="database info")
+    parser.add_argument("--db",
+                        required=True,
+                        type=str,
+                        help="db name, e.g. test.")
+    parser.add_argument("--dim",
+                        required=True,
+                        type=str,
+                        help="vector dim, e.g. 1024")
 
-    # # create space
-    # client.create_space('rgb')
-    # client.show_space()
-    # exit(0)
+    parser.add_argument("--clear",
+                        default=None,
+                        type=str,
+                        help="clear db. e.g. vector or kg")
 
-    # # drop space
-    # client.drop_space('rgb')
-    # client.clear('rgb')
+    args = parser.parse_args()
+    db_name = args.db
+    print(f'db_name: {db_name}')
 
-    # client usage
-    # space_name = 'llamaindex'
+    nebula_db = NebulaDB(db_name)
+    milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
 
-    database_name = 'rgb'
+    if args.clear == 'kg':
+        nebula_db.clear()
+        print(f'clear nebula_db {db_name}')
+    elif args.clear == 'vector':
+        milvus_db.clear()
+        print(f'clear milvus_db {db_name}')
 
-    nebula_db = NebulaDB(database_name)
+    # nebula_db.show_space()
+    # milvus_db.show_all_collections()
+
     nebula_db.count_edges()
     nebula_db.info()
 
-    milvus_db = MilvusDB(database_name, 1536, overwrite=False, store=True)
-
-    # database_name = 'rgb_bge'
-    # milvus_db = MilvusDB('rgb_bge', 1024, overwrite=False, store=True)
-    # milvus_db.create()
     milvus_db.show_collections_stats()
-    milvus_db.show_all_collections()
-    # milvus_db.clear()
-    # milvus_db.client.drop_collection('hello_milvus')
+    milvus_db.show_collections_schema()

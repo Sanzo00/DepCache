@@ -237,7 +237,7 @@ if __name__ == '__main__':
         f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}, similarly: {similar_threshhold}'
     )
 
-    if args.llm == 'openai':
+    if args.llm == 'chatgpt':
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm)
@@ -249,7 +249,7 @@ if __name__ == '__main__':
     nebula_db.count_edges()
     nebula_db.info()
 
-    if args.llm != 'openai':
+    if args.llm != 'chatgpt':
         milvus_collection_name = 'rgb_bge'
     else:
         milvus_collection_name = database_name
@@ -391,7 +391,8 @@ if __name__ == '__main__':
                 f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
 
             except Exception as e:
-                print_text(f"Query Error: id {id}, query {query}, error {e}\n", color='red')
+                print_text(f"Query Error: id {id}, query {query}, error {e}\n",
+                           color='red')
                 continue
 
     acc = get_accuracy(results)

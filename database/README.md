@@ -18,7 +18,7 @@ python ./database/test_generate_similar_query.py
 > database info
 
 ```bash
-python python database-info.py
+python database-info.py --db test --dim 1024
 ```
 
 ```bash

@@ -40,10 +40,11 @@ class NebulaClient:
         self.session = self.connection_pool.get_session('root', 'nebula')
 
     def __del__(self):
-        if self.connection_pool:
-            self.connection_pool.close()
-        if self.session:
-            self.session.release()
+        pass
+        # if self.connection_pool:
+        #     self.connection_pool.close()
+        # if self.session:
+        #     self.session.release()
 
     def create_space(self, space_name):
         self.session.execute(
