@@ -117,11 +117,11 @@ if __name__ == '__main__':
     parser.add_argument('--data', type=str, required=True, help='vector or kg')
     parser.add_argument('--llm',
                         choices=[
-                            'chatgpt', 'llama:7b', 'llama:13b', 'vicuna:7b',
-                            'vicuna:13b'
+                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
+                            'vicuna:7b', 'vicuna:13b'
                         ],
                         type=str,
-                        help='llm, e.g. chatgpt,llama2:7b,',
+                        help='llm, e.g. (llama2:7b, llama2:13b...)',
                         required=True)
 
     args = parser.parse_args()

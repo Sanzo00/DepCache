@@ -4,10 +4,11 @@ import argparse
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
 from utils.llm_env import OpenAIEnv, OllamaEnv
-from utils.extract import extract_triplets
+from utils.extract import TripletExtractor
 
 from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core import (VectorStoreIndex, KnowledgeGraphIndex)
+# import logging
 
 
 def get_wiki_docs(wiki_pages, verbose=False):
@@ -88,28 +89,49 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--start', type=int, required=True, help='start nodes')
     parser.add_argument('--end', type=int, required=True, help='end nodes')
-    parser.add_argument('--data', type=str, required=True, help='vector or kg')
+    parser.add_argument('--data',
+                        type=str,
+                        required=True,
+                        choices=['kg', 'vector', 'all'],
+                        help='vector or kg')
     parser.add_argument('--db',
                         type=str,
                         required=True,
                         help='database name, e.g. test.')
     parser.add_argument('--llm',
                         choices=[
-                            'chatgpt', 'llama2:7b', 'llama2:13b', 'vicuna:7b',
-                            'vicuna:13b'
+                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
+                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
                         ],
                         type=str,
                         help='llm, e.g. openai,llama2:7b,',
                         required=True)
+    parser.add_argument('--extract',
+                        choices=[
+                            'rebel',
+                            'llm',
+                        ],
+                        type=str,
+                        default='llm',
+                        help='extract model, e.g. llm, rebel')
 
     args = parser.parse_args()
+    print(args)
 
-    print(args.llm)
+    # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
     if args.llm == 'chatgpt':
         llm_env = OpenAIEnv()
     else:
-        llm_env = OllamaEnv(llm_mode_name=args.llm)
+        llm_env = OllamaEnv(llm_mode_name=args.llm,
+                            timeout=60,
+                            embed_batch_size=10)
+
+    if args.extract == 'llm':
+        extract_fn = None
+    else:
+        extractor = TripletExtractor(model=args.extract, verbose=True)
+        extract_fn = extractor.extract_triplets
 
     nebula_space_name = args.db
     nebula_db = NebulaDB(nebula_space_name)
@@ -134,9 +156,7 @@ if __name__ == '__main__':
                         docs,
                         args.start,
                         args.end,
-                        extract_fn=extract_triplets,
+                        extract_fn=extract_fn,
                         triplets_per_chunk=10)
-    elif args.data == 'vector' or args.data == 'all':
+    if args.data == 'vector' or args.data == 'all':
         process_vector_data(milvus_db, docs, args.start, args.end)
-    else:
-        raise NotImplementedError

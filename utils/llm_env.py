@@ -141,12 +141,12 @@ class OllamaEnv(LLMEnv):
                  chunk_overlap=20,
                  embed_batch_size=20,
                  device='cuda:0',
+                 timeout=30,
                  verbose=False):
 
         super().__init__()
 
-        # 4096
-        Settings.llm = Ollama(model=llm_mode_name, request_timeout=30.0)
+        Settings.llm = Ollama(model=llm_mode_name, request_timeout=timeout)
 
         if 'BAAI' in llm_embed_name:
             print(f"use huggingface embedding {llm_embed_name}")
@@ -247,11 +247,11 @@ if __name__ == '__main__':
 
     parser.add_argument('--llm',
                         choices=[
-                            'chatgpt', 'llama:7b', 'llama:13b', 'vicuna:7b',
-                            'vicuna:13b'
+                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
+                            'vicuna:7b', 'vicuna:13b'
                         ],
                         type=str,
-                        help='llm, e.g. openai,llama2:7b,',
+                        help='llm, e.g. (llama2:7b, llama2:13b...)',
                         required=True)
 
     args = parser.parse_args()

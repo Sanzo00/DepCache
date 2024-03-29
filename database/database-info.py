@@ -59,7 +59,7 @@ if __name__ == '__main__':
     parser.add_argument("--clear",
                         default=None,
                         type=str,
-                        help="clear db. e.g. vector or kg")
+                        help="clear db. e.g. vector, kg, all")
 
     args = parser.parse_args()
     db_name = args.db
@@ -68,10 +68,10 @@ if __name__ == '__main__':
     nebula_db = NebulaDB(db_name)
     milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
 
-    if args.clear == 'kg':
+    if args.clear == 'kg' or args.clear == 'all':
         nebula_db.clear()
         print(f'clear nebula_db {db_name}')
-    elif args.clear == 'vector':
+    if args.clear == 'vector' or args.clear == 'all':
         milvus_db.clear()
         print(f'clear milvus_db {db_name}')
 
