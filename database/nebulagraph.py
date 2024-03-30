@@ -92,6 +92,49 @@ class NebulaClient:
         self.session.execute(query)
 
 
+    def show_triplets(self, space_name):
+        result = self.session.execute(
+            f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
+
+        # 构建文件路径
+        file_path = os.path.join('..', 'triplets', f"{space_name.replace(' ', '_')}_triplets.txt")
+
+        # 确保目录存在
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+
+        with open(file_path, 'w', encoding='utf-8') as file:
+            if result.row_size() > 0:
+                for row in result.rows():
+                    values = row.values
+
+                    head = ''
+                    relation = ''
+                    tail = ''
+
+                    for value in values:
+                        if value.field == 9:  # 对应 Vertex
+                            vertex = value.get_vVal()
+                            if not head:
+                                head = vertex.vid.get_sVal().decode('utf-8')
+                            else:
+                                tail = vertex.vid.get_sVal().decode('utf-8')
+
+                        elif value.field == 10:  # 对应 Edge
+                            edge = value.get_eVal()
+                            relation = edge.props.get(b'relationship').get_sVal().decode('utf-8')
+
+                    # 组装三元组
+                    triplet = [head, relation, tail]
+                    # print(triplet)
+
+                    # 将三元组写入文件
+                    file.write(f"{triplet}\n")
+            else:
+                print('No data found.')
+                file.write('No data found.\n')
+
+
+
 class NebulaDB:
 
     def __init__(self,
@@ -236,6 +279,9 @@ class NebulaDB:
     def show_space(self):
         self.client.show_space()
 
+    def show_triplets(self,limit):
+        self.client.show_triplets(self.space_name,limit)
+
 
 if __name__ == '__main__':
     client = NebulaClient()
@@ -264,3 +310,14 @@ if __name__ == '__main__':
     # db.count_edges()
     # db.show_edges()
     # db.show_space()
+
+    # space_name = 'llama27btest'
+    NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
+    # space_name = 'rgb'
+    # client.show_space()
+    # client.info(space_name)
+    # client.count_edges(space_name)
+    # client.show_edges(space_name, 5)
+    for space_name in NameList:
+        client.show_triplets(space_name)
+    # client.show_triplets('llama270btest')
