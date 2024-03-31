@@ -37,13 +37,51 @@ keyword_extract_prompt = (
     "A question is provided below. Given the question, extract up to {max_keywords} "
     "keywords from the text. Focus on extracting the keywords that we can use "
     "to best lookup answers to the question. Avoid stopwords.\n"
+    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
+    # "Only response the results, do not say any word or explain.\n"
     "---------------------\n"
     "{question}\n"
     "---------------------\n"
-    "Only provide keywords in the following comma-separated format: 'KEYWORDS: <keywords>'\n"
+    "KEYWORDS: "
 )
 keyword_extract_prompt_template = PromptTemplate(
     keyword_extract_prompt,
+    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
+)
+
+synonym_expand_prompt = (
+    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
+    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
+    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
+    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
+    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
+    # "Only response the results, do not say any word or explain.\n"
+    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
+    "---------------------\n"
+    "KEYWORDS: {question}\n"
+    "---------------------\n"
+    "SYNONYMS: "
+)
+
+# synonym_expand_prompt = (
+#     "Some keywords is provided below. Given the keywords, generate synonyms or possible form of keywords up to {max_keywords} in total.\n"
+#     "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
+#     "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <keywords>'\n"
+#     "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
+#     "---------------------\n"
+#     "Example:\n" 
+#     "KEYWORDS: transformer, deep learning, Google, multi-head attention mechanism, paper\n"
+#     "SYNONYMS: transformers, neural networks, Alphabet Inc., multi-head attention model, publication\n"
+#     # "KEYWORDS: ChatGPT, generative AI, prompts, humanlike, images\n"
+#     # "SYNONYMS: ChatGPT, generative artificial intelligence, inputs, lifelike, visuals\n"
+#     "---------------------\n"
+#     "KEYWORDS: {question}\n"
+#     "SYNONYMS:\n"
+# )
+
+
+synonym_expand_prompt_template = PromptTemplate(
+    synonym_expand_prompt,
     prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
 )
 
@@ -70,7 +108,7 @@ if __name__ == '__main__':
     parser.add_argument('--llm',
                         choices=[
                             'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b'
+                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
                         ],
                         type=str,
                         help='llm, e.g. (llama2:7b, llama2:13b...)',
@@ -86,7 +124,7 @@ if __name__ == '__main__':
     if args.llm == 'chatgpt':
         llm_env = OpenAIEnv()
     else:
-        llm_env = OllamaEnv(llm_mode_name=args.llm)
+        llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200)
 
     ##### NebulaGraph
     nebula_space_name = args.db
@@ -113,6 +151,7 @@ if __name__ == '__main__':
         retriever_mode='keyword',
         verbose=False,
         entity_extract_template=keyword_extract_prompt_template,
+        synonym_expand_template=synonym_expand_prompt_template,
     )
     kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
 

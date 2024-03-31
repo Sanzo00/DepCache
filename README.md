@@ -2,7 +2,7 @@
 
 
 
-# setup
+# 🔨Setup
 
 ```bash
 # create python envrioment
@@ -20,7 +20,7 @@ export PYTHONPATH=$PYTHONPATH:/your/path/rag-cache
 
 
 
-# format code
+# 💄Format Code
 
 ```
 # execute the format script before commit the code. 

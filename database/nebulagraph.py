@@ -1,5 +1,5 @@
 import os
-
+from typing import Optional, Dict
 from llama_index.core import StorageContext
 from llama_index.core import KnowledgeGraphIndex
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
@@ -23,6 +23,8 @@ import time
 
 # from utils.openai_env import service_context
 from llama_index.core import load_index_from_storage
+from llama_index.core.utils import print_text
+import re
 
 fmt = "\n=== {:30} ===\n"
 
@@ -129,6 +131,7 @@ class NebulaClient:
 
                     # 将三元组写入文件
                     file.write(f"{triplet}\n")
+                print(f'triplet write to {file_path}')
             else:
                 print('No data found.')
                 file.write('No data found.\n')
@@ -260,6 +263,59 @@ class NebulaDB:
         # for doc in documents:
         #     append_log(self.log_file, doc.id_)
         return kg_index
+    
+
+    def get_rel_map(self, entities, depth=2, limit=30):
+        rel_map: Optional[Dict] = self.store.get_rel_map(
+            entities, depth=2, limit=limit
+        )
+        return rel_map
+
+
+    def get_knowledge_sequence(self, rel_map):
+            knowledge_sequence = []
+            if rel_map:
+                knowledge_sequence.extend(
+                    [str(rel_obj) for rel_objs in rel_map.values() for rel_obj in rel_objs]
+                )
+            else:
+                print("> No knowledge sequence extracted from entities.")
+                return []
+            return knowledge_sequence
+
+
+    def clean_sequence(self, sequence, name_pattern = r'(?<=\{name: )([^{}]+)(?=\})', edge_pattern = r'(?<=\{relationship: )([^{}]+)(?=\})'):
+        '''
+        kg result: 'James{name: James} -[relationship:{relationship: Joined}]-> Michael jordan{name: Michael jordan}'
+
+        clean the kg result above to James -Joined-> Michael jordan
+        '''
+        names = re.findall(name_pattern, sequence)
+        edges = re.findall(edge_pattern, sequence)
+        assert len(names) == sequence.count('{name:')
+        assert len(edges) == sequence.count('{relationship:')
+        for name in names:
+            sequence = sequence.replace(f'{{name: {name}}}', '')
+        for edge in edges:
+            sequence = sequence.replace(f'[relationship:{{relationship: {edge}}}]', f'{edge}')
+        return sequence
+
+
+    def clean_kg_sequences(self, knowledge_sequence):
+        clean_knowledge_sequence = [self.clean_sequence(seq) for seq in knowledge_sequence]
+        return clean_knowledge_sequence
+    
+
+    def clean_rel_map(self, rel_map):
+        name_pattern = r'(?<=\{name: )([^{}]+)(?=\})'
+        clean_rel_map = {}
+        for entity, sequences in rel_map.items():
+            name = re.findall(name_pattern, entity)[0]
+            clean_ent = entity.replace(f'{{name: {name}}}', '')
+            clean_seq = [self.clean_sequence(seq) for seq in sequences]
+            clean_rel_map[clean_ent] = clean_seq
+        return clean_rel_map
+
 
     def drop(self):
         self.client.drop_space(self.space_name)
@@ -283,9 +339,50 @@ class NebulaDB:
         self.client.show_triplets(self.space_name,limit)
 
 
-if __name__ == '__main__':
+def test_show_triplets():
+    # NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
     client = NebulaClient()
+    NameList = ['llama27btest']
+    for space_name in NameList:
+        client.show_triplets(space_name)
 
+
+def test_rel_map(db:NebulaDB):
+    entities = ['Lebron james', 'James']
+    entities = ['Lebron james']
+    entities = ['Lakers', 'James']
+    entities = ['James', 'Lakers']
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    print_text(f"rel_map: {rel_map}\n", color='yellow')
+    print_text(f"rel_map has {len(rel_map)} entities, {rel_map.keys()}\n", color='red')
+    
+
+
+def test_clean(db:NebulaDB):
+    entities = ['James', 'Lakers']
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    print_text(f"rel_map: {rel_map}\n", color='yellow')
+
+    knowledge_sequence = db.get_knowledge_sequence(rel_map)
+    print_text(f"\nknowledge_sequence: {knowledge_sequence}\n", color='yellow')
+
+    clean_knowledge_sequence = db.clean_kg_sequences(knowledge_sequence)
+    print_text(f"\nclean_knowledge_sequence: {clean_knowledge_sequence}\n", color='yellow')
+
+    clean_rel_map = db.clean_rel_map(rel_map)
+    print_text(f"\nclean_rel_map: {clean_rel_map}\n", color='yellow')
+
+
+if __name__ == '__main__':
+
+    # space_name = 'test'
+    # client = NebulaClient()
+    # client.show_space()
+    # client.info(space_name)
+    # client.count_edges(space_name)
+    # client.show_edges(space_name, 5)
+
+    
     # # create space
     # client.create_space('rgb')
     # client.show_space()
@@ -295,29 +392,17 @@ if __name__ == '__main__':
     # client.drop_space('rgb')
     # client.clear('rgb')
 
-    # client usage
     space_name = 'llamaindex'
     space_name = 'rgb'
-    client.show_space()
-    client.info(space_name)
-    client.count_edges(space_name)
-    client.show_edges(space_name, 5)
+    space_name = 'test'
+    db = NebulaDB(space_name)
 
-    # space_name = 'test'
-    # # db = NebulaDB(space_name, create=False)
-    # db = NebulaDB(space_name)
-    # db.info()
-    # db.count_edges()
-    # db.show_edges()
+    db.show_edges()
+    db.info()
+    db.count_edges()
     # db.show_space()
+    
+    # test_show_triplets()
 
-    # space_name = 'llama27btest'
-    NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
-    # space_name = 'rgb'
-    # client.show_space()
-    # client.info(space_name)
-    # client.count_edges(space_name)
-    # client.show_edges(space_name, 5)
-    for space_name in NameList:
-        client.show_triplets(space_name)
-    # client.show_triplets('llama270btest')
+    # test_rel_map(db)
+    test_clean(db)
