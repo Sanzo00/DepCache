@@ -42,8 +42,7 @@ keyword_extract_prompt = (
     "---------------------\n"
     "{question}\n"
     "---------------------\n"
-    "KEYWORDS: "
-)
+    "KEYWORDS: ")
 keyword_extract_prompt_template = PromptTemplate(
     keyword_extract_prompt,
     prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
@@ -60,8 +59,7 @@ synonym_expand_prompt = (
     "---------------------\n"
     "KEYWORDS: {question}\n"
     "---------------------\n"
-    "SYNONYMS: "
-)
+    "SYNONYMS: ")
 
 # synonym_expand_prompt = (
 #     "Some keywords is provided below. Given the keywords, generate synonyms or possible form of keywords up to {max_keywords} in total.\n"
@@ -69,7 +67,7 @@ synonym_expand_prompt = (
 #     "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <keywords>'\n"
 #     "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
 #     "---------------------\n"
-#     "Example:\n" 
+#     "Example:\n"
 #     "KEYWORDS: transformer, deep learning, Google, multi-head attention mechanism, paper\n"
 #     "SYNONYMS: transformers, neural networks, Alphabet Inc., multi-head attention model, publication\n"
 #     # "KEYWORDS: ChatGPT, generative AI, prompts, humanlike, images\n"
@@ -78,7 +76,6 @@ synonym_expand_prompt = (
 #     "KEYWORDS: {question}\n"
 #     "SYNONYMS:\n"
 # )
-
 
 synonym_expand_prompt_template = PromptTemplate(
     synonym_expand_prompt,
@@ -152,6 +149,7 @@ if __name__ == '__main__':
         verbose=False,
         entity_extract_template=keyword_extract_prompt_template,
         synonym_expand_template=synonym_expand_prompt_template,
+        clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
     )
     kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
 

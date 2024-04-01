@@ -1,5 +1,5 @@
 import os
-from typing import Optional, Dict
+from typing import Optional, Dict, List
 from llama_index.core import StorageContext
 from llama_index.core import KnowledgeGraphIndex
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
@@ -25,6 +25,14 @@ import time
 from llama_index.core import load_index_from_storage
 from llama_index.core.utils import print_text
 import re
+
+from llama_index.core.schema import (
+    # BaseNode,
+    # MetadataMode,
+    NodeWithScore,
+    # QueryBundle,
+    TextNode,
+)
 
 fmt = "\n=== {:30} ===\n"
 
@@ -93,13 +101,13 @@ class NebulaClient:
         query = f'CLEAR SPACE {space_name};'
         self.session.execute(query)
 
-
     def show_triplets(self, space_name):
         result = self.session.execute(
             f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
 
         # 构建文件路径
-        file_path = os.path.join('..', 'triplets', f"{space_name.replace(' ', '_')}_triplets.txt")
+        file_path = os.path.join(
+            '..', 'triplets', f"{space_name.replace(' ', '_')}_triplets.txt")
 
         # 确保目录存在
         os.makedirs(os.path.dirname(file_path), exist_ok=True)
@@ -123,7 +131,8 @@ class NebulaClient:
 
                         elif value.field == 10:  # 对应 Edge
                             edge = value.get_eVal()
-                            relation = edge.props.get(b'relationship').get_sVal().decode('utf-8')
+                            relation = edge.props.get(
+                                b'relationship').get_sVal().decode('utf-8')
 
                     # 组装三元组
                     triplet = [head, relation, tail]
@@ -137,7 +146,6 @@ class NebulaClient:
                 file.write('No data found.\n')
 
 
-
 class NebulaDB:
 
     def __init__(self,
@@ -145,7 +153,8 @@ class NebulaDB:
                  log_file='./database/nebula.log',
                  server_ip='127.0.0.1',
                  server_port='9669',
-                 create=False):
+                 create=False,
+                 verbose=False):
         self.log_file = log_file
         self.server_ip = server_ip
         self.server_port = server_port
@@ -158,8 +167,8 @@ class NebulaDB:
         self.edge_types = ['relationship']
         self.rel_prop_names = ['relationship']
         self.tags = ['entity']
-
         self.client = NebulaClient()
+        self.verbose = verbose
 
         try:
             self.store, self.storage_context = self.init_nebula_store()
@@ -167,6 +176,7 @@ class NebulaDB:
             print(
                 f'please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n'
             )
+        self.graph_schema = self.store.get_schema(refresh=None)
 
     def __del__(self):
         pass
@@ -263,28 +273,29 @@ class NebulaDB:
         # for doc in documents:
         #     append_log(self.log_file, doc.id_)
         return kg_index
-    
 
     def get_rel_map(self, entities, depth=2, limit=30):
-        rel_map: Optional[Dict] = self.store.get_rel_map(
-            entities, depth=2, limit=limit
-        )
+        rel_map: Optional[Dict] = self.store.get_rel_map(entities,
+                                                         depth=2,
+                                                         limit=limit)
         return rel_map
 
-
     def get_knowledge_sequence(self, rel_map):
-            knowledge_sequence = []
-            if rel_map:
-                knowledge_sequence.extend(
-                    [str(rel_obj) for rel_objs in rel_map.values() for rel_obj in rel_objs]
-                )
-            else:
-                print("> No knowledge sequence extracted from entities.")
-                return []
-            return knowledge_sequence
+        knowledge_sequence = []
+        if rel_map:
+            knowledge_sequence.extend([
+                str(rel_obj) for rel_objs in rel_map.values()
+                for rel_obj in rel_objs
+            ])
+        else:
+            print("> No knowledge sequence extracted from entities.")
+            return []
+        return knowledge_sequence
 
-
-    def clean_sequence(self, sequence, name_pattern = r'(?<=\{name: )([^{}]+)(?=\})', edge_pattern = r'(?<=\{relationship: )([^{}]+)(?=\})'):
+    def clean_sequence(self,
+                       sequence,
+                       name_pattern=r'(?<=\{name: )([^{}]+)(?=\})',
+                       edge_pattern=r'(?<=\{relationship: )([^{}]+)(?=\})'):
         '''
         kg result: 'James{name: James} -[relationship:{relationship: Joined}]-> Michael jordan{name: Michael jordan}'
 
@@ -297,14 +308,15 @@ class NebulaDB:
         for name in names:
             sequence = sequence.replace(f'{{name: {name}}}', '')
         for edge in edges:
-            sequence = sequence.replace(f'[relationship:{{relationship: {edge}}}]', f'{edge}')
+            sequence = sequence.replace(
+                f'[relationship:{{relationship: {edge}}}]', f'{edge}')
         return sequence
 
-
     def clean_kg_sequences(self, knowledge_sequence):
-        clean_knowledge_sequence = [self.clean_sequence(seq) for seq in knowledge_sequence]
+        clean_knowledge_sequence = [
+            self.clean_sequence(seq) for seq in knowledge_sequence
+        ]
         return clean_knowledge_sequence
-    
 
     def clean_rel_map(self, rel_map):
         name_pattern = r'(?<=\{name: )([^{}]+)(?=\})'
@@ -316,6 +328,40 @@ class NebulaDB:
             clean_rel_map[clean_ent] = clean_seq
         return clean_rel_map
 
+    def build_nodes(self,
+                    rel_map,
+                    knowledge_sequence,
+                    depth=2) -> List[NodeWithScore]:
+        """Build nodes from knowledge sequence."""
+        new_line_char = "\n"
+        context_string = (
+            f"The following are knowledge sequence in max depth"
+            f" {depth} "
+            f"in the form of directed graph like:\n"
+            f"`subject -[predicate]->, object, <-[predicate_next_hop]-,"
+            f" object_next_hop ...`"
+            f" extracted based on key entities as subject:\n"
+            f"{new_line_char.join(knowledge_sequence)}")
+        if self.verbose:
+            print_text(f"Graph RAG context:\n{context_string}\n", color="blue")
+
+        rel_node_info = {
+            "kg_rel_map": rel_map,
+            "kg_rel_text": knowledge_sequence,
+        }
+        metadata_keys = ["kg_rel_map", "kg_rel_text"]
+
+        if self.graph_schema != "":
+            rel_node_info["kg_schema"] = {"schema": self.graph_schema}
+            metadata_keys.append("kg_schema")
+        node = NodeWithScore(node=TextNode(
+            text=context_string,
+            score=1.0,
+            metadata=rel_node_info,
+            excluded_embed_metadata_keys=metadata_keys,
+            excluded_llm_metadata_keys=metadata_keys,
+        ))
+        return [node]
 
     def drop(self):
         self.client.drop_space(self.space_name)
@@ -335,8 +381,8 @@ class NebulaDB:
     def show_space(self):
         self.client.show_space()
 
-    def show_triplets(self,limit):
-        self.client.show_triplets(self.space_name,limit)
+    def show_triplets(self, limit):
+        self.client.show_triplets(self.space_name, limit)
 
 
 def test_show_triplets():
@@ -347,18 +393,18 @@ def test_show_triplets():
         client.show_triplets(space_name)
 
 
-def test_rel_map(db:NebulaDB):
+def test_rel_map(db: NebulaDB):
     entities = ['Lebron james', 'James']
     entities = ['Lebron james']
     entities = ['Lakers', 'James']
     entities = ['James', 'Lakers']
     rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
     print_text(f"rel_map: {rel_map}\n", color='yellow')
-    print_text(f"rel_map has {len(rel_map)} entities, {rel_map.keys()}\n", color='red')
-    
+    print_text(f"rel_map has {len(rel_map)} entities, {rel_map.keys()}\n",
+               color='red')
 
 
-def test_clean(db:NebulaDB):
+def test_clean(db: NebulaDB):
     entities = ['James', 'Lakers']
     rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
     print_text(f"rel_map: {rel_map}\n", color='yellow')
@@ -367,10 +413,38 @@ def test_clean(db:NebulaDB):
     print_text(f"\nknowledge_sequence: {knowledge_sequence}\n", color='yellow')
 
     clean_knowledge_sequence = db.clean_kg_sequences(knowledge_sequence)
-    print_text(f"\nclean_knowledge_sequence: {clean_knowledge_sequence}\n", color='yellow')
+    print_text(f"\nclean_knowledge_sequence: {clean_knowledge_sequence}\n",
+               color='yellow')
 
     clean_rel_map = db.clean_rel_map(rel_map)
     print_text(f"\nclean_rel_map: {clean_rel_map}\n", color='yellow')
+
+
+def test_build_nodes(db: NebulaDB):
+    entities = ['Lakers']
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    rel_map1 = db.clean_rel_map(rel_map)
+    kg_seq1 = [seq for _, seqs in rel_map1.items() for seq in seqs]
+    print_text(f"\nkg_seq1: {kg_seq1}\n", color='yellow')
+
+    entities = ['James']
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    rel_map2 = db.clean_rel_map(rel_map)
+    kg_seq2 = db.get_knowledge_sequence(rel_map)
+    kg_seq2 = db.clean_kg_sequences(kg_seq2)
+    print_text(f"\nkg_seq2: {kg_seq2}\n", color='yellow')
+
+    assert len(set(rel_map1.keys()) & set(rel_map2.keys())) == 0
+    all_rel_map = {**rel_map1, **rel_map2}
+    all_kg_seq = kg_seq1 + kg_seq2
+
+    print(f'all_rel_map: {len(all_rel_map)}')
+    print(f'all_kg_seq: {len(all_kg_seq)}')
+    # print_text(f"\nall_rel_map: {all_rel_map}\n", color='yellow')
+    # print_text(f"\nall_kg_seq: {all_kg_seq}\n", color='yellow')
+
+    nodes = db.build_nodes(all_rel_map, all_kg_seq)
+    print_text(f"\nnodes: {nodes}\n", color='blue')
 
 
 if __name__ == '__main__':
@@ -382,7 +456,6 @@ if __name__ == '__main__':
     # client.count_edges(space_name)
     # client.show_edges(space_name, 5)
 
-    
     # # create space
     # client.create_space('rgb')
     # client.show_space()
@@ -401,8 +474,9 @@ if __name__ == '__main__':
     db.info()
     db.count_edges()
     # db.show_space()
-    
+
     # test_show_triplets()
 
     # test_rel_map(db)
-    test_clean(db)
+    # test_clean(db)
+    test_build_nodes(db)
