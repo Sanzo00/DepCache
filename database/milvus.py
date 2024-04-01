@@ -1,15 +1,8 @@
-# Uncomment to see debug logs
-# import logging
-# logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
-# logging.getLogger().addHandler(logging.StreamHandler(stream=sys.stdout))
-
-# from llama_index.legacy.vector_stores.milvus import MilvusVectorStore
 from llama_index.vector_stores.milvus import MilvusVectorStore
 import time
-
-# import sys
-# sys.path.append('..')
-# from utils.openai_env import service_context
+from typing import Optional, Dict, List
+from llama_index.core.utils import print_text
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
 from llama_index.core import (
     VectorStoreIndex,
@@ -19,23 +12,22 @@ from llama_index.core import (
     load_index_from_storage,
 )
 
-import logging
-
 from pymilvus import (
     connections,
-    utility,
-    FieldSchema,
-    CollectionSchema,
+    # utility,
+    # FieldSchema,
+    # CollectionSchema,
     DataType,
     Collection,
     Milvus,
-    MilvusClient,
-    Connections,
+    # MilvusClient,
+    # Connections,
 )
-
-# from utils import *
+from llama_index.core.schema import NodeWithScore, QueryBundle
 
 fmt = "\n=== {:30} ===\n"
+
+from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever
 
 
 class MilvusDB:
@@ -65,6 +57,8 @@ class MilvusDB:
         self.db = None
         self.verbose = verbose
         self.metric = metric
+
+        self.retriever: VectorIndexRetriever = None
 
         connections.connect("default", host="localhost", port="19530")
 
@@ -260,9 +254,20 @@ class MilvusDB:
             print(f"vector index store to {data_dir}.")
         return vector_index
 
+    def set_retriever(self, retriever):
+        self.retriever = retriever
 
-if __name__ == '__main__':
+    def retrieve_nodes(self, query, embedding) -> List[NodeWithScore]:
+        assert self.retriever, 'please use set_retriever() to init retriever!'
 
+        query_bundle = QueryBundle(query_str=query, embedding=embedding)
+        print(query_bundle)
+        # query_bundle.query_str = query
+        # query_bundle.embedding = embedding
+        nodes = self.retriever._retrieve(query_bundle=query_bundle)
+
+
+def test_db(db_name):
     vector_db = MilvusDB('cache', 4, overwrite=True, metric='COSINE')
 
     vector_db.create()
@@ -287,3 +292,36 @@ if __name__ == '__main__':
     print(f'pk {pk}, dis {dis}')
 
     vector_db.show_collections_stats()
+
+
+def test_retrieve_nodes(vector_db: MilvusDB):
+    from utils.llm_env import OllamaEnv
+    llm_env = OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+
+    question = "Tell me about Lebron James?"
+
+    embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
+
+    embedding = embed_model.get_text_embedding(question)
+
+    vector_index = vector_db.get_vector_index()
+    vector_retriever = VectorIndexRetriever(index=vector_index)
+    vector_db.set_retriever(vector_retriever)
+
+    nodes = vector_db.retrieve_nodes(question, embedding)
+
+    print_text(f'nodes:\nnodes')
+    for node in nodes:
+        print_text(f'{node.text}\n', color='yellow')
+
+
+if __name__ == '__main__':
+
+    # test_db('cache')
+
+    db_name = 'test'
+    dim = 1024
+    vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
+    vector_db.show_collections_stats()
+
+    test_retrieve_nodes(vector_db)
