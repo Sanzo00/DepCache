@@ -41,7 +41,8 @@ class MilvusDB:
                  log_file='./database/milvus.log',
                  store=False,
                  verbose=False,
-                 metric='COSINE'):
+                 metric='COSINE',
+                 retriever=False):
         self.collection_name = collection_name
         self.dim = dim
         self.overwrite = overwrite
@@ -58,12 +59,17 @@ class MilvusDB:
         self.verbose = verbose
         self.metric = metric
 
-        self.retriever: VectorIndexRetriever = None
+        self.index = None
+        self.retriever = None
 
         connections.connect("default", host="localhost", port="19530")
 
         if store:
             self.init_store()
+
+        if retriever:
+            index = self.get_vector_index()
+            self.retriever = VectorIndexRetriever(index=index)
 
     def get_storage_context(self):
         return self.storage_context
@@ -76,9 +82,10 @@ class MilvusDB:
             vector_store=self.store)
 
     def get_vector_index(self):
-        vector_index = VectorStoreIndex.from_vector_store(
-            vector_store=self.store)
-        return vector_index
+        if not self.index:
+            self.index = VectorStoreIndex.from_vector_store(
+                vector_store=self.store)
+        return self.index
 
     def show_all_collections(self):
         print(fmt.format('all collections name'))
@@ -89,7 +96,6 @@ class MilvusDB:
         print(fmt.format(f'stat of {self.collection_name}'))
         ret = self.client.get_collection_stats(self.collection_name)
         # ret = self.client.num_entities(self.collection_name)
-
         print(ret)
 
     def show_collections_schema(self):
@@ -265,6 +271,7 @@ class MilvusDB:
         # query_bundle.query_str = query
         # query_bundle.embedding = embedding
         nodes = self.retriever._retrieve(query_bundle=query_bundle)
+        return nodes
 
 
 def test_db(db_name):
@@ -294,9 +301,12 @@ def test_db(db_name):
     vector_db.show_collections_stats()
 
 
-def test_retrieve_nodes(vector_db: MilvusDB):
+def test_retrieve_nodes(db_name):
     from utils.llm_env import OllamaEnv
     llm_env = OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+
+    vector_db = MilvusDB(db_name, 1024, overwrite=False, store=True)
+    vector_db.show_collections_stats()
 
     question = "Tell me about Lebron James?"
 
@@ -304,9 +314,9 @@ def test_retrieve_nodes(vector_db: MilvusDB):
 
     embedding = embed_model.get_text_embedding(question)
 
-    vector_index = vector_db.get_vector_index()
-    vector_retriever = VectorIndexRetriever(index=vector_index)
-    vector_db.set_retriever(vector_retriever)
+    # vector_index = vector_db.get_vector_index()
+    # vector_retriever = VectorIndexRetriever(index=vector_index)
+    # vector_db.set_retriever(vector_retriever)
 
     nodes = vector_db.retrieve_nodes(question, embedding)
 
@@ -321,7 +331,7 @@ if __name__ == '__main__':
 
     db_name = 'test'
     dim = 1024
-    vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
-    vector_db.show_collections_stats()
+    # vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
+    # vector_db.show_collections_stats()
 
-    test_retrieve_nodes(vector_db)
+    test_retrieve_nodes(db_name)

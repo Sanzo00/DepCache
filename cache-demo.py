@@ -5,8 +5,9 @@ import time
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
-from utils.openai_env import OpenAIEnv
+from utils.llm_env import OpenAIEnv
 from utils.extract import extract_triplets
+from manage.cache import SimilarCache
 
 from llama_index.core.utils import print_text
 from llama_index.readers.wikipedia import WikipediaReader
@@ -36,8 +37,6 @@ def get_wiki_docs(wiki_pages):
     )
     return wiki_documents
 
-
-from database.cache import SimilarCache
 
 
 class CustomRetriever(BaseRetriever):
