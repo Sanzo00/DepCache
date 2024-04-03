@@ -1,5 +1,5 @@
 import os, json
-from database.cache import SimilarCache
+from knowledge.cache import SimilarCache
 import numpy as np
 
 

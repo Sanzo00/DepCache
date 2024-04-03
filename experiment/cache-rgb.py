@@ -30,7 +30,7 @@ from llama_index.core import (
 import json
 # import uuid
 # from multiprocessing import Pool
-from database.cache import SimilarCache
+from knowledge.cache import SimilarCache
 # from collections import OrderedDict
 import argparse
 # import multiprocessing

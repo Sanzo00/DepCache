@@ -1,5 +1,4 @@
 import os, json
-from database.cache import SimilarCache
 import numpy as np
 
 if __name__ == '__main__':

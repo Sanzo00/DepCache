@@ -3,6 +3,8 @@ from database.nebulagraph import NebulaDB
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from collections import OrderedDict
 from llama_index.core.utils import print_text
+import time
+import ollama
 
 
 class Cache:
@@ -57,7 +59,7 @@ class VectorCache(Cache):
             model_name="BAAI/bge-large-en-v1.5")
         self.embed_dim = 1024
         self.verbose = verbose
-        # maping the query_id to embedding
+        # mapping the query_id to embedding
         self.cache_index = MilvusDB(self.db_name,
                                     self.embed_dim,
                                     overwrite=True,
@@ -85,7 +87,7 @@ class VectorCache(Cache):
 
     def cache_miss(self, query, query_embedding):
         if self.verbose:
-            print(f'vector cache miss.')
+            print('vector cache miss.')
 
         # # for test
         # nodes = [query, query]
@@ -134,7 +136,8 @@ class KGCache(Cache):
                  verbose=False,
                  capacity=100,
                  depth=2,
-                 limit=30):
+                 limit=30,
+                 small_model='gemma:2b'):
         super().__init__(capacity=capacity)
         self.db_name = kg_db_name
         self.kg_db = NebulaDB(kg_db_name)
@@ -146,6 +149,8 @@ class KGCache(Cache):
         self.kg_seq_cache = {}
 
         self.info()
+
+        # self.small_llm_model = OllamaEnv(llm_embed_name="llama2:7b", llm_embed_name=None)
 
     def info(self):
         print_text(
@@ -207,6 +212,18 @@ class KGCache(Cache):
 
         return clean_rel_map
 
+    def small_llm(self, model_name, prompt):
+        start_time = time.time()
+        ret = ollama.generate(model=model_name, prompt=prompt)
+        end_time = time.time()
+
+        if self.verbose:
+            print_text(prompt + '\n', color='yellow')
+            print_text(ret['response'] + '\n', color='green')
+            print(f'llm cost {end_time - start_time}')
+
+        return ret['response']
+
     # TODO async
     def update_synonyms_map(self, words):
         for word in words:
@@ -214,26 +231,54 @@ class KGCache(Cache):
             for syn in synonyms:
                 self.synonyms_map[syn] = word
 
-    # TODO: small model
-    def generate_synonyms(self, word):
-        # raise NotImplementedError
+    def generate_synonyms(self, keyword, max_synonyms=5):
 
-        raise NotImplementedError
-        # # for test
-        # synonyms = [word, word+'1', word+'2']
+        synonym_prompt = (
+            f"A keyword is provided below. Generate up to {max_synonyms} synonyms for the keyword, "
+            "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
+            "Note, the result following comma-separated format: 'SYNONYMS: <synonyms>\n"
+            "------------\n"
+            "Example:\n"
+            "keyword: Lebron James\n"
+            "SYNONYMS: LeBron James, King James, LBJ, The Chosen One, The Akron Hammer\n"
+            "------------\n"
+            f"keyword: {keyword}\n")
+
+        ret = self.small_llm(model_name, synonym_prompt)
+        idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
+        synonyms = set(map(str.capitalize, ret[idx:].split(', ')))
+        synonyms.add(keyword)
 
         if self.verbose:
-            print(f'synonyms: word => {synonyms}')
+            print(f'synonyms: {keyword} => {synonyms}')
 
         return synonyms
 
-    # TODO: small model
-    def extract_keyword(self, query_str):
-        # use small nlp model or use llm
-        raise NotImplementedError
-
+    def extract_keyword(self, question, max_keywords=5):
         # for test
         # return query_str.split(' ')
+
+        # use small nlp model or use llm
+        keyword_prompt = (
+            f"A question is provided below. Given the question, extract up to {max_keywords} "
+            "keywords from the text. Focus on extracting the keywords that we can use "
+            "to best lookup answers to the question. Avoid stopwords.\n"
+            "Note, only response the results, and result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
+            # "------------\n"
+            # "Example:\n"
+            # "question: Please compare Jordan and James\n"
+            # "KEYWORDS: Jordan, James, compare\n"
+            # "------------\n"
+            f"question: {question}\n")
+
+        ret = self.small_llm(model_name, keyword_prompt)
+        idx = ret.upper().find('KEYWORDS: ') + len('keywords: ')
+        keywords = set(map(str.capitalize, ret[idx:].split(', ')))
+
+        if self.verbose:
+            print(f'question: {question}, keywords: {keywords}')
+
+        return keywords
 
 
 class KnowledgeManagement:
@@ -314,7 +359,38 @@ def test_kg_cache():
         kg_cache.info()
 
 
+def test_keyword_synonyms():
+    kg_cache = KGCache('test', True)
+
+    question_list = [
+        "tell me about and Sanzo James and Sanzo Jordan.",
+        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted."
+    ]
+
+    for question in question_list:
+        keywords = kg_cache.extract_keyword(question=question)
+        for keyword in keywords:
+            synonyms = kg_cache.generate_synonyms(keyword)
+
+
+def test_get_relmap():
+    kg_cache = KGCache('test', True)
+
+    entities = ['Lebron James']
+    rel_map = kg_cache.kg_db.get_rel_map(entities=entities, depth=2, limit=30)
+    print(f'entities: {entities}\nrel_map: {rel_map}\n')
+
+    entities = ['Lebron james']
+    rel_map = kg_cache.kg_db.get_rel_map(entities=entities, depth=2, limit=30)
+    print(f'entities: {entities}\nrel_map: {rel_map}\n')
+
+
 if __name__ == '__main__':
 
+    model_name = 'llama2:7b'
+    model_name = 'gemma:2b'
+
+    # test_keyword_synonyms()
     # test_vector_cache()
-    test_kg_cache()
+    # test_get_relmap()
+    # test_kg_cache()

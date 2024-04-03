@@ -3,6 +3,7 @@ pymilvus==2.3.6
 prettytable==3.10.0
 wikipedia==1.4.0
 transformers==4.38.2
+ollama==0.1.8
 
 # Torch with cuda support.
 --extra-index-url https://download.pytorch.org/whl/cu121
