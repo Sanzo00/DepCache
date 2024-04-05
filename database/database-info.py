@@ -1,6 +1,8 @@
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
 import argparse
+from utils.utils import file_exist
+import os
 
 # def other_op():
 # milvus_db.clear()
@@ -61,6 +63,13 @@ if __name__ == '__main__':
                         type=str,
                         help="clear db. e.g. vector, kg, all")
 
+    parser.add_argument("--save_kg",
+                        default=None,
+                        type=str,
+                        help="dir to save the kg triplets.")
+
+    # parser.add_argument('--save', action='store_true', help='save kg triplets.')
+
     args = parser.parse_args()
     db_name = args.db
     print(f'db_name: {db_name}')
@@ -83,3 +92,9 @@ if __name__ == '__main__':
 
     milvus_db.show_collections_stats()
     # milvus_db.show_collections_schema()
+
+    if args.save_kg:
+        # dir_name = os.path.dirname(args.save_kg)
+        assert file_exist(args.save_kg), f"{args.save_kg} not exist!"
+        file_path = os.path.join(args.save_kg, f'{args.db}.txt')
+        nebula_db.show_triplets(file_path=file_path)

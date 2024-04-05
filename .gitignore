@@ -12,3 +12,4 @@ nebula.log
 milvus.log
 storage_*/
 ./database/data/
+triplets/

@@ -25,7 +25,7 @@ import time
 from llama_index.core import load_index_from_storage
 from llama_index.core.utils import print_text
 import re
-
+# from utils.utils import create_dir
 from llama_index.core.schema import (
     # BaseNode,
     # MetadataMode,
@@ -101,16 +101,12 @@ class NebulaClient:
         query = f'CLEAR SPACE {space_name};'
         self.session.execute(query)
 
-    def show_triplets(self, space_name):
+    def show_triplets(self, space_name, file_path=None):
         result = self.session.execute(
             f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
 
-        # 构建文件路径
-        file_path = os.path.join(
-            '..', 'triplets', f"{space_name.replace(' ', '_')}_triplets.txt")
-
-        # 确保目录存在
-        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        if not file_path:
+            file_path = space_name + '_triplets.txt'
 
         with open(file_path, 'w', encoding='utf-8') as file:
             if result.row_size() > 0:
@@ -134,13 +130,12 @@ class NebulaClient:
                             relation = edge.props.get(
                                 b'relationship').get_sVal().decode('utf-8')
 
-                    # 组装三元组
                     triplet = [head, relation, tail]
-                    # print(triplet)
 
-                    # 将三元组写入文件
                     file.write(f"{triplet}\n")
-                print(f'triplet write to {file_path}')
+                print(
+                    f'triplet write to {file_path}, tot {len(result.rows())} triplets.'
+                )
             else:
                 print('No data found.')
                 file.write('No data found.\n')
@@ -381,16 +376,13 @@ class NebulaDB:
     def show_space(self):
         self.client.show_space()
 
-    def show_triplets(self, limit):
-        self.client.show_triplets(self.space_name, limit)
+    def show_triplets(self, file_path=None):
+        self.client.show_triplets(self.space_name, file_path)
 
 
-def test_show_triplets():
+def test_show_triplets(db: NebulaDB):
     # NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
-    client = NebulaClient()
-    NameList = ['llama27btest']
-    for space_name in NameList:
-        client.show_triplets(space_name)
+    db.show_triplets()
 
 
 def test_rel_map(db: NebulaDB):
@@ -457,7 +449,7 @@ if __name__ == '__main__':
     # client.show_edges(space_name, 5)
 
     # # create space
-    # client.create_space('rgb')
+    # client.create_space('rgb_llama2_33b')
     # client.show_space()
     # exit(0)
 
@@ -468,15 +460,16 @@ if __name__ == '__main__':
     space_name = 'llamaindex'
     space_name = 'rgb'
     space_name = 'test'
+    # space_name = 'rgb_llama270b'
     db = NebulaDB(space_name)
 
-    db.show_edges()
+    # db.show_edges()
     db.info()
     db.count_edges()
     # db.show_space()
 
-    # test_show_triplets()
-
     # test_rel_map(db)
     # test_clean(db)
-    test_build_nodes(db)
+    # test_build_nodes(db)
+
+    test_show_triplets(db)

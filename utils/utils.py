@@ -24,6 +24,10 @@ def append_log(log_file, stuff):
             out.write(stuff)
 
 
+def file_exist(path):
+    return os.path.exists(path)
+
+
 def create_dir(path=None):
-    if path and not os.path.exists(path):
+    if path and not file_exist(path):
         os.makedirs(path)
