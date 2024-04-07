@@ -1,4 +1,5 @@
 import os
+import re
 
 
 def is_file_processed(log_file, doc_id):
@@ -28,6 +29,38 @@ def file_exist(path):
     return os.path.exists(path)
 
 
+def isfile(path):
+    return os.path.isfile(path)
+
+
 def create_dir(path=None):
     if path and not file_exist(path):
         os.makedirs(path)
+
+
+def parse_num(filename, mode, type=float, num=1):
+    assert file_exist(filename), f'{filename} not exist!'
+    assert isfile(filename), f'{filename} not a file!'
+
+    ret = []
+    with open(filename) as f:
+        for line in f.readlines():
+            if line.find(mode) >= 0:
+                numbers = re.findall(r"\d+\.?\d*", line[line.find(mode):])
+                numbers = [type(x) for x in numbers][:num]
+                ret.append(numbers if len(numbers) > 1 else numbers[0])
+    return ret
+
+
+def parse_str(filename, start, end=None):
+    assert file_exist(filename), f'{filename} not exist!'
+    assert isfile(filename), f'{filename} not a file!'
+
+    ret = []
+    with open(filename) as f:
+        for line in f.readlines():
+            if line.find(start) >= 0:
+                start_idx = len(start) + line.index(start)
+                end_idx = -1 if not end else line.index(end)
+                ret.append(line[start_idx:end_idx])
+    return ret

@@ -1,6 +1,8 @@
 from llama_index.vector_stores.milvus import MilvusVectorStore
 import time
-from typing import Optional, Dict, List
+from typing import (
+    # Optional, Dict,
+    List)
 from llama_index.core.utils import print_text
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
@@ -25,9 +27,12 @@ from pymilvus import (
 )
 from llama_index.core.schema import NodeWithScore, QueryBundle
 
-fmt = "\n=== {:30} ===\n"
+from llama_index.core.retrievers import (
 
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever
+    # KnowledgeGraphRAGRetriever,
+    VectorIndexRetriever)
+
+fmt = "\n=== {:30} ===\n"
 
 
 class MilvusDB:
@@ -267,7 +272,7 @@ class MilvusDB:
         assert self.retriever, 'please use set_retriever() to init retriever!'
 
         query_bundle = QueryBundle(query_str=query, embedding=embedding)
-        print(query_bundle)
+        print(query_bundle.query_str)
         # query_bundle.query_str = query
         # query_bundle.embedding = embedding
         nodes = self.retriever._retrieve(query_bundle=query_bundle)
@@ -303,7 +308,7 @@ def test_db(db_name):
 
 def test_retrieve_nodes(db_name):
     from utils.llm_env import OllamaEnv
-    llm_env = OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+    OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
 
     vector_db = MilvusDB(db_name, 1024, overwrite=False, store=True)
     vector_db.show_collections_stats()
@@ -320,7 +325,7 @@ def test_retrieve_nodes(db_name):
 
     nodes = vector_db.retrieve_nodes(question, embedding)
 
-    print_text(f'nodes:\nnodes')
+    print(f'nodes:\n{nodes}')
     for node in nodes:
         print_text(f'{node.text}\n', color='yellow')
 

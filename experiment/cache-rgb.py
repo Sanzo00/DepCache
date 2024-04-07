@@ -18,33 +18,72 @@ from llama_index.core.schema import NodeWithScore
 from llama_index.core.retrievers import (
     BaseRetriever,
     VectorIndexRetriever,
-    KGTableRetriever,
+    # KGTableRetriever,
     KnowledgeGraphRAGRetriever,
 )
 from typing import List
-from llama_index.core.response_synthesizers import ResponseMode
-from llama_index.core import (
-    # Document,
-    get_response_synthesizer)
+# from llama_index.core.response_synthesizers import ResponseMode
+# from llama_index.core import (
+# Document,
+# get_response_synthesizer)
 
 import json
 # import uuid
 # from multiprocessing import Pool
-from knowledge.cache import SimilarCache
+from manage.cache import KnowledgeManagement
 # from collections import OrderedDict
 import argparse
 # import multiprocessing
 # import numpy as np
+
+from utils.utils import file_exist
+
+from llama_index.core.prompts.base import PromptTemplate
+from llama_index.core.prompts.prompt_type import PromptType
+
+keyword_extract_prompt = (
+    "A question is provided below. Given the question, extract up to {max_keywords} "
+    "keywords from the text. Focus on extracting the keywords that we can use "
+    "to best lookup answers to the question. Avoid stopwords.\n"
+    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
+    # "Only response the results, do not say any word or explain.\n"
+    "---------------------\n"
+    "{question}\n"
+    "---------------------\n"
+    "KEYWORDS: ")
+keyword_extract_prompt_template = PromptTemplate(
+    keyword_extract_prompt,
+    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
+)
+
+synonym_expand_prompt = (
+    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
+    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
+    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
+    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
+    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
+    # "Only response the results, do not say any word or explain.\n"
+    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
+    "---------------------\n"
+    "KEYWORDS: {question}\n"
+    "---------------------\n"
+    "SYNONYMS: ")
+
+synonym_expand_prompt_template = PromptTemplate(
+    synonym_expand_prompt,
+    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
+)
 
 
 class CustomRetriever(BaseRetriever):
     """Custom retriever that performs both Vector search and Knowledge Graph search"""
 
     def __init__(self,
+                 db_name,
                  vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KGTableRetriever,
+                 kg_retriever: KnowledgeGraphRAGRetriever,
                  mode: str = "OR",
-                 similar_threshhold=-1,
+                 similar_threshhold=0.8,
                  verbose=False) -> None:
         """Init params."""
 
@@ -54,15 +93,12 @@ class CustomRetriever(BaseRetriever):
             raise ValueError("Invalid mode.")
         self._mode = mode
         self.cache_optim = similar_threshhold >= 0
+        self.verbose = verbose
 
-        self.vector_cache = SimilarCache('vector_cache',
-                                         vector_retriever.retrieve,
-                                         similar_threshhold=similar_threshhold,
-                                         verbose=verbose)
-        self.kg_cache = SimilarCache('kg_cache',
-                                     kg_retriever.retrieve,
-                                     similar_threshhold=similar_threshhold,
-                                     verbose=verbose)
+        self.knowledge_layer = KnowledgeManagement(db_name=db_name)
+
+    def info(self):
+        self.knowledge_layer.info()
 
     def get_cache_hit(self):
         vector_hit = self.vector_cache.get_cahce_hit()
@@ -91,17 +127,24 @@ class CustomRetriever(BaseRetriever):
 
     def _retrieve(self, query_bundle: QueryBundle) -> List[NodeWithScore]:
         """Retrieve nodes given query."""
-        retrieve_time = -time.time()
-        if self.cache_optim:
-            vector_nodes = self.vector_cache.search_nodes(query_bundle)
-            kg_nodes = self.kg_cache.search_nodes(query_bundle)
-        else:
-            vector_nodes = self._vector_retriever.retrieve(query_bundle)
-            kg_nodes = self._kg_retriever.retrieve(query_bundle)
 
+        if self.verbose:
+            print(f'query_bundle: {query_bundle}')
+        # print(f'query_bundle query_str: {query_bundle.query_str}')
+        # print(f'query_bundle image_path: {query_bundle.image_path}')
+        # print(f'query_bundle custom_embedding_strs: {query_bundle.custom_embedding_strs}')
+        # print(f'query_bundle embedding: {query_bundle.embedding}')
+        # exit(-1)
+
+        retrieve_time = -time.time()
+        vector_nodes, kg_nodes = self.knowledge_layer.query_analysis(
+            query_bundle)
         retrieve_time += time.time()
 
-        print(f'retrieve time {retrieve_time}')
+        if self.verbose:
+            print(f'custom_retrieve time {retrieve_time:.3f}')
+            # print(f'vec_nodes', vector_nodes)
+            # print(f'kg_nodes', kg_nodes)
 
         combine_nodes = self.knowledge_conbine(vector_nodes, kg_nodes)
 
@@ -200,117 +243,75 @@ def get_accuracy(results):
     return tt / len(results)
 
 
-# from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-# embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-# def get_embedding(query_str, embed_model):
-#     embedding = embed_model.get_text_embedding(query_str)
-#     return embedding
-
-if __name__ == '__main__':
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--mode',
-                        type=str,
-                        required=True,
-                        help='mode: kg, vector, kg_vector')
-    # parser.add_argument('--cache', action='store_true', help='Use cache mode')
-    parser.add_argument('--similar', type=float, default=-1, help='cache rate')
-    parser.add_argument('--db',
-                        required=True,
-                        type=str,
-                        help='database name, such as --db test')
-
-    parser.add_argument('--llm',
-                        required=True,
-                        type=str,
-                        help='LLM model (openai, llama2)')
-
-    args = parser.parse_args()
-    print(args)
-
-    engine_name = args.mode
-    database_name = args.db
-    cache_optim = args.similar >= 0
-    similar_threshhold = args.similar
-
-    print(
-        f'engine_name: {engine_name}, database_name: {database_name}, cache_optim: {cache_optim}, similarly: {similar_threshhold}'
-    )
-
-    if args.llm == 'chatgpt':
-        llm_env = OpenAIEnv()
-    else:
-        llm_env = OllamaEnv(llm_mode_name=args.llm)
-    # else:
-    #     raise NotImplementedError(f'{args.llm} not support!')
-
-    nebula_space_name = database_name
-    nebula_db = NebulaDB(nebula_space_name)
-    nebula_db.count_edges()
-    nebula_db.info()
-
-    if args.llm != 'chatgpt':
-        milvus_collection_name = 'rgb_bge'
-    else:
-        milvus_collection_name = database_name
-
-    milvus_dim = llm_env.dim
-    print_text(f'embedd_dim: {milvus_dim}', color='red')
-    milvus_db = MilvusDB(milvus_collection_name,
-                         milvus_dim,
-                         overwrite=False,
-                         store=True)
+def get_vector_query_engine(db, dim):
+    milvus_db = MilvusDB(db, llm_env.dim, overwrite=False, store=True)
 
     milvus_db.show_collections_stats()
 
-    # exit(0)
+    vector_index = milvus_db.get_vector_index()
+    vec_query_engine = vector_index.as_query_engine()
+    return vec_query_engine
 
-    query_engine = None
 
-    if engine_name == 'kg':
-        raise NotImplementedError('not implemented cache')
-        nebula_storage_context = nebula_db.get_storage_context()
-        graph_rag_retriever = KnowledgeGraphRAGRetriever(
-            storage_context=nebula_storage_context,
-            graph_traversal_depth=2,
-            retriever_mode='keyword',
-            verbose=False,
-        )
-        query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
-    elif engine_name == 'vector':
-        raise NotImplementedError('not implemented cache')
-        vector_index = milvus_db.get_vector_index()
-        vector_retriever = VectorIndexRetriever(index=vector_index)
-        query_engine = vector_index.as_query_engine()
-    elif engine_name == 'kg_vector':
-        vector_index = milvus_db.get_vector_index()
-        vector_retriever = VectorIndexRetriever(index=vector_index)
+def get_kg_query_engine(db):
+    nebula_db = NebulaDB(db)
+    nebula_db.show_edges(limits=10)
+    nebula_db.count_edges()
 
-        nebula_storage_context = nebula_db.get_storage_context()
-        graph_rag_retriever = KnowledgeGraphRAGRetriever(
-            storage_context=nebula_storage_context,
-            graph_traversal_depth=2,
-            retriever_mode='keyword',
-            verbose=False,
-        )
+    nebula_storage_context = nebula_db.get_storage_context()
+    graph_rag_retriever = KnowledgeGraphRAGRetriever(
+        storage_context=nebula_storage_context,
+        graph_traversal_depth=2,
+        retriever_mode='keyword',
+        verbose=False,
+        entity_extract_template=keyword_extract_prompt_template,
+        synonym_expand_template=synonym_expand_prompt_template,
+        clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
+    )
+    kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
+    return kg_query_engine
 
-        custom_retriever = CustomRetriever(
-            vector_retriever,
-            graph_rag_retriever,
-            similar_threshhold=similar_threshhold,
-            verbose=True)
 
-        response_synthesizer = get_response_synthesizer(
-            response_mode=ResponseMode.TREE_SUMMARIZE)
+def get_vector_kg_query_engine(db, dim, vector_cache_similarity):
+    nebula_db = NebulaDB(db)
+    nebula_db.show_edges(limits=10)
+    nebula_db.count_edges()
 
-        query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
-    else:
-        raise NotImplementedError
+    nebula_storage_context = nebula_db.get_storage_context()
+    graph_rag_retriever = KnowledgeGraphRAGRetriever(
+        storage_context=nebula_storage_context,
+        graph_traversal_depth=2,
+        retriever_mode='keyword',
+        verbose=False,
+        entity_extract_template=keyword_extract_prompt_template,
+        synonym_expand_template=synonym_expand_prompt_template,
+        clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
+    )
 
-    assert query_engine
+    milvus_db = MilvusDB(db, dim, overwrite=False, store=True)
 
+    milvus_db.show_collections_stats()
+
+    vector_index = milvus_db.get_vector_index()
+    vector_retriever = VectorIndexRetriever(index=vector_index)
+
+    custom_retriever = CustomRetriever(
+        db,
+        vector_retriever,
+        graph_rag_retriever,
+        mode='OR',
+        similar_threshhold=vector_cache_similarity,
+        verbose=True)
+
+    custom_query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
+
+    return custom_query_engine, custom_retriever
+
+
+def rgb_test(prediction_filename, query_engine, engine_name, retriever=None):
     home_dir = os.path.expanduser("~")
     rgb_data_path = os.path.join(home_dir, "./rag-cache/database/data/en.json")
+    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
     print(rgb_data_path)
 
     # read rgb data
@@ -319,17 +320,11 @@ if __name__ == '__main__':
         for line in f:
             instances.append(json.loads(line))
 
+    # instances = instances[:10]
+    print(f'instances: {len(instances)}')
+
     all_query = [instance['query'] for instance in instances]
     print(f'all_query: {len(all_query)}')
-
-    if cache_optim:
-        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_{args.llm}_cache_{similar_threshhold}.json'
-    else:
-        prediction_filename = f'{home_dir}/rag-cache/experiment/log/prediction_en_{engine_name}_{args.llm}.json'
-
-    print(prediction_filename)
-
-    # exit(0)
 
     # read already compute result
     useddata = {}
@@ -338,9 +333,6 @@ if __name__ == '__main__':
             for line in f:
                 data = json.loads(line)
                 useddata[str(data['id']) + data['type']] = data
-
-    # instances = instances[:10]
-    print(f'instances: {len(instances)}')
 
     results = []
     # run_time only counts the time spent by query_engine
@@ -358,7 +350,7 @@ if __name__ == '__main__':
                 continue
 
             try:
-                print_text(f'start processing query_{id}: {query}',
+                print_text(f'start processing query_{id}: {query}\n',
                            color='yellow')
                 query_time = -time.time()
                 prediction = rag_query(llm_env,
@@ -369,9 +361,9 @@ if __name__ == '__main__':
                 query_time += time.time()
                 run_time += query_time
 
-                print(
-                    f'query: {id}, query_time: {query_time}, run_time: {run_time}'
-                )
+                print_text(
+                    f'query: {id}, query_time: {query_time}, run_time: {run_time}',
+                    color='red')
 
                 label = checkanswer(prediction, answer)
 
@@ -396,13 +388,89 @@ if __name__ == '__main__':
                 continue
 
     acc = get_accuracy(results)
-    print(f'accuracy: {acc:.2%}')
-    print(f'run_time: {run_time:.2f}s')
+    print(f'{engine_name}, accuracy: {acc:.2%}')
+    print(f'{engine_name}, run_time: {run_time:.2f}s')
+    if retriever:
+        retriever.info()
 
-    if cache_optim:
-        vector_hit, kg_hit = custom_retriever.get_cache_hit()
-        print(
-            f'vector cache_hit: {vector_hit}, cache_rate: {vector_hit/len(instances):.3f}'
-        )
-        print(
-            f'kg cache_hit: {kg_hit}, cache_rate: {kg_hit/len(instances):.3f}')
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--mode',
+                        type=str,
+                        required=True,
+                        help='mode: kg, vector, vector_kg')
+    # parser.add_argument('--cache', action='store_true', help='Use cache mode')
+    parser.add_argument('--vec_similar',
+                        type=float,
+                        default=0.8,
+                        help='vector cache similar')
+    parser.add_argument('--db',
+                        required=True,
+                        type=str,
+                        help='database name, such as --db test')
+    parser.add_argument('--llm',
+                        choices=[
+                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
+                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
+                        ],
+                        type=str,
+                        help='llm, e.g. (llama2:7b, llama2:13b...)',
+                        required=True)
+
+    args = parser.parse_args()
+    print(args)
+
+    engine_name = args.mode
+    database_name = args.db
+
+    print(
+        f'engine_name: {engine_name}, database_name: {database_name}, vector cache similarly: {args.vec_similar}'
+    )
+
+    if args.llm == 'chatgpt':
+        llm_env = OpenAIEnv()
+    else:
+        llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200)
+
+    # if args.llm != 'chatgpt':
+    #     milvus_collection_name = 'rgb_bge'
+    # else:
+    #     milvus_collection_name = database_name
+
+    similar_threshhold = args.vec_similar
+
+    home_dir = os.path.expanduser("~")
+    prediction_filename = f'{home_dir}/rag-cache/experiment/log/cache_{args.mode}_{args.llm}.json'
+    print(f'prediction_filename: {prediction_filename}')
+
+    if engine_name == 'kg':
+        kg_query_engine = get_kg_query_engine(database_name)
+        rgb_test(prediction_filename, kg_query_engine, "kg_engine")
+
+    elif engine_name == 'vector':
+        vec_query_engine = get_vector_query_engine(database_name, llm_env.dim)
+        rgb_test(prediction_filename, vec_query_engine, "vector_engine")
+
+    elif engine_name == 'vector_kg':
+        vector_kg_query_engine, custom_retriever = get_vector_kg_query_engine(
+            database_name, llm_env.dim, similar_threshhold)
+
+        rgb_test(prediction_filename,
+                 vector_kg_query_engine,
+                 "vector_kg_engine",
+                 retriever=custom_retriever)
+
+        # question = "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?"
+        # rag_query(llm_env, question, vector_kg_query_engine, 'vector_kg_engine')
+
+    else:
+        raise NotImplementedError
+
+    # if cache_optim:
+    #     vector_hit, kg_hit = custom_retriever.get_cache_hit()
+    #     print(
+    #         f'vector cache_hit: {vector_hit}, cache_rate: {vector_hit/len(instances):.3f}'
+    #     )
+    #     print(
+    #         f'kg cache_hit: {kg_hit}, cache_rate: {kg_hit/len(instances):.3f}')

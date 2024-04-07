@@ -4,7 +4,10 @@ from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from collections import OrderedDict
 from llama_index.core.utils import print_text
 import time
-import ollama
+from ollama._client import (
+    Client,
+    # AsyncClient
+)
 
 
 class Cache:
@@ -13,6 +16,7 @@ class Cache:
         # store the query result, key: query_id, value: nodes(vector) or rel_map(kg)
         self.cache = OrderedDict()
         self.hit = 0
+        self.miss = 0
         self.size = 0
         self.id = 0
         self.capacity = capacity
@@ -26,6 +30,7 @@ class Cache:
         if self.size >= self.capacity:
             ret = self.pop()
         self.cache[id] = nodes
+        self.miss += 1
         return ret
 
     # lru update
@@ -42,6 +47,9 @@ class Cache:
 
     def cache_miss(self):
         pass
+
+    def cache_hit_rate(self):
+        return self.hit / (self.miss + self.hit) if self.hit > 0 else 0
 
 
 class VectorCache(Cache):
@@ -69,6 +77,7 @@ class VectorCache(Cache):
         self.threshold = threshold
 
         # use to query the nodes from vector database
+        self.vector_db_name = vector_db_name
         self.vector_db = MilvusDB(vector_db_name,
                                   dim,
                                   overwrite=False,
@@ -79,7 +88,7 @@ class VectorCache(Cache):
 
     def info(self):
         print(
-            f'cache_info: hit {self.hit}, size {self.size}, id {self.id}, capacity {self.capacity}'
+            f'cache_info: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, id {self.id}, capacity {self.capacity}'
         )
 
     def get_embedding(self, query):
@@ -107,6 +116,8 @@ class VectorCache(Cache):
             print(f'insert query ({self.id}, {query}) in vector cache')
 
         self.id += 1
+
+        return nodes
 
     def get(self, query_embedding):
         ids, distances = self.cache_index.search([query_embedding], limit=1)
@@ -137,7 +148,8 @@ class KGCache(Cache):
                  capacity=100,
                  depth=2,
                  limit=30,
-                 small_model='gemma:2b'):
+                 small_model='gemma:2b',
+                 small_model_host='http://localhost:11436'):
         super().__init__(capacity=capacity)
         self.db_name = kg_db_name
         self.kg_db = NebulaDB(kg_db_name)
@@ -150,11 +162,13 @@ class KGCache(Cache):
 
         self.info()
 
+        self.ollama_client = Client(host=small_model_host)
+        self.small_model = small_model
         # self.small_llm_model = OllamaEnv(llm_embed_name="llama2:7b", llm_embed_name=None)
 
     def info(self):
         print_text(
-            f'KGCache INFO: hit {self.hit}, size {self.size}, capacity {self.capacity}\nsynonyms_map: {self.synonyms_map}\n',
+            f'KGCache INFO: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, capacity {self.capacity}\nsynonyms_map: {self.synonyms_map}\n',
             color='red')
 
     def build_nodes(self, rel_maps):
@@ -214,7 +228,8 @@ class KGCache(Cache):
 
     def small_llm(self, model_name, prompt):
         start_time = time.time()
-        ret = ollama.generate(model=model_name, prompt=prompt)
+        # ret = ollama.generate(model=model_name, prompt=prompt)
+        ret = self.ollama_client.generate(model=model_name, prompt=prompt)
         end_time = time.time()
 
         if self.verbose:
@@ -244,13 +259,21 @@ class KGCache(Cache):
             "------------\n"
             f"keyword: {keyword}\n")
 
-        ret = self.small_llm(model_name, synonym_prompt)
+        ret = self.small_llm(self.small_model, synonym_prompt)
         idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
-        synonyms = set(map(str.capitalize, ret[idx:].split(', ')))
+
+        response = ret[idx:].strip()
+
+        if '\n' in response:
+            response = response[:response.index('\n')]
+            print('n in response', response)
+
+        synonyms = set(map(str.capitalize, response.split(', ')))
         synonyms.add(keyword)
 
-        if self.verbose:
-            print(f'synonyms: {keyword} => {synonyms}')
+        # if self.verbose:
+        #     print(f'synonyms: {keyword} => {synonyms}')
+        print(f'synonyms: {keyword} => {synonyms}')
 
         return synonyms
 
@@ -271,12 +294,20 @@ class KGCache(Cache):
             # "------------\n"
             f"question: {question}\n")
 
-        ret = self.small_llm(model_name, keyword_prompt)
+        ret = self.small_llm(self.small_model, keyword_prompt)
         idx = ret.upper().find('KEYWORDS: ') + len('keywords: ')
-        keywords = set(map(str.capitalize, ret[idx:].split(', ')))
 
-        if self.verbose:
-            print(f'question: {question}, keywords: {keywords}')
+        response = ret[idx:].strip()
+
+        if '\n' in response:
+            response = response[:response.index('\n')]
+            print('n in response', response)
+
+        keywords = set(map(str.capitalize, response.split(', ')))
+
+        # if self.verbose:
+        #     print(f'question: {question}, keywords: {keywords}')
+        print(f'question: {question}, keywords: {keywords}')
 
         return keywords
 
@@ -285,7 +316,6 @@ class KnowledgeManagement:
 
     def __init__(self,
                  db_name,
-                 retrieve_nodes,
                  capacity=10000,
                  verbose=False,
                  similar_threshhold=0.8):
@@ -293,47 +323,79 @@ class KnowledgeManagement:
         self.db_name = db_name
         self.vector_cache = VectorCache(db_name,
                                         threshold=similar_threshhold,
-                                        capacity=capacity)
+                                        capacity=capacity,
+                                        verbose=verbose)
 
         # cache kg query result
-        self.kg_cache = KGCache(db_name)
+        self.kg_cache = KGCache(db_name, verbose=verbose, capacity=capacity)
 
-        self.capacity = capacity
-        self.verbose = verbose
-        self.retrieve_nodes = retrieve_nodes
-        self.vector_cache_hit = 0
-        self.threshold = similar_threshhold
+        # self.capacity = capacity
+        # self.vector_cache_hit = 0
+        # self.threshold = similar_threshhold
 
-        self.synonyms_map = {}
-        self.kg_lru = OrderedDict()
+        # self.synonyms_map = {}
+        # self.kg_lru = OrderedDict()
+
+    def info(self):
+        self.vector_cache.info()
+        self.kg_cache.info()
 
     def query_analysis(self, query_str):
 
         # vector analysis
-        query_embedding = self.get_embedding(query_str)
+
+        vector_embedding_time = -time.time()
+        query_embedding = self.vector_cache.get_embedding(query_str)
+        vector_embedding_time += time.time()
+
+        vector_search_time = -time.time()
         vector_nodes = self.vector_cache.get(query_embedding)
+        vector_search_time += time.time()
 
         # vector cache miss
+        vector_cache_miss_time = -time.time()
         if len(vector_nodes) == 0:
             vector_nodes = self.vector_cache.cache_miss(
                 query_str, query_embedding)
+        vector_cache_miss_time += time.time()
 
         # extract keyword
+        kg_extract_keyword_time = -time.time()
         keywords = self.kg_cache.extract_keyword(query_str)
-        filter_keyword, rel_maps = self.kg_cache.get(keywords)
+        kg_extract_keyword_time += time.time()
 
+        kg_search_time = -time.time()
+        filter_keyword, rel_maps = self.kg_cache.get(keywords)
+        kg_search_time += time.time()
+
+        kg_cache_miss_time = -time.time()
         if len(filter_keyword) > 0:
             clean_rel_map = self.kg_cache.cache_miss(filter_keyword)
             rel_maps.update(clean_rel_map)
+        kg_cache_miss_time += time.time()
 
+        kg_build_node_time = -time.time()
         kg_nodes = self.kg_cache.build_nodes(rel_maps)
+        kg_build_node_time += time.time()
+
+        # if self.verbose:
+        all_vector_time = vector_embedding_time + vector_search_time + vector_cache_miss_time
+
+        print_text(
+            f'vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n',
+            color='green')
+
+        all_kg_time = kg_extract_keyword_time + kg_search_time + kg_cache_miss_time + kg_build_node_time
+        print_text(
+            f'kg cost {all_kg_time:.3f}, keyword {kg_extract_keyword_time:.3f}, search {kg_search_time:.3f}, cache_miss {kg_cache_miss_time:.3f}, buld_node {kg_build_node_time:.3f}\n',
+            color='green')
 
         return vector_nodes, kg_nodes
 
 
 def test_vector_cache():
     from utils.llm_env import OllamaEnv
-    llm_env = OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+    OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
 
     vector_cache = VectorCache('test', verbose=True)
 
@@ -370,7 +432,7 @@ def test_keyword_synonyms():
     for question in question_list:
         keywords = kg_cache.extract_keyword(question=question)
         for keyword in keywords:
-            synonyms = kg_cache.generate_synonyms(keyword)
+            kg_cache.generate_synonyms(keyword)
 
 
 def test_get_relmap():
