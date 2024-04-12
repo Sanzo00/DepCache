@@ -1,137 +1,196 @@
-
-import re
-
-def parse_num(filename, names):
-  all_times = [[] for _ in range(len(names))]
-  with open(filename) as f:
-    while True:
-      line = f.readline()
-      if not line:
-        break
-      # print(line)
-      cnt = 0
-      for name in names:
-        if line.find(name) >= 0:
-          cnt += 1
-      if cnt != len(names):
-        continue
-
-      line = line[line.find(names[0]):]
-
-      nums = re.findall(r"\d+\.?\d*", line)
-
-      assert len(nums) == len(names)
-      for i, x in enumerate(nums):
-        all_times[i].append(float(x))
-  return all_times
-
-import numpy as np
+from utils.utils import parse_num, parse_str, file_exist
 
 
+def parse_log(log_file):
 
-def parse_num1(filename, names):
-  all_times = [[] for _ in range(len(names))]
-  with open(filename) as f:
-    while True:
-      line = f.readline()
-      if not line:
-        break
-      # print(line)
-      cnt = 0
-      for name in names:
-        if line.find(name) >= 0:
-          cnt += 1
-      if cnt != len(names):
-        continue
+    q_list = parse_str(log_file, start='start processing query_')
 
-      line = line[line.find(names[0]):]
-
-      nums = re.findall(r"\d+\.?\d*", line)
-
-      assert len(nums) == len(names)
-      for i, x in enumerate(nums):
-        all_times[i].append(x)
-  return all_times
-
-import numpy as np
+    ret = parse_num(log_file, 'label_', int, 100)
+    q_id = [x[0] for x in ret]
+    q_ans = [x[1:] for x in ret]
+    return q_list, q_id, q_ans
 
 
+def parse_log_with_mode(base_log_path, mode, info, num_log=10):
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        # print(log_path)
+        if not file_exist(log_path):
+            continue
 
-# query: 1, query_time: 6.364755630493164, run_time: 14.671732664108276
-
-
-
-
-def parse_all_time(filename):
-  all_times = parse_num(filename, ["time cost", "retrieve", "generate"])
-  all_times = np.array(all_times)
-
-  retrieve_rate = all_times[1] / all_times[0]
-  generate_rate = all_times[2] / all_times[0]
-
-  print(f'query: {len(retrieve_rate)}')
-
-  print(f'retrieve_rate: {np.average(retrieve_rate):.3f}, {np.var(retrieve_rate):.3f}')
-  print(f'generate_rate: {np.average(generate_rate):.3f}, {np.var(generate_rate):.3f}')  
+        acc = parse_num(log_path, mode, float, 1)
+        if len(acc) == 0:
+            continue
+        print(info + f'-{i}.log', acc)
+    print()
 
 
+def parse_log_retrive_time(base_log_path, mode, info, num_log=10):
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            continue
 
-def proces(all_times):
-  ret = [[], []]
-  ret[0] = [int(x) for x in all_times[0]]
-  ret[1] = [float(x) for x in all_times[1]]
-  return ret
+        acc = parse_num(log_path, mode, float, 1)
+        if len(acc) == 0:
+            continue
+        print(info + f'-{i}.log', round(sum(acc), 2))
+    print()
+
+
+def sum_split_list(input_list):
+    dim = len(input_list[0])
+    ret = []
+    for i in range(dim):
+        ret.append(round(sum([row[i] for row in input_list]), 2))
+    return ret
+
+
+def parse_log_time_cost(base_log_path, info, num_log=10):
+
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            # print(f'{log_path} not exist!')
+            continue
+
+        time_list = parse_num(log_path, mode='time cost ', num=3)
+        if len(time_list) == 0:
+            continue
+
+        ret = sum_split_list(time_list)
+        print(info + f'-{i}.log;', 'time_cost, retrieve, generate:', ret)
+    print()
+
+
+def parse_log_vector_time_cost(base_log_path, info, num_log=10):
+
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            continue
+
+        time_list = parse_num(log_path,
+                              mode=': embedding ',
+                              start='retrieve',
+                              num=3)
+
+        if len(time_list) == 0:
+            continue
+
+        ret = sum_split_list(time_list)
+        print(info + f'-{i}.log;', 'retrieve, embedding, query:', ret)
+    print()
+
+
+def parse_log_kg_time_cost(base_log_path, info, num_log=10):
+
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            continue
+
+        time_list = parse_num(log_path,
+                              mode='build_node',
+                              start='retrieve',
+                              num=4)
+        if len(time_list) == 0:
+            continue
+
+        ret = sum_split_list(time_list)
+        print(info + f'-{i}.log;', 'retrieve, extract, query, build_node: ',
+              ret)
+    print()
+
+
+def parse_vector_cost(base_log_path, info, num_log=10):
+
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            continue
+
+        time_list = parse_num(log_path, mode='vector cost', num=4)
+        if len(time_list) == 0:
+            continue
+
+        ret = sum_split_list(time_list)
+        print(info + f'-{i}.log;',
+              'vector_cost, embedding, search, cache_miss: ', ret)
+    print()
+
+
+def parse_kg_cost(base_log_path, info, num_log=10):
+
+    for i in range(num_log):
+        log_path = base_log_path + f'-{i}.log'
+        if not file_exist(log_path):
+            continue
+
+        time_list = parse_num(log_path, mode='kg cost', num=5)
+        if len(time_list) == 0:
+            continue
+
+        ret = sum_split_list(time_list)
+        print(info + f'-{i}.log;',
+              'kg_cost, keyword, search, cache_miss, build_node: ', ret)
+    print()
+
 
 if __name__ == '__main__':
-  # print('openai:')
-  # parse_all_time('nohup_kv.log')
-  
-  # print('llama2-13b:')
-  # parse_all_time('llama2-13b-kg_vector.log')
+    # parse accuracy
+    model = 'llama2:70b'
+    model = 'gemma:7b-instruct'
+    model = 'llama2:13b'
+    model = 'command-r:35b'
+    sim = '_1.0'
+    parse_log_with_mode(f'./log/{model}/baseline_vector_{model}', 'accuracy:',
+                        'baseline_vector')
+    parse_log_with_mode(f'./log/{model}/baseline_kg_{model}', 'accuracy:',
+                        'baseline_kg')
+    parse_log_with_mode(f'./log/{model}/baseline_vector_kg_{model}',
+                        'accuracy:', 'baseline_vector_kg')
+    parse_log_with_mode(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                        'accuracy:', 'cache_vector_kg')
 
-  # print('llama2-13b:')
-  # parse_all_time('llama2-13b_kg_vector_similar-0.9.log')
+    # parse run time
+    # parse_log_with_mode('./log/baseline_vector_{model}', 'engine, run_time', 'baseline_vector')
+    # parse_log_with_mode('./log/baseline_kg_{model}', 'engine, run_time', 'baseline_kg')
+    # parse_log_time_cost('./log/baseline_vector_kg_{model}', 'baseline_vector_kg')
+    # parse_log_time_cost('./log/cache_vector_kg_{model}', 'cache_vector_kg')
 
-  arrs = []
+    # time cost 1.79: retrieve 0.36 generate 1.43
+    parse_log_time_cost(f'./log/{model}/baseline_vector_{model}',
+                        'baseline_vector')
+    parse_log_vector_time_cost(f'./log/{model}/baseline_vector_{model}',
+                               'baseline_vector')
 
-  for f in ['llama2-13b-kg_vector.log', 'llama2-13b_kg_vector_similar-0.9.log', 'llama2-13b_kg_vector_similar-0.8.log', 'llama2-13b_kg_vector_similar-0.7-2.log', 'llama2-13b_kg_vector_similar-0.6-2.log', 'llama2-13b_kg_vector_similar-0.5-2.log']:
+    parse_log_time_cost(f'./log/{model}/baseline_kg_{model}', 'baseline_kg')
+    parse_log_kg_time_cost(f'./log/{model}/baseline_kg_{model}', 'baseline_kg')
 
-    all_times = parse_num(f, ["query", "query_time", "run_time"])
-    all_times = proces(all_times)
+    parse_log_time_cost(f'./log/{model}/baseline_vector_kg_{model}',
+                        'baseline_vector_kg')
+    parse_log_vector_time_cost(f'./log/{model}/baseline_vector_kg_{model}',
+                               'baseline_vector_kg')
+    parse_log_kg_time_cost(f'./log/{model}/baseline_vector_kg_{model}',
+                           'baseline_vector_kg')
 
-    arrs.append(all_times)
+    parse_log_time_cost(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                        'cache_vector_kg')
 
-  
-  for x in arrs:
-    print(len(x[0]))
+    # parse_log_with_mode(f'./log/{model}/cache_vector_kg_{model}', 'custom_retrieve time', 'cache_vector_kg')
 
-  
-  union_set = set(arrs[0][0]).intersection(*[arr[0] for arr in arrs[1:]])
-  # print(union_set)
-  print(len(union_set))
+    # parse_log_retrive_time(f'./log/{model}/cache_vector_kg_{model}', 'custom_retrieve', 'cache_vector_kg')
+    # parse_vector_cost(f'./log/{model}/cache_vector_kg_{model}', 'cache_vector_kg')
+    # parse_kg_cost(f'./log/{model}/cache_vector_kg_{model}', 'cache_vector_kg')
 
-  for x in arrs:
-    tot = 0
-    for i,j in zip(x[0], x[1]):
-      if i in union_set:
-        tot += j
-    print(f'{tot:.2f}')
+    parse_log_time_cost(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                        f'cache_vector_kg{sim}')
+    parse_log_retrive_time(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                           'custom_retrieve', f'cache_vector_kg{sim}')
+    parse_vector_cost(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                      f'cache_vector_kg{sim}')
+    parse_kg_cost(f'./log/{model}/cache_vector_kg_{model}{sim}',
+                  f'cache_vector_kg{sim}')
 
-    
-
-
-
-
-
-  # all_times = parse_num(f1, ["retrieve", "embedding", "query"])
-  # all_times = parse_num(f1, ["retrieve", "extract", "query", "build_node"])
-  
-
-  
-
-  
-
-
-
-
-    
+   

@@ -38,7 +38,7 @@ def create_dir(path=None):
         os.makedirs(path)
 
 
-def parse_num(filename, mode, type=float, num=1):
+def parse_num(filename, mode, type=float, num=1, start=False):
     assert file_exist(filename), f'{filename} not exist!'
     assert isfile(filename), f'{filename} not a file!'
 
@@ -46,7 +46,10 @@ def parse_num(filename, mode, type=float, num=1):
     with open(filename) as f:
         for line in f.readlines():
             if line.find(mode) >= 0:
-                numbers = re.findall(r"\d+\.?\d*", line[line.find(mode):])
+                if start:
+                    numbers = re.findall(r"\d+\.?\d*", line[line.find(start):])
+                else:
+                    numbers = re.findall(r"\d+\.?\d*", line[line.find(mode):])
                 numbers = [type(x) for x in numbers][:num]
                 ret.append(numbers if len(numbers) > 1 else numbers[0])
     return ret
