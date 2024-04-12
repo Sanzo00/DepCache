@@ -8,11 +8,14 @@ from ollama._client import (
     Client,
     # AsyncClient
 )
+from utils.llm_env import OllamaEnv
+from llama_index.core import (
+    Settings, )
 
 
 class Cache:
 
-    def __init__(self, capacity=100):
+    def __init__(self, capacity=10000):
         # store the query result, key: query_id, value: nodes(vector) or rel_map(kg)
         self.cache = OrderedDict()
         self.hit = 0
@@ -35,7 +38,7 @@ class Cache:
 
     # lru update
     def update(self, id):
-        self.cache.move_to_end(id)
+        # self.cache.move_to_end(id)
         self.hit += 1
         return self.cache.get(id, [])
 
@@ -162,9 +165,10 @@ class KGCache(Cache):
 
         self.info()
 
-        self.ollama_client = Client(host=small_model_host)
         self.small_model = small_model
-        # self.small_llm_model = OllamaEnv(llm_embed_name="llama2:7b", llm_embed_name=None)
+        self.ollama_client = Client(host=small_model_host)
+
+        self.keyword_llm = Settings.llm
 
     def info(self):
         print_text(
@@ -204,6 +208,9 @@ class KGCache(Cache):
 
         return (filter_entities, cache_results)
 
+    def get_entities(self, query):
+        return self.kg_db.get_entities(query)
+
     def cache_miss(self, entities):
         rel_map = self.kg_db.get_rel_map(entities=entities,
                                          depth=self.depth,
@@ -222,14 +229,15 @@ class KGCache(Cache):
             self.insert(k, {})
 
         # self.update_synonyms_map(clean_rel_map.keys())
-        self.update_synonyms_map(entities)
+        self.insert_synonyms_map(entities)
+        # self.update_synonyms_map(entities)
 
         return clean_rel_map
 
-    def small_llm(self, model_name, prompt):
+    def small_llm(self, model_name, client, prompt):
         start_time = time.time()
         # ret = ollama.generate(model=model_name, prompt=prompt)
-        ret = self.ollama_client.generate(model=model_name, prompt=prompt)
+        ret = client.generate(model=model_name, prompt=prompt)
         end_time = time.time()
 
         if self.verbose:
@@ -246,8 +254,47 @@ class KGCache(Cache):
             for syn in synonyms:
                 self.synonyms_map[syn] = word
 
-    def generate_synonyms(self, keyword, max_synonyms=5):
+    def insert_synonyms_map(self, words):
+        for word in words:
+            self.synonyms_map[word] = word
 
+    # def generate_multi_synonyms(self, keywords, max_synonyms=5):
+    #     synonym_prompt = (
+    #         f"Generate synonyms or possible form of keywords up to {max_synonyms} in total, "
+    #         "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
+    #         "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
+    #         "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
+    #         "---------------------\n"
+    #         f"KEYWORDS: {keywords}\n"
+    #         "---------------------\n"
+    #         "SYNONYMS: ")
+
+    #     # "------------\n"
+    #     # "Example:\n"
+    #     # "KEYWORDS: Lebron James\n"
+    #     # "SYNONYMS: LeBron James, King James, LBJ, The Chosen One, The Akron Hammer\n"
+    #     # "------------\n"
+    #     # f"KEYWORDS: {keyword}\n")
+
+    #     # ret = self.small_llm(self.small_model, self.ollama_client, synonym_prompt)
+    #     ret = self.keyword_llm.complete(synonym_prompt).text
+
+    #     idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
+
+    #     response = ret[idx:].strip()
+
+    #     if '\n' in response:
+    #         response = response[:response.index('\n')]
+    #         print('n in response', response)
+
+    #     synonyms = set(map(str.capitalize,
+    #                        response.split(', '))) | set(keywords)
+
+    #     print(f'synonyms: {keywords} => {synonyms}')
+
+    #     return synonyms
+
+    def generate_synonyms(self, keyword, max_synonyms=5):
         synonym_prompt = (
             f"A keyword is provided below. Generate up to {max_synonyms} synonyms for the keyword, "
             "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
@@ -259,7 +306,10 @@ class KGCache(Cache):
             "------------\n"
             f"keyword: {keyword}\n")
 
-        ret = self.small_llm(self.small_model, synonym_prompt)
+        ret = self.small_llm(self.small_model, self.ollama_client,
+                             synonym_prompt)
+        # ret = self.keyword_llm.complete(synonym_prompt).text
+
         idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
 
         response = ret[idx:].strip()
@@ -269,7 +319,7 @@ class KGCache(Cache):
             print('n in response', response)
 
         synonyms = set(map(str.capitalize, response.split(', ')))
-        synonyms.add(keyword)
+        # synonyms.add(keyword)
 
         # if self.verbose:
         #     print(f'synonyms: {keyword} => {synonyms}')
@@ -294,7 +344,10 @@ class KGCache(Cache):
             # "------------\n"
             f"question: {question}\n")
 
-        ret = self.small_llm(self.small_model, keyword_prompt)
+        # ret = self.small_llm(self.keyword_model, self.ollama_keyword_client, keyword_prompt)
+        ret = self.keyword_llm.complete(keyword_prompt).text
+        # print(ret)
+        # print(type(ret))
         idx = ret.upper().find('KEYWORDS: ') + len('keywords: ')
 
         response = ret[idx:].strip()
@@ -318,6 +371,7 @@ class KnowledgeManagement:
                  db_name,
                  capacity=10000,
                  verbose=False,
+                 keyword_model='llama2:70b',
                  similar_threshhold=0.8):
 
         self.db_name = db_name
@@ -327,7 +381,12 @@ class KnowledgeManagement:
                                         verbose=verbose)
 
         # cache kg query result
-        self.kg_cache = KGCache(db_name, verbose=verbose, capacity=capacity)
+        self.kg_cache = KGCache(
+            db_name,
+            verbose=verbose,
+            capacity=capacity,
+            # keyword_model=keyword_model
+        )
 
         # self.capacity = capacity
         # self.vector_cache_hit = 0
@@ -343,13 +402,13 @@ class KnowledgeManagement:
     def query_analysis(self, query_str):
 
         # vector analysis
-
         vector_embedding_time = -time.time()
         query_embedding = self.vector_cache.get_embedding(query_str)
         vector_embedding_time += time.time()
 
         vector_search_time = -time.time()
-        vector_nodes = self.vector_cache.get(query_embedding)
+        # vector_nodes = self.vector_cache.get(query_embedding)
+        vector_nodes = []
         vector_search_time += time.time()
 
         # vector cache miss
@@ -360,17 +419,34 @@ class KnowledgeManagement:
         vector_cache_miss_time += time.time()
 
         # extract keyword
-        kg_extract_keyword_time = -time.time()
-        keywords = self.kg_cache.extract_keyword(query_str)
-        kg_extract_keyword_time += time.time()
+        # kg_extract_keyword_time = -time.time()
+        # keywords = self.kg_cache.extract_keyword(query_str)
+        # kg_extract_keyword_time += time.time()
+
+        # kg_generate_synonmys_time = -time.time()
+        # synonmys = self.kg_cache.generate_multi_synonyms(keywords)
+        # kg_generate_synonmys_time += time.time()
+
+        kg_extract_time = -time.time()
+        synonmys = self.kg_cache.get_entities(query_str)
+        synonmys = list(map(str.capitalize, synonmys))
+        kg_extract_time += time.time()
+        print_text(f'get_entities query: {query_str}\nsynonmys: {synonmys}\n',
+                   color='red')
 
         kg_search_time = -time.time()
-        filter_keyword, rel_maps = self.kg_cache.get(keywords)
+        filter_keyword, rel_maps = self.kg_cache.get(synonmys)
         kg_search_time += time.time()
+        print_text(f'search_nodes_cache: {len(rel_maps)}\n', color='red')
+        print_text(
+            f'serarch cache, cost {kg_search_time:.9f} miss {len(filter_keyword)}, all {len(synonmys)}\n',
+            color='red')
 
         kg_cache_miss_time = -time.time()
         if len(filter_keyword) > 0:
             clean_rel_map = self.kg_cache.cache_miss(filter_keyword)
+            print_text(f'search_nodes_cache_miss: {len(clean_rel_map)}\n',
+                       color='red')
             rel_maps.update(clean_rel_map)
         kg_cache_miss_time += time.time()
 
@@ -385,9 +461,9 @@ class KnowledgeManagement:
             f'vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n',
             color='green')
 
-        all_kg_time = kg_extract_keyword_time + kg_search_time + kg_cache_miss_time + kg_build_node_time
+        all_kg_time = kg_extract_time + kg_search_time + kg_cache_miss_time + kg_build_node_time
         print_text(
-            f'kg cost {all_kg_time:.3f}, keyword {kg_extract_keyword_time:.3f}, search {kg_search_time:.3f}, cache_miss {kg_cache_miss_time:.3f}, buld_node {kg_build_node_time:.3f}\n',
+            f'kg cost {all_kg_time:.3f}, keyword {kg_extract_time:.3f}, search {kg_search_time:.6f}, cache_miss {kg_cache_miss_time:.3f}, buld_node {kg_build_node_time:.3f}\n',
             color='green')
 
         return vector_nodes, kg_nodes
@@ -422,6 +498,8 @@ def test_kg_cache():
 
 
 def test_keyword_synonyms():
+    OllamaEnv(llm_mode_name='llama2:70b')
+
     kg_cache = KGCache('test', True)
 
     question_list = [
@@ -433,6 +511,24 @@ def test_keyword_synonyms():
         keywords = kg_cache.extract_keyword(question=question)
         for keyword in keywords:
             kg_cache.generate_synonyms(keyword)
+
+
+def test_keyword_multi_synonyms():
+    OllamaEnv(llm_mode_name='llama2:70b')
+
+    kg_cache = KGCache('test', True)
+
+    question_list = [
+        "tell me about and Sanzo James and Sanzo Jordan.",
+        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted."
+    ]
+
+    for question in question_list:
+        # keywords = kg_cache.extract_keyword(question=question)
+        # kg_cache.generate_multi_synonyms(keywords)
+
+        synonmys = kg_cache.get_entities(question)
+        print(question, synonmys)
 
 
 def test_get_relmap():
@@ -453,6 +549,9 @@ if __name__ == '__main__':
     model_name = 'gemma:2b'
 
     # test_keyword_synonyms()
+    test_keyword_multi_synonyms()
     # test_vector_cache()
     # test_get_relmap()
     # test_kg_cache()
+
+    # print(ret.response)
