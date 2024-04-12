@@ -34,6 +34,9 @@ from llama_index.core.schema import (
     TextNode,
 )
 
+from llama_index.core.retrievers import (
+    KnowledgeGraphRAGRetriever, )
+
 fmt = "\n=== {:30} ===\n"
 
 
@@ -150,6 +153,7 @@ class NebulaDB:
                  server_port='9669',
                  create=False,
                  verbose=False):
+        #  verbose=False, retriever=False, llm_env=None):
         self.log_file = log_file
         self.server_ip = server_ip
         self.server_port = server_port
@@ -172,6 +176,8 @@ class NebulaDB:
                 f'please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n'
             )
         self.graph_schema = self.store.get_schema(refresh=None)
+
+        self.retriever = None
 
     def __del__(self):
         pass
@@ -274,6 +280,21 @@ class NebulaDB:
                                                          depth=2,
                                                          limit=limit)
         return rel_map
+
+    def set_retriever(self, llm_env):
+        self.retriever = KnowledgeGraphRAGRetriever(
+            storage_context=self.storage_context,
+            graph_traversal_depth=2,
+            retriever_mode='keyword',
+            verbose=False,
+            entity_extract_template=llm_env.keyword_extract_prompt_template,
+            synonym_expand_template=llm_env.synonym_expand_prompt_template,
+            clean_kg_sequences_fn=self.clean_kg_sequences,
+        )
+
+    def get_entities(self, query_str: str) -> List[str]:
+        """Get entities from query string."""
+        return self.retriever._get_entities(query_str)
 
     def get_knowledge_sequence(self, rel_map):
         knowledge_sequence = []

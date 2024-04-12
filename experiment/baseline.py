@@ -27,41 +27,8 @@ from llama_index.core.utils import print_text
 # from llama_index.core import get_response_synthesizer
 # from llama_index.core.response_synthesizers import ResponseMode
 
-from llama_index.core.prompts.base import PromptTemplate
-from llama_index.core.prompts.prompt_type import PromptType
-
-keyword_extract_prompt = (
-    "A question is provided below. Given the question, extract up to {max_keywords} "
-    "keywords from the text. Focus on extracting the keywords that we can use "
-    "to best lookup answers to the question. Avoid stopwords.\n"
-    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "{question}\n"
-    "---------------------\n"
-    "KEYWORDS: ")
-keyword_extract_prompt_template = PromptTemplate(
-    keyword_extract_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-synonym_expand_prompt = (
-    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
-    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
-    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "KEYWORDS: {question}\n"
-    "---------------------\n"
-    "SYNONYMS: ")
-
-synonym_expand_prompt_template = PromptTemplate(
-    synonym_expand_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
+# from llama_index.core.prompts.base import PromptTemplate
+# from llama_index.core.prompts.prompt_type import PromptType
 
 
 def checkanswer(prediction, ground_truth, verbose=False):
@@ -209,26 +176,25 @@ def get_vector_query_engine(db, dim):
     return vec_query_engine
 
 
-def get_kg_query_engine(db):
+def get_kg_query_engine(llm_env, db):
     nebula_db = NebulaDB(db)
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
-
     nebula_storage_context = nebula_db.get_storage_context()
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
         retriever_mode='keyword',
         verbose=False,
-        entity_extract_template=keyword_extract_prompt_template,
-        synonym_expand_template=synonym_expand_prompt_template,
+        entity_extract_template=llm_env.keyword_extract_prompt_template,
+        synonym_expand_template=llm_env.synonym_expand_prompt_template,
         clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
     )
     kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
     return kg_query_engine
 
 
-def get_vector_kg_query_engine(db, dim):
+def get_vector_kg_query_engine(llm_env, db, dim):
     nebula_db = NebulaDB(db)
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
@@ -239,8 +205,8 @@ def get_vector_kg_query_engine(db, dim):
         graph_traversal_depth=2,
         retriever_mode='keyword',
         verbose=False,
-        entity_extract_template=keyword_extract_prompt_template,
-        synonym_expand_template=synonym_expand_prompt_template,
+        entity_extract_template=llm_env.keyword_extract_prompt_template,
+        synonym_expand_template=llm_env.synonym_expand_prompt_template,
         clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
     )
 
@@ -305,8 +271,22 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--llm',
                         choices=[
-                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
+                            'chatgpt',
+                            'llama2:7b',
+                            'llama2:13b',
+                            'llama2:70b',
+                            'vicuna:7b',
+                            'vicuna:13b',
+                            'vicuna:33b',
+                            'gemma:7b',
+                            'gemma:2b',
+                            'gemma:7b-text',
+                            'gemma:7b-instruct',
+                            'qwen:7b',
+                            'qwen:7b-text',
+                            'qwen:7b-chat',
+                            'llama2:70b-chat-q5_K_M',
+                            'command-r:35b',
                         ],
                         type=str,
                         help='llm, e.g. (llama2:7b, llama2:13b...)',
@@ -340,13 +320,15 @@ if __name__ == '__main__':
         rgb_test(prediction_filename, vec_query_engine, "vector_engine")
 
     elif args.mode == 'kg':
-        kg_query_engine = get_kg_query_engine(args.db)
-        # question = "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?"
-        # rag_query(llm_env, question, kg_query_engine, 'kg_engine')
+        kg_query_engine = get_kg_query_engine(llm_env, args.db)
+        # question = ["How much did Avatar: The Way of Water earn in its debut weekend at U.S.?", "When is the final of the 2022 FIFA World Cup?"]
+
+        # for q in question:
+        #     rag_query(llm_env, q, kg_query_engine, 'kg_engine')
 
         rgb_test(prediction_filename, kg_query_engine, "kg_engine")
     elif args.mode == 'vector_kg':
         vector_kg_query_engine = get_vector_kg_query_engine(
-            args.db, llm_env.dim)
+            llm_env, args.db, llm_env.dim)
         rgb_test(prediction_filename, vector_kg_query_engine,
                  "vector_kg_engine")

@@ -38,41 +38,8 @@ import argparse
 
 from utils.utils import file_exist
 
-from llama_index.core.prompts.base import PromptTemplate
-from llama_index.core.prompts.prompt_type import PromptType
-
-keyword_extract_prompt = (
-    "A question is provided below. Given the question, extract up to {max_keywords} "
-    "keywords from the text. Focus on extracting the keywords that we can use "
-    "to best lookup answers to the question. Avoid stopwords.\n"
-    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "{question}\n"
-    "---------------------\n"
-    "KEYWORDS: ")
-keyword_extract_prompt_template = PromptTemplate(
-    keyword_extract_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-synonym_expand_prompt = (
-    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
-    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
-    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "KEYWORDS: {question}\n"
-    "---------------------\n"
-    "SYNONYMS: ")
-
-synonym_expand_prompt_template = PromptTemplate(
-    synonym_expand_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
+# from llama_index.core.prompts.base import PromptTemplate
+# from llama_index.core.prompts.prompt_type import PromptType
 
 
 class CustomRetriever(BaseRetriever):
@@ -84,7 +51,8 @@ class CustomRetriever(BaseRetriever):
                  kg_retriever: KnowledgeGraphRAGRetriever,
                  mode: str = "OR",
                  similar_threshhold=0.8,
-                 verbose=False) -> None:
+                 verbose=False,
+                 keyword_model='llama2:70b') -> None:
         """Init params."""
 
         self._vector_retriever = vector_retriever
@@ -95,7 +63,8 @@ class CustomRetriever(BaseRetriever):
         self.cache_optim = similar_threshhold >= 0
         self.verbose = verbose
 
-        self.knowledge_layer = KnowledgeManagement(db_name=db_name)
+        self.knowledge_layer = KnowledgeManagement(db_name=db_name,
+                                                   keyword_model=keyword_model)
 
     def info(self):
         self.knowledge_layer.info()
@@ -253,7 +222,7 @@ def get_vector_query_engine(db, dim):
     return vec_query_engine
 
 
-def get_kg_query_engine(db):
+def get_kg_query_engine(llm_env, db):
     nebula_db = NebulaDB(db)
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
@@ -264,15 +233,19 @@ def get_kg_query_engine(db):
         graph_traversal_depth=2,
         retriever_mode='keyword',
         verbose=False,
-        entity_extract_template=keyword_extract_prompt_template,
-        synonym_expand_template=synonym_expand_prompt_template,
+        entity_extract_template=llm_env.keyword_extract_prompt_template,
+        synonym_expand_template=llm_env.synonym_expand_prompt_template,
         clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
     )
     kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
     return kg_query_engine
 
 
-def get_vector_kg_query_engine(db, dim, vector_cache_similarity):
+def get_vector_kg_query_engine(llm_env,
+                               db,
+                               dim,
+                               vector_cache_similarity,
+                               keyword_model='llama2:70b'):
     nebula_db = NebulaDB(db)
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
@@ -283,8 +256,8 @@ def get_vector_kg_query_engine(db, dim, vector_cache_similarity):
         graph_traversal_depth=2,
         retriever_mode='keyword',
         verbose=False,
-        entity_extract_template=keyword_extract_prompt_template,
-        synonym_expand_template=synonym_expand_prompt_template,
+        entity_extract_template=llm_env.keyword_extract_prompt_template,
+        synonym_expand_template=llm_env.synonym_expand_prompt_template,
         clean_kg_sequences_fn=nebula_db.clean_kg_sequences,
     )
 
@@ -301,7 +274,10 @@ def get_vector_kg_query_engine(db, dim, vector_cache_similarity):
         graph_rag_retriever,
         mode='OR',
         similar_threshhold=vector_cache_similarity,
-        verbose=True)
+        verbose=True,
+        keyword_model=keyword_model)
+
+    custom_retriever.knowledge_layer.kg_cache.kg_db.set_retriever(llm_env)
 
     custom_query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
 
@@ -411,8 +387,21 @@ if __name__ == '__main__':
                         help='database name, such as --db test')
     parser.add_argument('--llm',
                         choices=[
-                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
+                            'chatgpt',
+                            'llama2:7b',
+                            'llama2:13b',
+                            'llama2:70b',
+                            'vicuna:7b',
+                            'vicuna:13b',
+                            'vicuna:33b',
+                            'gemma:7b',
+                            'gemma:2b',
+                            'gemma:7b-text',
+                            'gemma:7b-instruct',
+                            'qwen:7b',
+                            'qwen:7b-text',
+                            'qwen:7b-chat',
+                            'command-r:35b',
                         ],
                         type=str,
                         help='llm, e.g. (llama2:7b, llama2:13b...)',
@@ -445,7 +434,7 @@ if __name__ == '__main__':
     print(f'prediction_filename: {prediction_filename}')
 
     if engine_name == 'kg':
-        kg_query_engine = get_kg_query_engine(database_name)
+        kg_query_engine = get_kg_query_engine(llm_env, database_name)
         rgb_test(prediction_filename, kg_query_engine, "kg_engine")
 
     elif engine_name == 'vector':
@@ -454,15 +443,17 @@ if __name__ == '__main__':
 
     elif engine_name == 'vector_kg':
         vector_kg_query_engine, custom_retriever = get_vector_kg_query_engine(
-            database_name, llm_env.dim, similar_threshhold)
+            llm_env, database_name, llm_env.dim, similar_threshhold, args.llm)
 
         rgb_test(prediction_filename,
                  vector_kg_query_engine,
                  "vector_kg_engine",
                  retriever=custom_retriever)
 
-        # question = "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?"
-        # rag_query(llm_env, question, vector_kg_query_engine, 'vector_kg_engine')
+        # questions = ['What is the new venture launched by Tiger Woods and Rory McIlroy?', 'What is the new company by Lebron James and Rocy McIlroy?', "Who won the women's singles Australian Open 2022?"]
+        # rag_query(llm_env, questions[0], vector_kg_query_engine, 'vector_kg_engine')
+        # for q in questions:
+        #     rag_query(llm_env, q, vector_kg_query_engine, 'vector_kg_engine')
 
     else:
         raise NotImplementedError
