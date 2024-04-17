@@ -13,3 +13,5 @@ milvus.log
 storage_*/
 ./database/data/
 triplets/
+*triplets.txt
+*triplets.txt.json

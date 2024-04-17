@@ -1,5 +1,5 @@
 import os
-from typing import Optional, Dict, List
+from typing import Optional, Dict, List, Tuple
 from llama_index.core import StorageContext
 from llama_index.core import KnowledgeGraphIndex
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
@@ -12,6 +12,7 @@ from llama_index.legacy.graph_stores.nebulagraph import NebulaGraphStore
 from nebula3.gclient.net import ConnectionPool
 from nebula3.Config import Config
 # from nebula3.common import *
+import json
 
 # import sys
 # sys.path.append('.')
@@ -53,11 +54,10 @@ class NebulaClient:
         self.session = self.connection_pool.get_session('root', 'nebula')
 
     def __del__(self):
-        pass
-        # if self.connection_pool:
-        #     self.connection_pool.close()
-        # if self.session:
-        #     self.session.release()
+        if self.connection_pool:
+            self.connection_pool.close()
+        if self.session:
+            self.session.release()
 
     def create_space(self, space_name):
         self.session.execute(
@@ -108,8 +108,14 @@ class NebulaClient:
         result = self.session.execute(
             f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
 
+        # print(result, len(result))
+        # assert False
+
         if not file_path:
             file_path = space_name + '_triplets.txt'
+
+        json_path = file_path + '.json'
+        all_triples = []
 
         with open(file_path, 'w', encoding='utf-8') as file:
             if result.row_size() > 0:
@@ -134,6 +140,7 @@ class NebulaClient:
                                 b'relationship').get_sVal().decode('utf-8')
 
                     triplet = [head, relation, tail]
+                    all_triples.append(triplet)
 
                     file.write(f"{triplet}\n")
                 print(
@@ -142,6 +149,16 @@ class NebulaClient:
             else:
                 print('No data found.')
                 file.write('No data found.\n')
+
+        all_triples = set(tuple(triplet) for triplet in all_triples)
+        print(
+            f'after filter the sample triplet last {len(all_triples)} triplets.'
+        )
+
+        all_triples = [list(triplet) for triplet in all_triples]
+        with open(json_path, 'w', encoding='utf-8') as file:
+            json.dump(all_triples, file, ensure_ascii=False, indent=4)
+            print(f'save {len(all_triples)} triples to {json_path}.')
 
 
 class NebulaDB:
@@ -168,6 +185,7 @@ class NebulaDB:
         self.tags = ['entity']
         self.client = NebulaClient()
         self.verbose = verbose
+        self.store: NebulaGraphStore = None
 
         try:
             self.store, self.storage_context = self.init_nebula_store()
@@ -180,7 +198,7 @@ class NebulaDB:
         self.retriever = None
 
     def __del__(self):
-        pass
+        del self.client
 
     def init_nebula_store(self):
         nebula_store = NebulaGraphStore(
@@ -192,6 +210,9 @@ class NebulaDB:
         storage_context = StorageContext.from_defaults(
             graph_store=nebula_store)
         return nebula_store, storage_context
+
+    def upsert_triplet(self, triplet: Tuple[str, str, str]):
+        self.store.upsert_triplet(*triplet)
 
     def get_storage_context(self):
         return self.storage_context
@@ -481,7 +502,8 @@ if __name__ == '__main__':
     space_name = 'llamaindex'
     space_name = 'rgb'
     space_name = 'test'
-    # space_name = 'rgb_llama270b'
+    space_name = 'kelm_1m'
+    space_name = 'rgb_llama2_70b'
     db = NebulaDB(space_name)
 
     # db.show_edges()
@@ -494,3 +516,14 @@ if __name__ == '__main__':
     # test_build_nodes(db)
 
     test_show_triplets(db)
+
+    # filename = f'{space_name}_triplets.txt.json'
+    # with open(filename, 'r', encoding='utf-8') as f:
+    #     loaded_triples = json.load(f)
+    # print(f'load {len(loaded_triples)} triples from {filename}.')
+
+    # for triple in loaded_triples:
+    #     for x in triple:
+    #         if len(x) == 0:
+    #             print(triple)
+    # print(triple)

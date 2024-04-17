@@ -193,4 +193,34 @@ if __name__ == '__main__':
     parse_kg_cost(f'./log/{model}/cache_vector_kg_{model}{sim}',
                   f'cache_vector_kg{sim}')
 
-   
+    # parse_log_kg_time_cost(f'./log/{model}/cache_vector_kg_{model}', 'cache_vector_kg')
+
+    # parse_log_vector_time_cost(f'./log/{model}/cache_vector_kg_{model}', 'cache_vector_kg')
+
+    # vector cost 0.512, embedding 0.024, search 0.274, cache_miss 0.215
+    # kg cost 2.680, keyword 2.679, search 0.000, cache_miss 0.000, buld_node 0.000
+
+    # parse_log_time_cost('./log/baseline_kg_{model}', 'baseline_kg')
+    # parse_log_with_mode('./log/baseline_vector_kg_{model}', 'engine, run_time', 'baseline_vector_kg')
+    # parse_log_with_mode('./log/cache_vector_kg_{model}', 'engine, run_time', 'cache_vector_kg')
+
+    # parse_log_time_cost('./log/baseline_kg_{model}', 'baseline_kg')
+    # parse_log_with_mode('./log/baseline_vector_kg_{model}', 'engine, run_time', 'baseline_vector_kg')
+    # parse_log_with_mode('./log/cache_vector_kg_{model}', 'engine, run_time', 'cache_vector_kg')
+
+    # kg_time = parse_num(f'./log/{model}/baseline_kg_llama2:70b-1.log', mode='time cost ', num=3)
+
+    # vector_kg_time = parse_num(f'./log/{model}/baseline_vector_kg_llama2:70b-2.log', mode='time cost ', num=3)
+
+    # cache_kg_time = parse_num(f'./log/{model}/cache_vector_kg_llama2:70b-2.log', mode='time cost ', num=3)
+
+    # print(baseline_vector_log[0])
+
+    # log_file = './log/baseline_kg_llama2:70b-1.log'
+    # baseline_kg_log = parse_log(log_file)
+
+    # log_file = './log/baseline_vector_kg_llama2:70b-2.log'
+    # baseline_vector_kg_log = parse_log(log_file)
+
+    # log_file = './log/cache_vector_kg_llama2:70b-1.log'
+    # cacje_vector_kg_log = parse_log(log_file)

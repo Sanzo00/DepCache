@@ -1,5 +1,6 @@
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
+# from database.nebulagraph import NebulaClient
 import argparse
 from utils.utils import file_exist
 import os
@@ -7,11 +8,6 @@ import os
 # def other_op():
 # milvus_db.clear()
 # nebula_db.clear()
-# exit(0)
-
-# # create space
-# client.create_space('rgb')
-# client.show_space()
 # exit(0)
 
 # # drop space
@@ -74,6 +70,17 @@ if __name__ == '__main__':
     db_name = args.db
     print(f'db_name: {db_name}')
 
+    # # create space
+    ################ create database ################
+    # nebula_client = NebulaClient()
+    # nebula_client.create_space(db_name)
+    # nebula_client.show_space()
+
+    # milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
+    # milvus_db.show_all_collections()
+    # exit(-1)
+    ################ create database ################
+
     nebula_db = NebulaDB(db_name)
     milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
 
@@ -87,10 +94,10 @@ if __name__ == '__main__':
     # nebula_db.show_space()
     # milvus_db.show_all_collections()
 
+    milvus_db.show_collections_stats()
     nebula_db.count_edges()
     nebula_db.info()
 
-    milvus_db.show_collections_stats()
     # milvus_db.show_collections_schema()
 
     if args.save_kg:
