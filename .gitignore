@@ -6,8 +6,12 @@ __pycache__/
 
 # local data
 data/
+
+# log file
 *.log
 log/
+experiment/motivation
+
 nebula.log
 milvus.log
 storage_*/
@@ -15,3 +19,4 @@ storage_*/
 triplets/
 *triplets.txt
 *triplets.txt.json
+

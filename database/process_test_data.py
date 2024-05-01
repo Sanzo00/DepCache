@@ -87,8 +87,8 @@ def process_vector_data(milvus_db, documents, start, end):
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--start', type=int, required=True, help='start nodes')
-    parser.add_argument('--end', type=int, required=True, help='end nodes')
+    parser.add_argument('--start', type=int, default=0, help='start nodes')
+    parser.add_argument('--end', type=int, default=-1, help='end nodes')
     parser.add_argument('--data',
                         type=str,
                         required=True,
@@ -101,7 +101,8 @@ if __name__ == '__main__':
     parser.add_argument('--llm',
                         choices=[
                             'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
+                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
+                            'llama3:8b'
                         ],
                         type=str,
                         help='llm, e.g. openai,llama2:7b,',

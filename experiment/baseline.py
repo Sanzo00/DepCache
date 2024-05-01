@@ -8,6 +8,7 @@ import argparse
 import os
 import json
 import time
+import random
 
 # import QueryBundle
 from llama_index.core.indices.query.schema import QueryBundle
@@ -82,7 +83,7 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
     return answer.response
 
 
-def rgb_test(prediction_filename, query_engine, engine_name):
+def rgb_test(prediction_filename, query_engine, engine_name, num=None):
     home_dir = os.path.expanduser("~")
     rgb_data_path = os.path.join(home_dir, "./rag-cache/database/data/en.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
@@ -95,6 +96,9 @@ def rgb_test(prediction_filename, query_engine, engine_name):
             instances.append(json.loads(line))
 
     # instances = instances[:10]
+    if num:
+        instances = random.sample(instances, num)
+
     print(f'instances: {len(instances)}')
 
     all_query = [instance['query'] for instance in instances]
@@ -260,6 +264,7 @@ class CustomRetriever(BaseRetriever):
 
         ret_ids = retrieve_ids
 
+        print('custom retrieve ids: ')
         for id in ret_ids:
             print(id)
 
@@ -293,6 +298,10 @@ if __name__ == '__main__':
                         required=True)
 
     parser.add_argument('--db', type=str, required=True, help='database name')
+    parser.add_argument('--log_path',
+                        type=str,
+                        default=None,
+                        help='log file path')
     parser.add_argument('--mode',
                         type=str,
                         required=True,
@@ -309,9 +318,20 @@ if __name__ == '__main__':
         llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200)
 
     # question = "Tell me about Lebron James?"
-    home_dir = os.path.expanduser("~")
-    prediction_filename = f'{home_dir}/rag-cache/experiment/log/baseline_{args.mode}_{args.llm}.json'
-    print(f'prediction_filename: {prediction_filename}')
+    log_path = args.log_path if args.log_path else os.path.expanduser(
+        "~/rag-cache/experiment/log")
+
+    # prediction_filename = f'{log_path}/baseline-{args.mode}-{args.llm}-{args.db}.json'
+    prediction_filename = os.path.join(
+        log_path, f'baseline-{args.mode}-{args.llm}-{args.db}.json')
+
+    log_filename = os.path.join(
+        log_path, f'baseline-{args.mode}-{args.llm}-{args.db}.log')
+
+    if args.log_path:
+        savedStdout = sys.stdout  #保存标准输出流
+        file = open(log_filename, 'w')
+        sys.stdout = file  #标准输出重定向至文件
 
     if args.mode == 'vector':
         vec_query_engine = get_vector_query_engine(args.db, llm_env.dim)
@@ -331,4 +351,8 @@ if __name__ == '__main__':
         vector_kg_query_engine = get_vector_kg_query_engine(
             llm_env, args.db, llm_env.dim)
         rgb_test(prediction_filename, vector_kg_query_engine,
-                 "vector_kg_engine")
+                 "vector_kg_engine", 20)
+
+    if args.log_path:
+        file.close()
+        sys.stdout = savedStdout  #标准输出重定向至文件

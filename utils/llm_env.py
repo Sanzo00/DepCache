@@ -398,10 +398,88 @@ class OllamaEnv(LLMEnv):
 #             chunk_overlap=chunk_overlap,
 #             callback_manager=self.callback_manager)
 
+
+def test_ollama_generate_time(llm_env, num):
+    llm_env.clear_token_counter()
+    all_times = []
+    for i in range(0, num):
+        time_cost = -time.time()
+        response = llm_env.complete("who are you? tell me about a love story.")
+        time_cost += time.time()
+        all_times.append(time_cost)
+        print(f'query {i} cost {time_cost:.2f}')
+        print(f'response: {response}')
+    print(f'time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})')
+    llm_env.print_token_info()
+
+
+def test_ollama_response(llm_env):
+    time_start = time.time()
+    # response = llm_env.complete("who are you? tell me about a love story.")
+
+    response = llm_env.complete("""
+Ah, a love story! *smiles* I am LLaMA, an AI assistant developed by Meta AI that can understand and respond to human input in a conversational manner. I'm here to help you with any questions or topics you'd like to discuss, including love stories! 💖
+
+As for a love story, I have many to share, but one that comes to mind is a classic tale of star-crossed lovers. Once upon a time, there was a young man named Jack who lived in a small village nestled in the rolling hills of the countryside. He had grown up with a deep love for music and poetry, spending most of his days playing his guitar and writing verse.
+
+One day, while out on a walk, Jack stumbled upon a beautiful young woman named Rose tending to her family's garden. She was tall and slender, with skin as fair as the moon and hair as bright as the sun. They exchanged greetings, and Jack found himself captivated by her smile. From that moment on, he couldn't shake off the feeling that he had found his soulmate.
+
+However, their love was not meant to be easy. Rose came from a family of strict socialites who disapproved of Jack's unconventional lifestyle and artistic pursuits. They saw him as unsuitable for their daughter, and did everything in their power to keep them apart.
+
+Despite the obstacles, Jack and Rose found ways to be together whenever they could. They would steal away to the garden at dawn, lying on the dew-kissed grass and watching the sunrise together. They would talk of their dreams and aspirations, and find solace in each other's company.
+
+As time passed, Jack realized that he had fallen deeply in love with Rose, but he knew that their love was doomed from the start. He tried to convince her to run away with him, but she refused, fearing the consequences of defying her family's wishes.
+
+In the end, they were torn apart by circumstances beyond their control. Jack left the village, heartbroken and alone, while Rose remained behind, trapped in a life that was not hers. The memory of their love stayed with them both, a bittersweet reminder of what could never be again. 💔
+
+What do you think of this love story? Do you have any other questions or topics you'd like to discuss? ❤️
+
+what the length of this passge?
+                                
+""")
+    print(type(response))
+
+    print(response.text)
+
+    print(type(response.raw))
+    print(response.raw.keys())
+
+    # total_duration: time spent generating the response
+    total_duration = response.raw['total_duration'] / 1e9 * 1000
+
+    # load_duration: time spent in nanoseconds loading the model
+    load_duration = response.raw['load_duration'] / 1e9 * 1000
+
+    # prompt_eval_count: number of tokens in the prompt
+    prompt_eval_count = response.raw['prompt_eval_count']
+
+    # prompt_eval_duration: time spent in nanoseconds evaluating the prompt
+    prompt_eval_duration = response.raw['prompt_eval_duration'] / 1e9 * 1000
+
+    # eval_count: number of tokens in the response
+    eval_count = response.raw['eval_count']
+
+    # eval_duration: time in nanoseconds spent generating the response
+    eval_duration = response.raw['eval_duration'] / 1e9 * 1000
+
+    # print(f'total_duration: {total_duration:.3f}ms, load_duration: {load_duration:.3f}ms, prompt_eval_duration: {prompt_eval_duration:.3f}ms, eval_duration: {eval_duration:.3f}ms')
+    print(
+        f'total_duration: {total_duration:.3f}ms, load, prompt, eval: ({load_duration:.3f}, {prompt_eval_duration:.3f}, {eval_duration:.3f})ms'
+    )
+
+    print(total_duration, prompt_eval_duration + eval_duration + load_duration)
+
+    print(
+        f'prompt_eval_count: {prompt_eval_count}tokens, eval_count: {eval_count}tokens'
+    )
+    time_end = time.time()
+
+    print(f'time: {time_end - time_start: .3f}')
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--num', type=int, default=10)
 
     parser.add_argument('--llm',
                         choices=[
@@ -419,24 +497,7 @@ if __name__ == '__main__':
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm)
-    # llm_env = OllamaEnv(llm_mode_name='llama2:13b')
-    # llm_env = OllamaEnv(llm_mode_name='vicuna')
-    # llm_env = OllamaEnv(llm_mode_name='vicuna:13b')
 
-    # llm_env = OllamaEnv(llm_mode_name=args.model)
-    # llm_env = OllamaEnv(llm_mode_name='gemma')
-    # llm_env = OllamaEnv(llm_mode_name='mixtral:7b')
+    # test_ollama_generate_time(llm_env, 10)
 
-    llm_env.clear_token_counter()
-    all_times = []
-    for i in range(0, args.num):
-        time_cost = -time.time()
-        response = llm_env.complete("who are you? tell me about a love story.")
-        time_cost += time.time()
-        print(f'query {i} cost {time_cost:.2f}')
-        all_times.append(time_cost)
-        # print(response)
-    print(f'time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})')
-    llm_env.print_token_info()
-
-    # llmenv = LLMEnv()
+    test_ollama_response(llm_env)

@@ -330,13 +330,23 @@ def test_retrieve_nodes(db_name):
         print_text(f'{node.text}\n', color='yellow')
 
 
+def create_datebase(db_name, dim=1024):
+    vector_db = MilvusDB(db_name, dim, overwrite=True, store=True)
+    vector_db.show_collections_stats()
+    vector_db.show_all_collections()
+
+
 if __name__ == '__main__':
 
     # test_db('cache')
 
     db_name = 'test'
     dim = 1024
-    # vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
-    # vector_db.show_collections_stats()
 
+    # create vector database
+    # create_datebase(db_name='crag_small')
+
+    vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
+    vector_db.show_collections_stats()
+    vector_db.show_all_collections()
     test_retrieve_nodes(db_name)

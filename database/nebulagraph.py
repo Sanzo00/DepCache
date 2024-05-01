@@ -491,7 +491,8 @@ if __name__ == '__main__':
     # client.show_edges(space_name, 5)
 
     # # create space
-    # client.create_space('rgb_llama2_33b')
+    # client = NebulaClient()
+    # client.create_space('crag_small')
     # client.show_space()
     # exit(0)
 
@@ -504,6 +505,7 @@ if __name__ == '__main__':
     space_name = 'test'
     space_name = 'kelm_1m'
     space_name = 'rgb_llama2_70b'
+    space_name = 'crag_small'
     db = NebulaDB(space_name)
 
     # db.show_edges()
@@ -515,7 +517,7 @@ if __name__ == '__main__':
     # test_clean(db)
     # test_build_nodes(db)
 
-    test_show_triplets(db)
+    # test_show_triplets(db)
 
     # filename = f'{space_name}_triplets.txt.json'
     # with open(filename, 'r', encoding='utf-8') as f:
