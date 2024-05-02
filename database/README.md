@@ -1,3 +1,76 @@
+## database tool
+
+> database info
+
+```bash
+# kg database info
+python db-tool.py --dim 1024 --db test --info kg
+
+# vector database info
+python db-tool.py --dim 1024 --db test --info vector
+
+# both kg and vector database info
+python db-tool.py --dim 1024 --db test --info all
+```
+
+```bash
+++----------+
+| COUNT(*) |
++----------+
+|   334    |
++----------+
+ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 352],["Edge", "relationship", 334],["Space", "vertices", 352],["Space", "edges", 334])
++-------+--------------+-------+
+|  Type |     Name     | Count |
++-------+--------------+-------+
+|  Tag  |    entity    |  352  |
+|  Edge | relationship |  334  |
+| Space |   vertices   |  352  |
+| Space |    edges     |  334  |
++-------+--------------+-------+
+[WARNING] PyMilvus: 
+
+=== stat of test                   ===
+
+{'row_count': 0}
+```
+
+> clear database
+
+```bash
+# clear kg database
+python db-tool.py --dim 1024 --db test --clear kg
+
+# clear vector database
+python db-tool.py --dim 1024 --db test --clear vector
+
+# clear both kg and vector database
+python db-tool.py --dim 1024 --db test --clear all
+```
+
+
+> delete database
+
+```bash
+# delete kg database
+python db-tool.py --dim 1024 --db test --delete kg
+
+# delete vector database
+python db-tool.py --dim 1024 --db test --delete vector
+
+# delete both kg and vector database
+python db-tool.py --dim 1024 --db test --delete all
+```
+
+
+> save kg triplets
+
+```bash
+ python db-tool.py --dim 1024 --db test --save_kg triplets
+```
+
+
+## RGB dataset
 
 
 > download dataset from RGB
@@ -13,39 +86,6 @@ curl -o ./database/data/en.json https://raw.githubusercontent.com/chen700564/RGB
 python ./database/test_generate_similar_query.py
 ```
 
-
-
-> database info
-
-```bash
-python database-info.py --db test --dim 1024
-```
-
-```bash
-+----------+
-| COUNT(*) |
-+----------+
-|  88741   |
-+----------+
-ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 68258],["Edge", "relationship", 88741],["Space", "vertices", 68258],["Space", "edges", 88741])
-+-------+--------------+-------+
-|  Type |     Name     | Count |
-+-------+--------------+-------+
-|  Tag  |    entity    | 68258 |
-|  Edge | relationship | 88741 |
-| Space |   vertices   | 68258 |
-| Space |    edges     | 88741 |
-+-------+--------------+-------+
-[WARNING] PyMilvus: 
-
-=== stat of rgb                    ===
-
-{'row_count': 11641}
-
-=== all collections name           ===
-
-['vector_cache', 'kg_cache', 'rgb']
-```
 
 
 > processing dataset

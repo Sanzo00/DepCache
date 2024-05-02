@@ -35,6 +35,35 @@ from llama_index.core.retrievers import (
 fmt = "\n=== {:30} ===\n"
 
 
+class MilvusClientTool:
+
+    def __init__(
+        self,
+        server_ip='127.0.0.1',
+        server_port='19530',
+    ):
+        self.client = Milvus(server_ip, server_port)
+
+    def show_all_collections(self):
+        print(fmt.format('all collections name'))
+        ret = self.client.list_collections()
+        print(ret)
+
+    def show_collections_stats(self):
+        print(fmt.format(f'stat of {self.collection_name}'))
+        ret = self.client.get_collection_stats(self.collection_name)
+        print(ret)
+
+    def show_collections_schema(self):
+        print(fmt.format(f'schema of {self.collection_name}'))
+        ret = self.client.describe_collection(self.collection_name)
+        print(ret)
+
+    def clear(self, collection_name):
+        print(fmt.format(f'clear collection {collection_name}'))
+        self.client.drop_collection(collection_name)
+
+
 class MilvusDB:
 
     def __init__(self,

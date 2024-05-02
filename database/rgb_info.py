@@ -28,7 +28,6 @@ if __name__ == '__main__':
         resultpath = 'result-zh'
 
 
-
     all_doc = ''
 
     for instance in instances:
