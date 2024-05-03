@@ -12,6 +12,7 @@ from llama_index.core import (
     Settings, )
 
 import json
+from openie import StanfordOpenIE
 
 from llama_index.core.prompts.default_prompts import (
     DEFAULT_KG_TRIPLET_EXTRACT_PROMPT, )
@@ -45,25 +46,6 @@ def save_kg(all_triplets, txt_file, json_file):
         for triplet in all_triplets:
             file.write(f"{triplet}\n")
         print(f'save {len(all_triplets)} triples to {txt_file}.')
-
-
-def rebel_kg_extract(
-    nodes,
-    extract_fn,
-    verbose=False,
-    txt_file='./triplets/rebel.txt',
-    json_file='./triplets/rebel.json',
-):
-    all_triplets = []
-    for i, n in enumerate(nodes):
-        text = n.get_content(metadata_mode=MetadataMode.LLM)
-        triplets = extract_fn(text)
-        all_triplets += triplets
-        print('triplets:\n', triplets)
-        print(
-            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
-        )
-    save_kg(all_triplets, txt_file, json_file)
 
 
 def llm_kg_extract(
@@ -107,14 +89,82 @@ def llm_kg_extract(
     save_kg(all_triplets, txt_file, json_file)
 
 
+def rebel_kg_extract(
+    nodes,
+    extract_fn,
+    verbose=False,
+    txt_file='./triplets/rebel.txt',
+    json_file='./triplets/rebel.json',
+):
+    all_triplets = []
+    for i, n in enumerate(nodes):
+        text = n.get_content(metadata_mode=MetadataMode.LLM)
+        triplets = extract_fn(text)
+        all_triplets += triplets
+        print('triplets:\n', triplets)
+        print(
+            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
+        )
+    save_kg(all_triplets, txt_file, json_file)
+
+
+# OpenIE: https://github.com/philipperemy/stanford-openie-python
+def openie_kg_extract(
+    nodes,
+    verbose=False,
+    txt_file='./triplets/openie.txt',
+    json_file='./triplets/openie.json',
+):
+    # https://stanfordnlp.github.io/CoreNLP/openie.html#api
+    # Default value of openie.affinity_probability_cap was 1/3.
+    properties = {
+        'openie.affinity_probability_cap': 2 / 3,
+    }
+
+    all_triplets = []
+
+    with StanfordOpenIE(properties=properties) as client:
+        text = 'Barack Obama was born in Hawaii. Richard Manning wrote this sentence.'
+
+        # graph_image = 'graph.png'
+        # client.generate_graphviz_graph(text, graph_image)
+        # print('Graph generated: %s.' % graph_image)
+
+        # with open('corpus/pg6130.txt', encoding='utf8') as r:
+        #     corpus = r.read().replace('\n', ' ').replace('\r', '')
+
+        # triples_corpus = client.annotate(corpus[0:5000])
+        # print('Corpus: %s [...].' % corpus[0:80])
+        # print('Found %s triples in the corpus.' % len(triples_corpus))
+
+        for i, n in enumerate(nodes):
+            text = n.get_content(metadata_mode=MetadataMode.LLM)
+            text = text.replace('\n', ' ').replace('\r', '')
+
+            triplets = []
+            for triple in client.annotate(text):
+                sub, rel, obj = triple['subject'], triple['relation'], triple[
+                    'object']
+                triplets.append([sub, rel, obj])
+            all_triplets += triplets
+
+            if verbose:
+                print('triplets:\n', triplets)
+            print(
+                f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
+            )
+    save_kg(all_triplets, txt_file, json_file)
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
     parser.add_argument('--extract',
                         choices=[
-                            'rebel', 'chatgpt', 'chatgpt', 'llama2:7b',
-                            'llama2:13b', 'llama2:70b', 'vicuna:7b',
-                            'vicuna:13b', 'vicuna:33b', 'llama3:8b'
+                            'rebel', 'openie', 'chatgpt', 'chatgpt',
+                            'llama2:7b', 'llama2:13b', 'llama2:70b',
+                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
+                            'llama3:8b'
                         ],
                         type=str,
                         default='llama3:8b',
@@ -144,6 +194,9 @@ if __name__ == '__main__':
         extractor = TripletExtractor(model=args.extract, verbose=True)
         extract_fn = extractor.extract_triplets
         rebel_kg_extract(nodes[:10], extract_fn)
+
+    elif args.extract == 'openie':
+        openie_kg_extract(nodes[:10])
 
     else:
         if args.extract == 'chatgpt':
