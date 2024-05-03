@@ -5,7 +5,9 @@ volumes/
 __pycache__/
 
 # local data
-data/
+data/*
+!data/*.py
+database/data/
 
 # log file
 *.log
@@ -15,7 +17,6 @@ experiment/motivation
 nebula.log
 milvus.log
 storage_*/
-./database/data/
 triplets/
 *triplets.txt
 *triplets.txt.json
