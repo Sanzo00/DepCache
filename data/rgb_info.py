@@ -1,6 +1,31 @@
 
 import argparse
 import json
+import sys
+import os
+home_dir = os.path.expanduser('~')
+data_dir = os.path.join(home_dir, 'rag-cache/data/rgb')
+
+
+def get_rgb_docs(filename):
+    instances = []
+    all_doc = []
+    with open(data_file,'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
+        for instance in instances:
+            # id = instance['id']
+            # query = instance['query']
+            # answer = instance['answer']
+            positive = instance['positive']
+            negative = instance['negative']
+
+            for pos in positive:
+                all_doc += pos
+
+            for neg in negative:
+                all_doc += neg
+    return all_doc
 
 
 if __name__ == '__main__':
@@ -19,14 +44,11 @@ if __name__ == '__main__':
     args = parser.parse_args()
 
     instances = []
-    with open(f'./data/{args.dataset}.json','r') as f:
+    
+    data_file = os.path.join(data_dir, f'{args.dataset}.json')
+    with open(data_file,'r') as f:
         for line in f:
             instances.append(json.loads(line))
-    if 'en' in args.dataset:
-        resultpath = 'result-en'
-    elif 'zh' in args.dataset:
-        resultpath = 'result-zh'
-
 
     all_doc = ''
 

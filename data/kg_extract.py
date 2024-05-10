@@ -11,6 +11,7 @@ from llama_index.core.ingestion import run_transformations
 from llama_index.core import (
     Settings, )
 
+# import stanza
 import json
 from openie import StanfordOpenIE
 
@@ -108,6 +109,20 @@ def rebel_kg_extract(
     save_kg(all_triplets, txt_file, json_file)
 
 
+# def stanza_kg_extract(
+#     nodes,
+#     verbose=False,
+#     txt_file='./triplets/stanza.txt',
+#     json_file='./triplets/stanza.json',
+# ):
+#     stanza.download('en')  # download English model
+#     nlp = stanza.Pipeline('en')  # initialize English neural pipeline
+#     doc = nlp(
+#         "Barack Obama was born in Hawaii.")  # run annotation over a sentence
+#     print(doc)
+#     print(doc.entities)
+
+
 # OpenIE: https://github.com/philipperemy/stanford-openie-python
 def openie_kg_extract(
     nodes,
@@ -118,7 +133,7 @@ def openie_kg_extract(
     # https://stanfordnlp.github.io/CoreNLP/openie.html#api
     # Default value of openie.affinity_probability_cap was 1/3.
     properties = {
-        'openie.affinity_probability_cap': 2 / 3,
+        'openie.affinity_probability_cap': 1 / 3,
     }
 
     all_triplets = []
@@ -161,7 +176,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--extract',
                         choices=[
-                            'rebel', 'openie', 'chatgpt', 'chatgpt',
+                            'rebel', 'openie', 'stanza', 'chatgpt', 'chatgpt',
                             'llama2:7b', 'llama2:13b', 'llama2:70b',
                             'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
                             'llama3:8b'
@@ -197,7 +212,8 @@ if __name__ == '__main__':
 
     elif args.extract == 'openie':
         openie_kg_extract(nodes[:10])
-
+    # elif args.extract == 'stanza':
+    #     stanza_kg_extract(nodes[:10])
     else:
         if args.extract == 'chatgpt':
             llm_env = OpenAIEnv()
