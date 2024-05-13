@@ -1,45 +1,84 @@
 import time
-# import uuid
 import argparse
 from database.nebulagraph import NebulaDB
-# from database.milvus import MilvusDB
-# from utils.llm_env import OpenAIEnv, OllamaEnv
-# from utils.extract import TripletExtractor
-
-# from llama_index.readers.wikipedia import WikipediaReader
-# from llama_index.core import (VectorStoreIndex, KnowledgeGraphIndex)
-
-# import os
 import json
-# from llama_index.core import (
-#     Document,
-#     #   get_response_synthesizer
-# )
 import multiprocessing
 
+# import os
+# import sys
+# from utils.utils import create_dir
+# home_dir = os.path.expanduser('~')
 
-def insert_triple(pid, triples, nebula_db: NebulaDB, verbose=False):
+# if log:
+#     log_dir = os.path.join(home_dir, 'rag-cache/experiment/exp1-motivation/log')
+#     create_dir(log_dir)
+#     log_file = os.path.join(log_dir, f'insert-{len(triplets)}-triplets-pid{pid}.log')
+
+# create_dir('./log')
+# savedStdout = sys.stdout  #保存标准输出流
+# file = open(log_filename, 'w')
+# sys.stdout = file  #标准输出重定向至文件
+
+# if args.log_path:
+#     file.close()
+#     sys.stdout = savedStdout  #标准输出重定向至文件
+
+
+def insert_triple(pid,
+                  triplets,
+                  nebula_db: NebulaDB,
+                  verbose=False,
+                  log=False):
     start_time = time.time()
-    for i, triplet in enumerate(triples):
+    for i, triplet in enumerate(triplets):
         if i and i % 10000 == 0 and verbose:
             print(
-                f'processor {pid} insert {i}/{len(triples)} triples to {nebula_space_name}, cost {time.time() - start_time : .3f}s.'
+                f'processor {pid} insert {i}/{len(triplets)} triplets, cost {time.time() - start_time : .3f}s.'
             )
         nebula_db.upsert_triplet(triplet)
     end_time = time.time()
     print(
-        f'pid {pid} insert {len(triples)} triples cost {end_time - start_time : .3f}s.'
+        f'pid {pid} insert {len(triplets)} triplets cost {end_time - start_time : .3f}s.'
     )
+
+
+def parallel_insert(triplets, db_name, nproc=5):
+    start_time = time.time()
+    processes = []
+    n_triplets = len(triplets)
+    if n_triplets < 100:
+        nproc = 1
+    step = (n_triplets + nproc - 1) // nproc
+
+    print(n_triplets, db_name, nproc, step)
+    print(f'\ninsert {n_triplets} triplets in {db_name}, nproc={nproc}')
+
+    nebula_db = NebulaDB(db_name)
+
+    for i in range(nproc):
+        start = i * step
+        end = min(start + step, n_triplets)
+        print(f'pid {i} take {start}-{end}')
+        p = multiprocessing.Process(target=insert_triple,
+                                    args=(
+                                        i,
+                                        triplets[start:end],
+                                        nebula_db,
+                                        True,
+                                    ))
+        processes.append(p)
+        p.start()
+
+    for p in processes:
+        p.join()
+    end_time = time.time()
+
+    print(f'insert_triple_parallel cost {end_time - start_time:.3f}')
 
 
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
-    # parser.add_argument('--data',
-    #                     type=str,
-    #                     required=True,
-    #                     choices=['kg', 'vector', 'all'],
-    #                     help='vector or kg')
     parser.add_argument('--db',
                         type=str,
                         required=True,
@@ -62,111 +101,18 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print(args)
 
-    # logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-
     nebula_space_name = args.db
-    nebula_db = NebulaDB(nebula_space_name)
-    nebula_db.count_edges()
-    nebula_db.info()
-
-    # 创建多个进程
-    processes = []
     proc = args.proc
 
-    # filename = f'./kelm_1m_triplets.txt.json'
-    # with open(filename, 'r', encoding='utf-8') as f:
-    #     kelm_triples = json.load(f)
-
-    # filename = f'/home/yuanh/rag-cache/database/rgb_llama2_70b_triplets.txt.json'
-    # with open(filename, 'r', encoding='utf-8') as f:
-    #     rgb_triples = json.load(f)
-
-    # for triplet in rgb_triples:
-    #     print(triplet)
-
-    # triple_set = set()
-    # cnt = 0
-    # for triplet in rgb_triples:
-    #     triplet = tuple(triplet)
-    #     if triplet in triple_set:
-    #         cnt += 1
-    #         print(cnt, triplet)
-    #     else:
-    #         triple_set.add(triplet)
-
-    # print(len(rgb_triples), len(kelm_triples))
-    # kelm_triples = set(tuple(triple) for triple in kelm_triples)
-    # rgb_triples = set(tuple(triple) for triple in rgb_triples)
-    # print(len(rgb_triples), len(kelm_triples))
-    # print(len(rgb_triples - kelm_triples))
-
-    # cnt = 0
-    # for i,x in enumerate(rgb_triples):
-    #     x = tuple(x)
-    #     if x not in kelm_triples:
-    #         cnt += 1
-    #         print(i, cnt, x)
-    # exit(1)
-
-    # for f_type in ['test']:1364256/1429187
-    # for f_type in ['validation']:# 1338261/1402217   1337560/1402217
-    # for f_type in ['train']:#
-    # for f_type in ['train', 'validation', 'test']:
-    # filename = f'/home/yuanh/rag-cache/database/rgb_llama2_70b_triplets.txt.json'
-    # filename = f'/home/yuanh/rag-cache/data/KELM-corpus/quadruples-validation.txt'
-    # filename = f'/home/yuanh/rag-cache/data/KELM-corpus/quadruples-test.txt'
     filename = '/home/yuanh/rag-cache/data/KELM-corpus/quadruples-train.txt'
     with open(filename, 'r', encoding='utf-8') as f:
-        loaded_triples = json.load(f)
+        loaded_triplets = json.load(f)
 
-    for triple in loaded_triples:
+    for triple in loaded_triplets:
         assert len(triple) == 3
         for x in triple:
             assert len(x) > 0
-    print(f'load {len(loaded_triples)} triples from {filename}.')
-    loaded_triples = loaded_triples[:7500000]
+    print(f'load {len(loaded_triplets)} triplets from {filename}.')
+    loaded_triplets = loaded_triplets[:100]
 
-    # loaded_triples = loaded_triples[:1000000 - 80000]
-    # print(f'will insert {len(loaded_triples)} triples.')
-
-    start_time = time.time()
-    # insert_triple(loaded_triples, nebula_db)
-
-    step = (len(loaded_triples) + proc - 1) // proc
-    for i in range(proc):
-        start = i * step
-        end = min(start + step, len(loaded_triples))
-        print(f'pid {i} take {start}-{end}')
-
-        p = multiprocessing.Process(target=insert_triple,
-                                    args=(
-                                        i,
-                                        loaded_triples[start:end],
-                                        nebula_db,
-                                        True,
-                                    ))
-        processes.append(p)
-        p.start()
-
-    for p in processes:
-        p.join()
-
-    # for i,triplet in enumerate(loaded_triples):
-    #     if i and i % 10000 == 0:
-    #         print(f'insert {i}/{len(loaded_triples)} triples to {nebula_space_name}, cost {time.time() - start_time : .3f}s.')
-    #     nebula_db.upsert_triplet(triplet)
-
-    end_time = time.time()
-
-    print(
-        f'insert {len(loaded_triples)} triples to {nebula_space_name}, cost {end_time - start_time : .3f}s.'
-    )
-
-    time.sleep(5)
-    nebula_db.count_edges()
-    nebula_db.info()
-    print()
-
-    # for _ in range(3):
-    #     nebula_db.count_edges()
-    #     nebula_db.info()
+    parallel_insert(loaded_triplets, nebula_space_name, proc)

@@ -4,6 +4,14 @@ import random
 from utils.utils import create_dir
 
 home_dir = os.path.expanduser('~')
+name2num = {
+    '10k': 10000,
+    '100k': 100000,
+    '500k': 500000,
+    '1m': 1000000,
+    '5m': 5000000,
+    '10m': 10000000,
+}
 
 
 def parse_triple_from_kelm(filename):
@@ -14,8 +22,8 @@ def parse_triple_from_kelm(filename):
         for line in file:
             data = json.loads(line.strip())
 
-            sentence = data["sentence"]
-            serialized_triples = data["serialized_triples"]
+            # sentence = data["sentence"]
+            # serialized_triples = data["serialized_triples"]
             triples = data["triples"]
 
             all_triplets_num += len(triples)
@@ -109,7 +117,7 @@ def parse_kelm():
     # load 1429187 triples from ./KELM-corpus/quadruples-test.txt.
 
 
-def split_kelm():
+def split_kelm(names):
     # f_type = 'test'
     train_file = os.path.join(
         home_dir, 'rag-cache/data/KELM-corpus/quadruples-train.json')
@@ -129,7 +137,8 @@ def split_kelm():
     create_dir(split_dir)
 
     n_triplets = len(triplets)
-    for idx in [1000, 10000, 100000, 1000000, 10000000]:
+    for name in names:
+        idx = name2num[name]
         if idx > n_triplets:
             break
 
@@ -140,4 +149,5 @@ def split_kelm():
 if __name__ == '__main__':
 
     # parse_kelm()
-    split_kelm()
+    names = ['100k', '500k', '1m', '5m', '10m']
+    split_kelm(names)

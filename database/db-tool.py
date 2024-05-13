@@ -59,6 +59,10 @@ if __name__ == '__main__':
     nebula_client.show_space()
     milvus_client.show_all_collections()
 
+    print("########################")
+    print(f'db_name: {db_name}')
+    print("########################")
+
     #### creat new database
     if args.create == 'vector' or args.create == 'all':
         milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)

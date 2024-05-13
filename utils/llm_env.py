@@ -15,149 +15,11 @@ import time
 import argparse
 import numpy as np
 
-from llama_index.core.prompts.base import PromptTemplate
-from llama_index.core.prompts.prompt_type import PromptType
-
-llama_keyword_extract_prompt = (
-    "A question is provided below. Given the question, extract up to {max_keywords} "
-    "keywords from the text. Focus on extracting the keywords that we can use "
-    "to best lookup answers to the question. Avoid stopwords.\n"
-    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>'\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "question: {question}\n"
-    "---------------------\n"
-    "KEYWORDS: ")
-llama_keyword_extract_prompt_template = PromptTemplate(
-    llama_keyword_extract_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-llama_synonym_expand_prompt = (
-    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
-    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
-    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "KEYWORDS: {question}\n"
-    "---------------------\n"
-    "SYNONYMS: ")
-
-llama_synonym_expand_prompt_template = PromptTemplate(
-    llama_synonym_expand_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-command_keyword_extract_prompt = (
-    "A question is provided below. Given the question, extract up to {max_keywords} "
-    "keywords from the text. Focus on extracting the keywords that we can use "
-    "to best lookup answers to the question. Avoid stopwords.\n"
-    "Note, result should be in the following comma-separated format, and start with KEYWORDS:'\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "question: {question}\n"
-    "---------------------\n"
-    # "KEYWORDS: "
-)
-command_keyword_extract_prompt_template = PromptTemplate(
-    command_keyword_extract_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-command_synonym_expand_prompt = (
-    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
-    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
-    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "---------------------\n"
-    "KEYWORDS: {question}\n"
-    "---------------------\n"
-    # "SYNONYMS: "
-)
-
-command_synonym_expand_prompt_template = PromptTemplate(
-    command_synonym_expand_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-# "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>, only response the results, do not say any word or explain.\n"
-
-gemma_synonym_expand_prompt = (
-    # "<start_of_turn>user\n"
-    "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
-    "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    # "Note, result should be in one-line with only one 'SYNONYMS: ' prefix\n"
-    # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
-    # "Only response the results, do not say any word or explain.\n"
-    "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "<start_of_turn>user\n"
-    "---------------------\n"
-    "KEYWORDS: {question}\n"
-    "---------------------\n"
-    "<end_of_turn>\n"
-    "<start_of_turn>model\n"
-
-    # "---------------------\n"
-    # "KEYWORDS: {question}\n"
-    # "---------------------\n"
-    # "SYNONYMS: \n"
-    # "<end_of_turn>\n"
-    # "<start_of_turn>model\n"
-)
-
-gemma_synonym_expand_prompt_template = PromptTemplate(
-    gemma_synonym_expand_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
-)
-
-# <start_of_turn>user
-# What is a good place for travel in the US?<end_of_turn>
-# <start_of_turn>model
-# California.<end_of_turn>
-# <start_of_turn>user
-# What can I do in California?<end_of_turn>
-# <start_of_turn>model
-
-# synonmys: ['Rory mcilroy', 'New venture', 'Tiger woods', 'Venture', 'Rory', 'New', 'Mcilroy', 'Woods', 'Tiger']
-
-# KEYWORDS: Release Date, PlayStation, Release, PlayStation VR2, Headset, Sony, Date, VR2
-# SYNONYMS: Release Day, PS, Launch, PSVR2, HMD, Sony Corp., Launch Date, Virtual Reality Headset 2
-
-gemma_extract_prompt = (
-    "A question is provided below. Given the question, extract up to {max_keywords} "
-    "keywords from the text. Focus on extracting the keywords that we can use "
-    "to best lookup answers to the question. Avoid stopwords.\n"
-    "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>\n"
-    # # "Only response the results, do not say any word or explain.\n"
-    # "<start_of_turn>user\n"
-    # "---------------------\n"
-    # "question: What is the new venture launched by Tiger Woods and Rory McIlroy?\n"
-    # "---------------------\n"
-    # "<end_of_turn>\n"
-    # "<start_of_turn>model\n"
-    # "KEYWORDS: Rory McIlroy, new venture, Tiger Woods, venture, Rory, new, McIlroy, Woods, Tiger\n"
-    # "<end_of_turn>\n"
-    "<start_of_turn>user\n"
-    "---------------------\n"
-    "question: {question}\n"
-    "---------------------\n"
-    "<end_of_turn>\n"
-    "<start_of_turn>model\n"
-    # "KEYWORDS: \n"
-    # "<end_of_turn>\n"
-    # "<start_of_turn>model\n"
-)
-
-gemma_keyword_extract_prompt_template = PromptTemplate(
-    gemma_extract_prompt,
-    prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
+from utils.prompt import (
+    command_keyword_extract_prompt_template,
+    command_synonym_expand_prompt_template,
+    gemma_keyword_extract_prompt_template,
+    gemma_synonym_expand_prompt_template,
 )
 
 
@@ -176,27 +38,6 @@ class LLMEnv:
         )
         Settings.callback_manager = CallbackManager([self.token_counter])
         self.callback_manager = Settings.callback_manager
-
-    # def init_env(self,
-    #             #  llm_mode_name, llm_embed_name,
-    #              chunk_size, chunk_overlap,
-    #              embed_dim=1536, embed_batch_size=500):
-    # Settings.llm = OpenAI(temperature=0, model=llm_mode_name)
-    # Settings.embed_model = OpenAIEmbedding(
-    #     model=llm_embed_name, embed_batch_size=embed_batch_size
-    # )
-
-    # self.llm = Settings.llm
-    # self.dim = embed_dim
-
-    # Settings.chunk_size = chunk_size
-    # Settings.chunk_overlap = chunk_overlap
-
-    # self.service_context = ServiceContext.from_defaults(
-    #     llm=self.llm,
-    #     chunk_size=chunk_size,
-    #     chunk_overlap=chunk_overlap,
-    #     callback_manager=self.callback_manager)
 
     def upadte_chunk_size(self, chunk_size):
         self.chunk_size = chunk_size
@@ -287,11 +128,15 @@ class OllamaEnv(LLMEnv):
                  embed_batch_size=20,
                  device='cuda:0',
                  timeout=30,
+                 port=11434,
                  verbose=False):
 
         super().__init__()
 
-        Settings.llm = Ollama(model=llm_mode_name, request_timeout=timeout)
+        base_url = f"http://localhost:{port}"
+        Settings.llm = Ollama(model=llm_mode_name,
+                              request_timeout=timeout,
+                              base_url=base_url)
 
         if 'llama' in llm_mode_name:
             self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
@@ -336,69 +181,6 @@ class OllamaEnv(LLMEnv):
         print_text(f"test llm model:\n {response}\n", color='red')
 
 
-# import torch
-# from llama_index.llms.huggingface import HuggingFaceLLM
-# from llama_index.core import PromptTemplate
-
-# Model names (make sure you have access on HF)
-# LLAMA2_7B = "meta-llama/Llama-2-7b-hf"
-# LLAMA2_7B_CHAT = "meta-llama/Llama-2-7b-chat-hf"
-# LLAMA2_13B = "meta-llama/Llama-2-13b-hf"
-# LLAMA2_13B_CHAT = "meta-llama/Llama-2-13b-chat-hf"
-# LLAMA2_70B = "meta-llama/Llama-2-70b-hf"
-# LLAMA2_70B_CHAT = "meta-llama/Llama-2-70b-chat-hf"
-
-# class HuggingFaceLLMEnv():
-
-#     def __init__(self):
-
-#         super().__init__()
-
-#         selected_model = LLAMA2_13B_CHAT
-
-#         SYSTEM_PROMPT = """You are an AI assistant that answers questions in a friendly manner, based on the given source documents. Here are some rules you always follow:
-#         - Generate human readable output, avoid creating output with gibberish text.
-#         - Generate only the requested output, don't include any other language before or after the requested output.
-#         - Never say thank you, that you are happy to help, that you are an AI agent, etc. Just answer directly.
-#         - Generate professional language typically used in business documents in North America.
-#         - Never generate offensive or foul language.
-#         """
-
-#         query_wrapper_prompt = PromptTemplate(
-#             "[INST]<<SYS>>\n" + SYSTEM_PROMPT + "<</SYS>>\n\n{query_str}[/INST] "
-#         )
-
-#         llm = HuggingFaceLLM(
-#             context_window=4096,
-#             max_new_tokens=2048,
-#             generate_kwargs={"temperature": 0.0, "do_sample": False},
-#             query_wrapper_prompt=query_wrapper_prompt,
-#             tokenizer_name=selected_model,
-#             model_name=selected_model,
-#             device_map="auto",
-#             # change these settings below depending on your GPU
-#             model_kwargs={"torch_dtype": torch.float16, "load_in_8bit": True},
-#         )
-
-#         Settings.llm = Ollama(model=llm_mode_name, request_timeout=30.0)
-#         Settings.embed_model = HuggingFaceEmbedding(model_name=llm_embed_name, embed_batch_size=embed_batch_size)
-
-#         if llm_embed_name not in EMBEDD_DIMS.keys():
-#             raise NotImplementedError('embed model not support!')
-
-#         self.llm = Settings.llm
-#         self.dim = EMBEDD_DIMS[llm_embed_name]
-
-#         Settings.chunk_size = chunk_size
-#         Settings.chunk_overlap = chunk_overlap
-
-#         self.service_context = ServiceContext.from_defaults(
-#             llm=self.llm,
-#             chunk_size=chunk_size,
-#             chunk_overlap=chunk_overlap,
-#             callback_manager=self.callback_manager)
-
-
 def test_ollama_generate_time(llm_env, num):
     llm_env.clear_token_counter()
     all_times = []
@@ -409,6 +191,7 @@ def test_ollama_generate_time(llm_env, num):
         all_times.append(time_cost)
         print(f'query {i} cost {time_cost:.2f}')
         print(f'response: {response}')
+    print('all_times:', all_times)
     print(f'time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})')
     llm_env.print_token_info()
 
@@ -481,14 +264,23 @@ if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument('--llm',
-                        choices=[
-                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b'
-                        ],
-                        type=str,
-                        help='llm, e.g. (llama2:7b, llama2:13b...)',
-                        required=True)
+    parser.add_argument(
+        '--llm',
+        # choices=[
+        #     'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
+        #     'vicuna:7b', 'vicuna:13b'
+        # ],
+        default='llama3:8b',
+        type=str,
+        help='llm, e.g. (llama2:7b, llama2:13b...)',
+        required=True)
+
+    parser.add_argument(
+        '--port',
+        default=11434,
+        type=int,
+        help='ollama serve port',
+    )
 
     args = parser.parse_args()
     print('args:', args)
@@ -496,8 +288,8 @@ if __name__ == '__main__':
     if args.llm == 'chatgpt':
         llm_env = OpenAIEnv()
     else:
-        llm_env = OllamaEnv(llm_mode_name=args.llm)
+        llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
 
-    # test_ollama_generate_time(llm_env, 10)
+    test_ollama_generate_time(llm_env, 3)
 
-    test_ollama_response(llm_env)
+    # test_ollama_response(llm_env)

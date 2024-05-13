@@ -13,6 +13,7 @@ database/data/
 *.log
 log/
 experiment/motivation
+experiment/**/*.pdf
 
 nebula.log
 milvus.log
