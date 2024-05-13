@@ -83,7 +83,11 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
     return answer.response
 
 
-def rgb_test(prediction_filename, query_engine, engine_name, num=None):
+def rgb_test(prediction_filename,
+             query_engine,
+             engine_name,
+             num=None,
+             cache=True):
     home_dir = os.path.expanduser("~")
     rgb_data_path = os.path.join(home_dir, "./rag-cache/database/data/en.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
@@ -97,7 +101,10 @@ def rgb_test(prediction_filename, query_engine, engine_name, num=None):
 
     # instances = instances[:10]
     if num:
+        random.seed(2000)
         instances = random.sample(instances, num)
+        print([data[id] for data in instances])
+        exit(0)
 
     print(f'instances: {len(instances)}')
 
@@ -106,7 +113,7 @@ def rgb_test(prediction_filename, query_engine, engine_name, num=None):
 
     # read already compute result
     useddata = {}
-    if os.path.exists(prediction_filename):
+    if cache and os.path.exists(prediction_filename):
         with open(prediction_filename) as f:
             for line in f:
                 data = json.loads(line)
@@ -158,7 +165,8 @@ def rgb_test(prediction_filename, query_engine, engine_name, num=None):
                     'prediction': prediction,
                 }
                 results.append(newinstance)
-                f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
+                if cache:
+                    f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
 
             except Exception as e:
                 print_text(f"Query Error: id {id}, query {query}, error {e}\n",
@@ -275,24 +283,7 @@ class CustomRetriever(BaseRetriever):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--llm',
-                        choices=[
-                            'chatgpt',
-                            'llama2:7b',
-                            'llama2:13b',
-                            'llama2:70b',
-                            'vicuna:7b',
-                            'vicuna:13b',
-                            'vicuna:33b',
-                            'gemma:7b',
-                            'gemma:2b',
-                            'gemma:7b-text',
-                            'gemma:7b-instruct',
-                            'qwen:7b',
-                            'qwen:7b-text',
-                            'qwen:7b-chat',
-                            'llama2:70b-chat-q5_K_M',
-                            'command-r:35b',
-                        ],
+                        default='llama3:8b',
                         type=str,
                         help='llm, e.g. (llama2:7b, llama2:13b...)',
                         required=True)
