@@ -1,4 +1,4 @@
-from utils.utils import parse_num, parse_str, file_exist, isfile
+from utils.base import parse_num, parse_str, file_exist, isfile
 
 
 def parse_vector_doc_id(filename):

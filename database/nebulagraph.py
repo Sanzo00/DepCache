@@ -1,5 +1,5 @@
 import os
-from typing import Optional, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from llama_index.core import StorageContext
 from llama_index.core import KnowledgeGraphIndex
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
@@ -316,6 +316,18 @@ class NebulaDB:
     def get_entities(self, query_str: str) -> List[str]:
         """Get entities from query string."""
         return self.retriever._get_entities(query_str)
+
+    def _get_knowledge_sequence(
+            self,
+            entities: List[str]) -> Tuple[List[str], Optional[Dict[Any, Any]]]:
+        return self.retriever._get_knowledge_sequence(entities)
+
+    def _build_nodes(
+            self,
+            knowledge_sequence: List[str],
+            rel_map: Optional[Dict[Any, Any]] = None) -> List[NodeWithScore]:
+
+        return self.retriever._build_nodes(knowledge_sequence, rel_map)
 
     def get_knowledge_sequence(self, rel_map):
         knowledge_sequence = []

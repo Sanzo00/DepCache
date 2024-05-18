@@ -1,7 +1,7 @@
 import os
 import json
 import random
-from utils.utils import create_dir
+from utils.base import create_dir
 
 home_dir = os.path.expanduser('~')
 name2num = {

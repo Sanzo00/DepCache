@@ -36,7 +36,7 @@ import argparse
 # import multiprocessing
 # import numpy as np
 
-from utils.utils import file_exist
+from utils.base import file_exist
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType

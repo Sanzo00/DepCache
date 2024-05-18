@@ -166,6 +166,7 @@ class OllamaEnv(LLMEnv):
             raise NotImplementedError('embed model not support!')
 
         self.llm = Settings.llm
+        self.embed_model = Settings.embed_model
         self.dim = EMBEDD_DIMS[llm_embed_name]
 
         Settings.chunk_size = chunk_size

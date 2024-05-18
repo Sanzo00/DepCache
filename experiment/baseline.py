@@ -17,7 +17,7 @@ from llama_index.core.schema import NodeWithScore
 
 from typing import List
 
-from utils.utils import file_exist
+from utils.base import file_exist
 
 # from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine

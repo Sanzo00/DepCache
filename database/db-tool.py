@@ -5,7 +5,7 @@ from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
 from database.nebulagraph import NebulaClient
 from database.milvus import MilvusClientTool
-from utils.utils import file_exist
+from utils.base import file_exist
 
 
 def func():

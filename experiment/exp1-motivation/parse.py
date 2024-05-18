@@ -1,4 +1,4 @@
-from utils.utils import parse_num, parse_str, file_exist
+from utils.base import parse_num, parse_str, file_exist
 from llama_index.core.utils import print_text
 import numpy as np
 
