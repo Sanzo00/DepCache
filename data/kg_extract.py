@@ -1,3 +1,4 @@
+import os
 import argparse
 from utils.llm_env import OpenAIEnv, OllamaEnv
 from utils.extract import TripletExtractor
@@ -9,7 +10,9 @@ from llama_index.core.schema import MetadataMode
 from llama_index.core.ingestion import run_transformations
 
 from llama_index.core import (
-    Settings, )
+    Document,
+    Settings,
+)
 
 # import stanza
 import json
@@ -36,8 +39,8 @@ def get_wiki_docs(wiki_pages, verbose=False):
 
 def save_kg(all_triplets, txt_file, json_file):
 
-    all_triplets = set(tuple(triplet) for triplet in all_triplets)
-    all_triplets = [list(triplet) for triplet in all_triplets]
+    # all_triplets = set(tuple(triplet) for triplet in all_triplets)
+    # all_triplets = [list(triplet) for triplet in all_triplets]
 
     with open(json_file, 'w', encoding='utf-8') as file:
         json.dump(all_triplets, file, ensure_ascii=False, indent=4)
@@ -55,8 +58,6 @@ def llm_kg_extract(
     triplets_per_chunk=10,
     max_object_length: int = 128,
     verbose=False,
-    txt_file='./triplets/llm.txt',
-    json_file='./triplets/llm.json',
 ):
     global kg_triple_extract_template
     print(triplets_per_chunk)
@@ -87,15 +88,13 @@ def llm_kg_extract(
             f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
         )
 
-    save_kg(all_triplets, txt_file, json_file)
+    return all_triplets
 
 
 def rebel_kg_extract(
     nodes,
     extract_fn,
     verbose=False,
-    txt_file='./triplets/rebel.txt',
-    json_file='./triplets/rebel.json',
 ):
     all_triplets = []
     for i, n in enumerate(nodes):
@@ -104,9 +103,9 @@ def rebel_kg_extract(
         all_triplets += triplets
         print('triplets:\n', triplets)
         print(
-            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
+            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}\n'
         )
-    save_kg(all_triplets, txt_file, json_file)
+    return all_triplets
 
 
 # def stanza_kg_extract(
@@ -127,8 +126,6 @@ def rebel_kg_extract(
 def openie_kg_extract(
     nodes,
     verbose=False,
-    txt_file='./triplets/openie.txt',
-    json_file='./triplets/openie.json',
 ):
     # https://stanfordnlp.github.io/CoreNLP/openie.html#api
     # Default value of openie.affinity_probability_cap was 1/3.
@@ -168,7 +165,29 @@ def openie_kg_extract(
             print(
                 f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
             )
-    save_kg(all_triplets, txt_file, json_file)
+    return all_triplets
+
+
+def get_rgb_docs(data_file):
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
+
+    text_list = []
+    for instance in instances:
+        text_list += instance['positive']
+        text_list += instance['negative']
+
+    alpha_count = sum([len(x) for x in text_list])
+    word_count = sum([len(x.split(' ')) for x in text_list])
+    print(
+        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    # build document for llamaindex
+    rgb_docs = [Document(text=t) for t in text_list]
+    return rgb_docs
 
 
 if __name__ == '__main__':
@@ -176,7 +195,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--extract',
                         choices=[
-                            'rebel', 'openie', 'stanza', 'chatgpt', 'chatgpt',
+                            'rebel', 'openie', 'chatgpt', 'chatgpt',
                             'llama2:7b', 'llama2:13b', 'llama2:70b',
                             'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
                             'llama3:8b'
@@ -185,18 +204,62 @@ if __name__ == '__main__':
                         default='llama3:8b',
                         help='extract model, e.g. (rebel, llm_models)')
 
+    parser.add_argument(
+        '--data',
+        choices=[
+            'test',
+            'rgb',
+        ],
+        type=str,
+        required=True,
+        # default='test',
+        help='process dataset')
+
+    parser.add_argument(
+        '--chunk_size',
+        type=int,
+        default=512,
+    )
+    parser.add_argument(
+        '--chunk_overlap',
+        type=int,
+        default=20,
+    )
+    parser.add_argument(
+        '--device',
+        type=str,
+        default='cuda:0',
+    )
+    parser.add_argument(
+        '--ollama_port',
+        type=int,
+        default=11434,
+    )
+
     args = parser.parse_args()
     print(args)
 
-    wiki_pages = ["LeBron_James"]
-    docs = get_wiki_docs(wiki_pages, verbose=True)
-
-    Settings.chunk_size = 512
-    Settings.chunk_overlap = 20
+    # setup the environments
+    home_dir = os.path.expanduser("~")
+    Settings.chunk_size = args.chunk_size
+    Settings.chunk_overlap = args.chunk_overlap
     transformations = Settings.transformations
     print('chunk_size:', Settings.chunk_size, 'chunk_overlap:',
           Settings.chunk_overlap)
 
+    docs = None
+
+    # read data
+    if args.data == 'test':
+        wiki_pages = ["LeBron_James"]
+        docs = get_wiki_docs(wiki_pages, verbose=True)
+    elif args.data == 'rgb':
+        data_file = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
+        docs = get_rgb_docs(data_file)
+    else:
+        raise NotImplementedError
+
+    # trans the documents to nodes
     nodes = run_transformations(
         docs,  # type: ignore
         transformations,
@@ -205,15 +268,25 @@ if __name__ == '__main__':
 
     print(f'docs: {len(docs)}, nodes: {len(nodes)}')
 
-    if args.extract == 'rebel':
-        extractor = TripletExtractor(model=args.extract, verbose=True)
-        extract_fn = extractor.extract_triplets
-        rebel_kg_extract(nodes[:10], extract_fn)
+    save_kg_txt_path = os.path.join(
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}.txt")
+    save_kg_json_path = os.path.join(
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}.json")
 
+    print(
+        f'save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}'
+    )
+
+    if args.extract == 'rebel':
+        extractor = TripletExtractor(model=args.extract,
+                                     verbose=True,
+                                     device=args.device)
+        extract_fn = extractor.extract_triplets
+        all_triplets = rebel_kg_extract(nodes, extract_fn)
+        save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)
     elif args.extract == 'openie':
-        openie_kg_extract(nodes[:10])
-    # elif args.extract == 'stanza':
-    #     stanza_kg_extract(nodes[:10])
+        all_triplets = openie_kg_extract(nodes)
+        save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)
     else:
         if args.extract == 'chatgpt':
             llm_env = OpenAIEnv()
@@ -221,10 +294,11 @@ if __name__ == '__main__':
             llm_env = OllamaEnv(llm_mode_name=args.extract,
                                 timeout=60,
                                 embed_batch_size=10)
-        txt_file = f'./triplets/{args.extract}.txt'
-        json_file = f'./triplets/{args.extract}.json'
-        llm_kg_extract(llm_env,
-                       nodes,
-                       triplets_per_chunk=10,
-                       txt_file=txt_file,
-                       json_file=json_file)
+
+        all_triplets = llm_kg_extract(
+            llm_env,
+            nodes,
+            triplets_per_chunk=10,
+            port=args.ollama_port,
+        )
+        save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)

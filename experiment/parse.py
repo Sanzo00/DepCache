@@ -139,10 +139,10 @@ def parse_kg_cost(base_log_path, info, num_log=10):
 
 if __name__ == '__main__':
     # parse accuracy
-    model = 'llama2:70b'
     model = 'gemma:7b-instruct'
     model = 'llama2:13b'
     model = 'command-r:35b'
+    model = 'llama2:70b'
     sim = '_1.0'
     parse_log_with_mode(f'./log/{model}/baseline_vector_{model}', 'accuracy:',
                         'baseline_vector')

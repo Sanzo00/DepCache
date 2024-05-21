@@ -6,14 +6,39 @@ from utils.llm_env import OllamaEnv
 from llama_index.core.response_synthesizers import CompactAndRefine
 
 
+def checkanswer(prediction, ground_truth, verbose=False):
+
+    prediction = prediction.lower()
+    if not isinstance(ground_truth, list):
+        ground_truth = [ground_truth]
+    labels = []
+    for instance in ground_truth:
+        flag = True
+        if isinstance(instance, list):
+            flag = False
+            instance = [i.lower() for i in instance]
+            for i in instance:
+                if i in prediction:
+                    flag = True
+                    break
+        else:
+            instance = instance.lower()
+            if instance not in prediction:
+                flag = False
+        labels.append(int(flag))
+
+    return labels
+
+
 class RAG:
 
-    def __init__(self):
+    def __init__(self, questions):
         # def __init__(self, db:Union[NebulaDB,MilvusDB], questions:list[str], llm_env:LLMEnv):
         # self.db = db
         # self.questions = questions
         # self.llm_env = llm_env
         self.synthesizer = CompactAndRefine()
+        self.questions = questions
 
     def preprocess(self, question):
         pass
@@ -27,16 +52,46 @@ class RAG:
     def query(self, question):
         pass
 
-    def run(self):
-        pass
+    def run_one(self, id, question, answer, info):
+        nodes = self.retrieve(question)
+        response = self.synthesizer.synthesize(question, nodes).response
+        label = checkanswer(response, answer)
+        print(f"{info}, quesition_{id}: {question}")
+        print(f"{info}, answer_{id}: {answer}")
+        print(f'{info}, label_{id}: {label}')
+
+    def run(self, answers, select=None):
+        if select:
+            for i in select:
+                print(f'##### question {i}')
+                q = self.questions[i]
+                answer = answers[i]
+                nodes = self.retrieve(q)
+                response = self.synthesizer.synthesize(q, nodes).response
+
+                label = checkanswer(response, answer)
+                print(f"quesition_{i}: {q}")
+                print(f"answer_{i}: {answer}")
+                print(f'label_{i}: {label}')
+        else:
+            for i, q in enumerate(questions):
+                nodes = self.retrieve(q)
+                answer = answers[i]
+
+                response = self.synthesizer.synthesize(q, nodes).response
+                label = checkanswer(response, answer)
+
+                print(f"quesition_{i}: {q}")
+                print(f"answer_{i}: {answer}")
+                print(f'label_{i}: {label}')
 
 
 class GraphRAG(RAG):
 
     def __init__(self, graph_db: NebulaDB, questions, llm_env: LLMEnv):
-        super().__init__()
+        super().__init__(questions)
         self.db = graph_db
-        self.questions = questions
+        # self.questions = questions
         self.llm_env = llm_env
 
         self.db.set_retriever(llm_env=llm_env)
@@ -64,10 +119,10 @@ class GraphRAG(RAG):
         nodes = self.db._build_nodes(knowledge_sequence, rel_map)
         return nodes
 
-    def run(self):
-        for q in questions:
-            nodes = self.retrieve(q)
-            response = self.synthesizer.synthesize(q, nodes)
+    # def run(self, select=None):
+    #     for q in questions:
+    #         nodes = self.retrieve(q)
+    #         response = self.synthesizer.synthesize(q, nodes)
 
     def preprocess(self, question):
         pass
@@ -79,9 +134,9 @@ class GraphRAG(RAG):
 class VectorRAG(RAG):
 
     def __init__(self, vector_db: NebulaDB, questions, llm_env: LLMEnv):
-        super().__init__()
+        super().__init__(questions)
         self.db = vector_db
-        self.questions = questions
+        # self.questions = questions
         self.llm_env = llm_env
 
     def retrieve(self, question):
@@ -93,10 +148,10 @@ class VectorRAG(RAG):
         #     print_text(f'{node.text}\n', color='yellow')
         return nodes
 
-    def run(self):
-        for q in questions:
-            nodes = self.retrieve(q)
-            response = self.synthesizer.synthesize(q, nodes)
+    # def run(self):
+    #     for q in questions:
+    #         nodes = self.retrieve(q)
+    #         response = self.synthesizer.synthesize(q, nodes)
 
     def preprocess(self, question):
         pass
@@ -105,31 +160,68 @@ class VectorRAG(RAG):
         pass
 
 
+from utils.base import file_exist
+import os
+import json
+
+
+def get_rgb_questions_answer():
+    home_dir = os.path.expanduser("~")
+    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
+    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
+
+    # read rgb data
+    questions = []
+    answers = []
+    with open(rgb_data_path, 'r') as f:
+        for line in f:
+            questions.append(json.loads(line)['query'])
+            answers.append(json.loads(line)['answer'])
+    return questions, answers
+
+
 if __name__ == '__main__':
 
-    llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
+    # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
+    # llm_env = OllamaEnv(llm_mode_name='llama2:70b', port=11434)
+    llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
 
-    db_name = 'kelm_100k'
+    db_name = 'rgb'
 
-    # question = "Tell me about Lebron James?"
+    # questions = [
+    #     "The genre of the drama 'Good Sam' is what?",
+    #     "Who won the 2022 Citrus Bowl?",
+    # "Tell me about Lebron James?",
+    # ]
 
-    questions = [
-        "The genre of the drama 'Good Sam' is what?",
-        "Who won the 2022 Citrus Bowl?",
-        # "What position did Jason Semore hold at Valdosta State before returning to Georgia Tech?",
-        # "How many vehicles did Tesla deliver in 2021?",
-        # "Which company acquired ShowBiz Cinemas?",
-    ]
+    # vector_F_kg_T = sorted([161, 68, 230, 169, 138, 201, 45, 209, 86, 57, 127, 191])
+    # vector_F_kg_F_vector_kg_T = sorted([10, 204, 13, 82, 149, 247, 61])
+
+    vector_F_kg_T = sorted([161, 204, 140, 12, 241, 253])
+    vector_F_kg_F_vector_kg_T = sorted(
+        [288, 131, 296, 10, 143, 149, 247, 24, 127])
+    print(vector_F_kg_T)
+    print(vector_F_kg_F_vector_kg_T)
+
+    questions, answers = get_rgb_questions_answer()
+
+    print(questions)
+    print(answers)
+    print(len(questions), len(answers))
 
     graph_db = NebulaDB(db_name)
     graph_rag = GraphRAG(graph_db=graph_db,
                          questions=questions,
                          llm_env=llm_env)
-    graph_rag.run()
 
-    db_name = 'rgb_bge'
     vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
     vector_rag = VectorRAG(vector_db=vector_db,
                            questions=questions,
                            llm_env=llm_env)
-    vector_rag.run()
+
+    # graph_rag.run(answers, select=vector_F_kg_T)
+    # vector_rag.run(answers, select=vector_F_kg_T)
+
+    for id in vector_F_kg_T:
+        graph_rag.run_one(id, questions[id], answers[id], "graph_rag")
+        vector_rag.run_one(id, questions[id], answers[id], "vector_rag")

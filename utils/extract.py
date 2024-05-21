@@ -16,6 +16,7 @@ class TripletExtractor:
         self.verbose = verbose
 
     def extract_triplets(self, input_text):
+        print('input_text', len(input_text))
         if self.verbose:
             print_text(f'input_text:\n{input_text}\n', color='yellow')
 

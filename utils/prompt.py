@@ -146,7 +146,6 @@ gemma_keyword_extract_prompt_template = PromptTemplate(
 )
 
 
-
 def kg_prompt():
 
     text = "old king cole was a merry old soul, and a merry old soul was he; He called for his pipe, and he called for his bowl, And he called for his fiddlers three. Every fiddler he had a fiddle, And a very fine fiddle had he; Oh, there's none so rare, as can compare, With King Cole and his fiddlers three."
@@ -158,7 +157,7 @@ def kg_prompt():
         "role":
         "system",
         "content":
-        f"""
+        """
                     You are an AI expert specializing in knowledge graph creation with the goal of capturing relationships based on a given input or request.
                     Based on the user input in various forms such as paragraph, email, text files, and more.
                     Your task is to create a knowledge graph based on the input.
