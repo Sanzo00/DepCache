@@ -2,30 +2,25 @@ import argparse
 import json
 import os
 
-home_dir = os.path.expanduser('~')
-data_dir = os.path.join(home_dir, 'rag-cache/data/rgb')
+# def get_rgb_docs(filename):
+#     instances = []
+#     all_doc = []
+#     with open(data_file, 'r') as f:
+#         for line in f:
+#             instances.append(json.loads(line))
+#         for instance in instances:
+#             # id = instance['id']
+#             # query = instance['query']
+#             # answer = instance['answer']
+#             positive = instance['positive']
+#             negative = instance['negative']
 
+#             for pos in positive:
+#                 all_doc += pos
 
-def get_rgb_docs(filename):
-    instances = []
-    all_doc = []
-    with open(data_file, 'r') as f:
-        for line in f:
-            instances.append(json.loads(line))
-        for instance in instances:
-            # id = instance['id']
-            # query = instance['query']
-            # answer = instance['answer']
-            positive = instance['positive']
-            negative = instance['negative']
-
-            for pos in positive:
-                all_doc += pos
-
-            for neg in negative:
-                all_doc += neg
-    return all_doc
-
+#             for neg in negative:
+#                 all_doc += neg
+#     return all_doc
 
 if __name__ == '__main__':
 
@@ -41,7 +36,10 @@ if __name__ == '__main__':
 
     instances = []
 
+    home_dir = os.path.expanduser('~')
+    data_dir = os.path.join(home_dir, 'rag-cache/data/rgb')
     data_file = os.path.join(data_dir, f'{args.dataset}.json')
+
     with open(data_file, 'r') as f:
         for line in f:
             instances.append(json.loads(line))
@@ -53,13 +51,23 @@ if __name__ == '__main__':
         answer = instance['answer']
         positive = instance['positive']
         negative = instance['negative']
-
         print(id, query)
+        print(f'positive {len(positive)} {[len(x) for x in positive]}')
+        print(f'negative {len(negative)} {[len(x) for x in negative]}')
+        print()
+    print()
 
-    all_docs = get_rgb_docs(data_file)
-    all_docs_str = ''.join([x for x in all_docs])
-
-    print(f'\n{args.dataset}.json has {len(instances)} records.')
+    positive_docs = [
+        doc for instance in instances for doc in instance['positive']
+    ]
+    negative_docs = [
+        doc for instance in instances for doc in instance['negative']
+    ]
+    all_docs = positive_docs + negative_docs
     print(
-        f'all_doc, length: {len(all_docs_str)}, word count: {len(all_docs_str.split(" "))}'
+        f'positive_num: {len(positive_docs)}, negative_num: {len(negative_docs)}, all_doc_num: {len(all_docs)}'
     )
+
+    alpha_count = [len(doc) for doc in all_docs]
+    word_count = [len(doc.split(' ')) for doc in all_docs]
+    print(f'alpha: {sum(alpha_count)}, word: {sum(word_count)}')
