@@ -89,7 +89,7 @@ def rgb_test(prediction_filename,
              num=None,
              cache=True):
     home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/database/data/en.json")
+    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
     print(rgb_data_path)
 
@@ -103,8 +103,7 @@ def rgb_test(prediction_filename,
     if num:
         random.seed(2000)
         instances = random.sample(instances, num)
-        print([data[id] for data in instances])
-        exit(0)
+        print([data['id'] for data in instances])
 
     print(f'instances: {len(instances)}')
 
@@ -342,7 +341,7 @@ if __name__ == '__main__':
         vector_kg_query_engine = get_vector_kg_query_engine(
             llm_env, args.db, llm_env.dim)
         rgb_test(prediction_filename, vector_kg_query_engine,
-                 "vector_kg_engine", 20)
+                 "vector_kg_engine")
 
     if args.log_path:
         file.close()

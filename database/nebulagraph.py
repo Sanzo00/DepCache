@@ -38,6 +38,8 @@ from llama_index.core.schema import (
 from llama_index.core.retrievers import (
     KnowledgeGraphRAGRetriever, )
 
+from utils.extract_subgraph import filter_pr_rels
+
 fmt = "\n=== {:30} ===\n"
 
 
@@ -302,7 +304,7 @@ class NebulaDB:
                                                          limit=limit)
         return rel_map
 
-    def set_retriever(self, llm_env):
+    def set_retriever(self, llm_env, limits=30):
         self.retriever = KnowledgeGraphRAGRetriever(
             storage_context=self.storage_context,
             graph_traversal_depth=2,
@@ -311,7 +313,7 @@ class NebulaDB:
             entity_extract_template=llm_env.keyword_extract_prompt_template,
             synonym_expand_template=llm_env.synonym_expand_prompt_template,
             clean_kg_sequences_fn=self.clean_kg_sequences,
-        )
+            max_knowledge_sequence=limits)
 
     def get_entities(self, query_str: str) -> List[str]:
         """Get entities from query string."""
@@ -433,6 +435,76 @@ class NebulaDB:
     def show_triplets(self, file_path=None):
         self.client.show_triplets(self.space_name, file_path)
 
+    def execute(self, query):
+        result = self.store.execute(query)
+        return result
+
+    def two_hop_parse_query(self, query):
+        # 定义正则表达式模式
+        two_hop_pattern1 = re.compile(r'(.+?) <-(.+?)- (.+?) -(.+?)-> (.+)')
+        two_hop_pattern2 = re.compile(r'(.+?) <-(.+?)- (.+?) <-(.+?)- (.+)')
+        two_hop_pattern3 = re.compile(r'(.+?) -(.+?)-> (.+?) -(.+?)-> (.+)')
+        two_hop_pattern4 = re.compile(r'(.+?) -(.+?)-> (.+?) <-(.+?)- (.+)')
+
+        one_hop_pattern5 = re.compile(r'(.+?) -(.+?)-> (.+)')
+        one_hop_pattern6 = re.compile(r'(.+?) <-(.+?)- (.+)')
+
+        match = two_hop_pattern1.match(query)
+        if match:
+            entity1, relation1, entity2, relation2, entity3 = match.groups()
+            return [(entity2, relation1, entity1),
+                    (entity2, relation2, entity3)]
+
+        match = two_hop_pattern2.match(query)
+        if match:
+            entity1, relation1, entity2, relation2, entity3 = match.groups()
+            return [(entity2, relation1, entity1),
+                    (entity3, relation2, entity2)]
+
+        match = two_hop_pattern3.match(query)
+        if match:
+            entity1, relation1, entity2, relation2, entity3 = match.groups()
+            return [(entity1, relation1, entity2),
+                    (entity2, relation2, entity3)]
+
+        match = two_hop_pattern4.match(query)
+        if match:
+            entity1, relation1, entity2, relation2, entity3 = match.groups()
+            return [(entity1, relation1, entity2),
+                    (entity3, relation2, entity2)]
+
+        match = one_hop_pattern5.match(query)
+        if match:
+            entity1, relation1, entity2 = match.groups()
+            return [(entity1, relation1, entity2)]
+
+        match = one_hop_pattern6.match(query)
+        if match:
+            entity1, relation1, entity2 = match.groups()
+            return [(entity2, relation1, entity1)]
+
+        assert False, query
+
+        return None
+
+    def two_hop_parse_multi_query(self, queries):
+        triplets = []
+        rel_to_entities = {}
+        for query in queries:
+            query_triplets = self.two_hop_parse_query(query)
+            triplets += query_triplets
+            if query not in rel_to_entities:
+                rel_to_entities[query] = set()
+            for triplet in query_triplets:
+                rel_to_entities[query].add(triplet[0])
+                rel_to_entities[query].add(triplet[2])
+
+        # print(len(rel_to_entities), len(triplets))
+        # for x in triplets:
+        #     print(type(x), x)
+        print(len(rel_to_entities), len(triplets), len(set(triplets)))
+        return triplets, rel_to_entities
+
 
 def test_show_triplets(db: NebulaDB):
     # NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
@@ -493,6 +565,148 @@ def test_build_nodes(db: NebulaDB):
     print_text(f"\nnodes: {nodes}\n", color='blue')
 
 
+def test_parse_2_hop_rel(db: NebulaDB):
+
+    # if not questions:
+    #     questions = """Elon musk <-Led by- Team -Play-> Next time
+    # Elon musk <-Reports to- Linda yaccarino -Is-> The new ceo of twitter
+    # Shaw <-Found work for- Lee <-Followed- Shaw's mother
+    # Shaw <-Found work for- Lee -Is-> Harry higgs
+    # Shaw <-Found work for- Lee -Will be-> Star
+    # Shaw -Dropped-> George -Has-> No vacation days left
+    # Shaw -Agreed to-> Marriage -Took place-> Covent garden
+    # Shaw -Agreed to-> Marriage <-Beautiful music- Mitchell
+    # Shaw -Was tempted by-> Fascism <-Suffered under- Pinocchio
+    # """
+
+    entities = ['Twitter', 'Elon musk']
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    clean_map = db.clean_rel_map(rel_map)
+    print_text(f"\nclean_map: {clean_map}\n", color='yellow')
+    for keyword, rels in clean_map.items():
+        print('###', keyword)
+        for rel in rels:
+            print(rel)
+            result = db.two_hop_parse_query(rel)
+            if result:
+                print(result)
+            else:
+                print(f"No match found for query: {rel}")
+
+        triplets, rel_to_entities = db.two_hop_parse_multi_query(rels)
+        for triplet in triplets:
+            print(triplet)
+        print(len(triplets))
+
+
+def query_time(
+    nebula_db: NebulaDB,
+    entities,
+    limit=30,
+):
+    # all_time = []
+    for en in entities:
+        # start_time = time.time()
+        rel_map = nebula_db.get_rel_map(en, limit=limit)
+        for k, v in rel_map.items():
+            print('############', k)
+            for rel in v:
+                print(rel)
+        print()
+
+        clean_rel_map = nebula_db.clean_rel_map(rel_map)
+        # print(clean_rel_map)
+
+        for k, v in clean_rel_map.items():
+            print('############', k)
+            for rel in v:
+                print(rel)
+
+        # knowledge = nebula_db.clean_kg_sequences()
+        # end_time = time.time()
+        # all_time.append(end_time - start_time)
+        # print(f'{en} rel_map:', ret)
+        # print(len(ret.keys()), len(ret.values()[0]))
+        # print(f"{en} cost {end_time-start_time:.3f}")
+
+    # print('all query time: ', [f'{x:.2f}' for x in all_time])
+    # print('avg:', np.average(all_time))
+    # print('sum:', np.sum(all_time))
+
+
+def test_query_time(nebula_db: NebulaDB):
+
+    #     ret = nebula_db.execute("""
+    # # MATCH (talent:entity {name: 'Talent'})-[:relationship*2]-(neighbor)
+    # # RETURN DISTINCT neighbor
+    # # LIMIT 30
+
+    # MATCH (sub:entity {name: 'Talent'})-[r*1..2]-(neighbor)
+    # RETURN DISTINCT r
+    # LIMIT 30
+    #                             """)
+
+    #     print(ret)
+
+    # q1 = "Which company won Yahoo Finance's 2022 'Company of the Year' Award?"
+    # q1_entity = [
+    #     'Honoree', 'Yahoo', 'Award', 'Year', 'Recognition', 'Google',
+    #     'Organization', 'Company', 'Company of the Year Award', 'Finance',
+    #     'Yahoo Finance', 'Financial', '2022', 'Winner', 'Award Winner'
+    # ]
+
+    q1_entity = [
+        'Top two contestants', 'Finale', "America's Got Talent", 'Talent',
+        'Top', 'Contestants', 'Season 17'
+    ]
+    q1_entity = [
+        'Top two contestants', 'Finale', "America's Got Talent", 'Top',
+        'Contestants', 'Season 17', 'Talent'
+    ]
+    query_time(nebula_db, [q1_entity], limit=30)
+
+    # q2 = "How much did Elon Musk bought Twitter?"
+    # q2_entity = [
+    #     'Twitter', 'Musk', 'Elon', 'Acquisition', 'media', 'expense',
+    #     'platform', 'financial', 'tech giant', 'Elon Musk',
+    #     'Social media platform', 'Purchase', 'buyout', 'Social', 'transaction',
+    #     'entrepreneur', 'financial transaction', 'tech', 'giant', 'Cost'
+    # ]
+    # query_time(nebula_db, [q2_entity], limit=30)
+
+
+def test_ppr(db: NebulaDB):
+    entities = ['Twitter', 'Elon musk']
+    question = 'What relation between Twitter and Elon musk'
+    # rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
+    rel_map = db.get_rel_map(entities=entities, depth=2, limit=30000)
+    clean_map = db.clean_rel_map(rel_map)
+    print_text(f"\nclean_map: {clean_map}\n", color='yellow')
+
+    all_rels = []
+    for rels in clean_map.values():
+        all_rels += rels
+    print('relations:', len(all_rels))
+
+    triplets, rel_to_entities = db.two_hop_parse_multi_query(all_rels)
+
+    filter_rels, filter_triplets = filter_pr_rels(question,
+                                                  entities,
+                                                  triplets,
+                                                  rel_to_entities,
+                                                  max_ent=5)
+
+    # for rel in filter_rels:
+    #     print(rel)
+    # print('filter_rels', len(filter_rels))
+
+    # for rel in filter_triplets:
+    #     print(rel)
+    # print('filter_triplets', len(filter_triplets))
+
+    return filter_rels, filter_triplets
+
+
 if __name__ == '__main__':
 
     # space_name = 'test'
@@ -512,32 +726,21 @@ if __name__ == '__main__':
     # client.drop_space('rgb')
     # client.clear('rgb')
 
-    space_name = 'llamaindex'
-    space_name = 'rgb'
     space_name = 'test'
     space_name = 'kelm_1m'
     space_name = 'rgb_llama2_70b'
-    space_name = 'crag_small'
+    space_name = 'rgb'
     db = NebulaDB(space_name)
 
     # db.show_edges()
     db.info()
     db.count_edges()
-    # db.show_space()
+    db.show_space()
 
+    # test_parse_2_hop_rel(db)
     # test_rel_map(db)
     # test_clean(db)
     # test_build_nodes(db)
-
     # test_show_triplets(db)
-
-    # filename = f'{space_name}_triplets.txt.json'
-    # with open(filename, 'r', encoding='utf-8') as f:
-    #     loaded_triples = json.load(f)
-    # print(f'load {len(loaded_triples)} triples from {filename}.')
-
-    # for triple in loaded_triples:
-    #     for x in triple:
-    #         if len(x) == 0:
-    #             print(triple)
-    # print(triple)
+    # test_query_time(db)
+    test_ppr(db)

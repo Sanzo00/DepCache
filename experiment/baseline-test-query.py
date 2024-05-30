@@ -9,8 +9,6 @@ import os
 import json
 
 from utils.base import file_exist
-import os
-import json
 
 # import QueryBundle
 from llama_index.core.indices.query.schema import QueryBundle
@@ -19,19 +17,10 @@ from llama_index.core.schema import NodeWithScore
 
 from typing import List
 
-from utils.base import file_exist
-
 # from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever, BaseRetriever
 from llama_index.core.utils import print_text
-
-# create response synthesizer
-# from llama_index.core import get_response_synthesizer
-# from llama_index.core.response_synthesizers import ResponseMode
-
-# from llama_index.core.prompts.base import PromptTemplate
-# from llama_index.core.prompts.prompt_type import PromptType
 
 
 def checkanswer(prediction, ground_truth, verbose=False):
@@ -85,7 +74,7 @@ def get_vector_query_engine(db, dim):
 
 def get_kg_query_engine(llm_env, db):
     nebula_db = NebulaDB(db)
-    nebula_db.show_edges(limits=10)
+    # nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
     nebula_storage_context = nebula_db.get_storage_context()
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
@@ -103,7 +92,7 @@ def get_kg_query_engine(llm_env, db):
 
 def get_vector_kg_query_engine(llm_env, db, dim):
     nebula_db = NebulaDB(db)
-    nebula_db.show_edges(limits=10)
+    # nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
 
     nebula_storage_context = nebula_db.get_storage_context()
@@ -230,15 +219,17 @@ if __name__ == '__main__':
     vector_kg_query_engine = get_vector_kg_query_engine(
         llm_env, args.db, llm_env.dim)
 
-    vector_F_kg_T = sorted([161, 204, 140, 12, 241, 253])
+    # vector_F_kg_T = sorted([161, 204, 140, 12, 241, 253])
+    vector_F_kg_T = sorted([140, 161, 204, 241, 253])
     vector_F_kg_F_vector_kg_T = sorted(
-        [288, 131, 296, 10, 143, 149, 247, 24, 127])
+        [10, 24, 127, 131, 143, 149, 247, 288, 296])
+
     print(vector_F_kg_T)
     print(vector_F_kg_F_vector_kg_T)
 
     questions, answers = get_rgb_questions_answer()
 
-    for id in vector_F_kg_T:
+    for id in vector_F_kg_T[:1]:
         question = questions[id]
         answer = answers[id]
 

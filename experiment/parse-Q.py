@@ -64,9 +64,18 @@ if __name__ == '__main__':
     vector_kg_correct_id, vector_kg_wrong_id = get_correct_wrong_Q(
         vector_kg_labels)
 
+    print('kg wrong, vector correct')
+    ids = set(kg_wrong_id) & set(vector_correct_id)
+    ids = sorted(list(ids))
+    print(ids)
+
     print('vector wrong, kg correct')
-    print(set(vector_wrong_id) & set(kg_correct_id))
+    ids = set(vector_wrong_id) & set(kg_correct_id)
+    ids = sorted(list(ids))
+    print(ids)
     # print(kg_correct_id)
 
     print('vector wrong kg wrong, vector_kg correct')
-    print(set(vector_wrong_id) & set(kg_wrong_id) & set(vector_kg_correct_id))
+    ids = set(vector_wrong_id) & set(kg_wrong_id) & set(vector_kg_correct_id)
+    ids = sorted(list(ids))
+    print(ids)

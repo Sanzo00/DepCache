@@ -1,24 +1,35 @@
-# docker images
+# Docker files
 volumes/
 
-# python files
+# Python files
 __pycache__/
 
-# local data
+# Local data
 data/*
 !data/*.py
 database/data/
+storage_*/
 
-# log file
+# Log files
 *.log
 log/
+nebula.log
+milvus.log
+
+# Experiment files
 experiment/motivation
 experiment/**/*.pdf
 
-nebula.log
-milvus.log
-storage_*/
+# Triplet files
 triplets/
 *triplets.txt
 *triplets.txt.json
 
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Libraries
+lib/
+
+# HTML files
+*.html
