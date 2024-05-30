@@ -4,30 +4,9 @@ from database.milvus import MilvusDB
 from llama_index.core.utils import print_text
 from utils.llm_env import OllamaEnv
 from llama_index.core.response_synthesizers import CompactAndRefine
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    return labels
+from utils.base import file_exist
+import os
+import json
 
 
 class RAG:
@@ -54,11 +33,14 @@ class RAG:
 
     def run_one(self, id, question, answer, info):
         nodes = self.retrieve(question)
+        # print(nodes)
+        # print(len(nodes))
+        # exit(0)
         response = self.synthesizer.synthesize(question, nodes).response
         label = checkanswer(response, answer)
-        print(f"{info}, quesition_{id}: {question}")
-        print(f"{info}, answer_{id}: {answer}")
-        print(f'{info}, label_{id}: {label}')
+        print_text(f"{info}, quesition_{id}: {question}\n", color='green')
+        print_text(f"{info}, answer_{id}: {answer}\n", color='green')
+        print_text(f"{info}, label_{id}: {label}\n", color='green')
 
     def run(self, answers, select=None):
         if select:
@@ -70,9 +52,9 @@ class RAG:
                 response = self.synthesizer.synthesize(q, nodes).response
 
                 label = checkanswer(response, answer)
-                print(f"quesition_{i}: {q}")
-                print(f"answer_{i}: {answer}")
-                print(f'label_{i}: {label}')
+                print_text(f"quesition_{i}: {q}", color='green')
+                print_text(f"answer_{i}: {answer}", color='green')
+                print_text(f'label_{i}: {label}', color='green')
         else:
             for i, q in enumerate(questions):
                 nodes = self.retrieve(q)
@@ -81,20 +63,24 @@ class RAG:
                 response = self.synthesizer.synthesize(q, nodes).response
                 label = checkanswer(response, answer)
 
-                print(f"quesition_{i}: {q}")
-                print(f"answer_{i}: {answer}")
-                print(f'label_{i}: {label}')
+                print_text(f"quesition_{i}: {q}", color='green')
+                print_text(f"answer_{i}: {answer}", color='green')
+                print_text(f'label_{i}: {label}', color='green')
 
 
 class GraphRAG(RAG):
 
-    def __init__(self, graph_db: NebulaDB, questions, llm_env: LLMEnv):
+    def __init__(self,
+                 graph_db: NebulaDB,
+                 questions,
+                 llm_env: LLMEnv,
+                 limits=30):
         super().__init__(questions)
         self.db = graph_db
         # self.questions = questions
         self.llm_env = llm_env
 
-        self.db.set_retriever(llm_env=llm_env)
+        self.db.set_retriever(llm_env=llm_env, limits=limits)
 
     def retrieve(self, question):
         # entities = self.db.get_entities(question)
@@ -133,7 +119,7 @@ class GraphRAG(RAG):
 
 class VectorRAG(RAG):
 
-    def __init__(self, vector_db: NebulaDB, questions, llm_env: LLMEnv):
+    def __init__(self, vector_db: MilvusDB, questions, llm_env: LLMEnv):
         super().__init__(questions)
         self.db = vector_db
         # self.questions = questions
@@ -160,9 +146,84 @@ class VectorRAG(RAG):
         pass
 
 
-from utils.base import file_exist
-import os
-import json
+class HybridRAG(RAG):
+
+    def __init__(self,
+                 vector_db: MilvusDB,
+                 graph_db: NebulaDB,
+                 questions,
+                 llm_env: LLMEnv,
+                 limits=30,
+                 combine_mode='AND'):
+        super().__init__(questions)
+        self.vector_db = vector_db
+
+        self.graph_db = graph_db
+        self.graph_db.set_retriever(llm_env=llm_env, limits=limits)
+
+        self.llm_env = llm_env
+
+        self.combine_mode = combine_mode
+
+    def retrieve(self, question):
+
+        embedding = self.llm_env.embed_model.get_text_embedding(question)
+        vector_nodes = vector_db.retrieve_nodes(question, embedding)
+        # print(f'nodes:\n{nodes}')
+        # for node in nodes:
+        #     print_text(f'{node.text}\n', color='yellow')
+
+        entities = self.graph_db.get_entities(question)
+        knowledge_sequence, rel_map = self.graph_db._get_knowledge_sequence(
+            entities)
+        graph_nodes = self.graph_db._build_nodes(knowledge_sequence, rel_map)
+
+        nodes = self.knowledge_conbine(vector_nodes, graph_nodes)
+        return nodes
+
+    def knowledge_conbine(self, vector_nodes, kg_nodes):
+
+        vector_ids = {n.node.node_id for n in vector_nodes}
+        kg_ids = {n.node.node_id for n in kg_nodes}
+
+        all_ids = {n.node.node_id: n for n in vector_nodes}
+        all_ids.update({n.node.node_id: n for n in kg_nodes})
+
+        if self.combine_mode == "AND":
+            combine_ids = vector_ids.intersection(kg_ids)
+        else:
+            combine_ids = vector_ids.union(kg_ids)
+        combine_nodes = [all_ids[rid] for rid in combine_ids]
+
+        print(
+            f'vector_nodes: {len(vector_ids)}, kg_nodes: {len(kg_ids)}, all_nodes: {len(all_ids)}, combine_nodes: {len(combine_ids)}'
+        )
+
+        return combine_nodes
+
+
+def checkanswer(prediction, ground_truth, verbose=False):
+
+    prediction = prediction.lower()
+    if not isinstance(ground_truth, list):
+        ground_truth = [ground_truth]
+    labels = []
+    for instance in ground_truth:
+        flag = True
+        if isinstance(instance, list):
+            flag = False
+            instance = [i.lower() for i in instance]
+            for i in instance:
+                if i in prediction:
+                    flag = True
+                    break
+        else:
+            instance = instance.lower()
+            if instance not in prediction:
+                flag = False
+        labels.append(int(flag))
+
+    return labels
 
 
 def get_rgb_questions_answer():
@@ -183,8 +244,8 @@ def get_rgb_questions_answer():
 if __name__ == '__main__':
 
     # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
-    # llm_env = OllamaEnv(llm_mode_name='llama2:70b', port=11434)
-    llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
+    # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
+    llm_env = OllamaEnv(llm_mode_name='llama2:70b', port=11434, timeout=200)
 
     db_name = 'rgb'
 
@@ -197,31 +258,43 @@ if __name__ == '__main__':
     # vector_F_kg_T = sorted([161, 68, 230, 169, 138, 201, 45, 209, 86, 57, 127, 191])
     # vector_F_kg_F_vector_kg_T = sorted([10, 204, 13, 82, 149, 247, 61])
 
-    vector_F_kg_T = sorted([161, 204, 140, 12, 241, 253])
-    vector_F_kg_F_vector_kg_T = sorted(
-        [288, 131, 296, 10, 143, 149, 247, 24, 127])
+    vector_F_kg_T = sorted([140, 161, 204, 241, 253])
+    vector_F_kg_F_hybrid_T = sorted(
+        [10, 24, 127, 131, 143, 149, 247, 288, 296])
     print(vector_F_kg_T)
-    print(vector_F_kg_F_vector_kg_T)
+    print(vector_F_kg_F_hybrid_T)
 
     questions, answers = get_rgb_questions_answer()
 
-    print(questions)
-    print(answers)
-    print(len(questions), len(answers))
+    # print(questions)
+    # print(answers)
+    # print(len(questions), len(answers))
+
+    graph_retrieve_limits = 30
 
     graph_db = NebulaDB(db_name)
     graph_rag = GraphRAG(graph_db=graph_db,
                          questions=questions,
-                         llm_env=llm_env)
+                         llm_env=llm_env,
+                         limits=graph_retrieve_limits)
 
     vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
     vector_rag = VectorRAG(vector_db=vector_db,
                            questions=questions,
                            llm_env=llm_env)
 
+    hybrid_rag = HybridRAG(vector_db=vector_db,
+                           graph_db=graph_db,
+                           questions=questions,
+                           llm_env=llm_env,
+                           limits=graph_retrieve_limits,
+                           combine_mode='OR')
+
     # graph_rag.run(answers, select=vector_F_kg_T)
     # vector_rag.run(answers, select=vector_F_kg_T)
 
-    for id in vector_F_kg_T:
+    # for id in vector_F_kg_T[:1]:
+    for id in vector_F_kg_F_hybrid_T[:]:
         graph_rag.run_one(id, questions[id], answers[id], "graph_rag")
         vector_rag.run_one(id, questions[id], answers[id], "vector_rag")
+        hybrid_rag.run_one(id, questions[id], answers[id], "hybrid_rag")
