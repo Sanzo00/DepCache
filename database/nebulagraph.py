@@ -1,5 +1,6 @@
 import os
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+# from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 from llama_index.core import StorageContext
 from llama_index.core import KnowledgeGraphIndex
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
@@ -38,9 +39,12 @@ from llama_index.core.schema import (
 from llama_index.core.retrievers import (
     KnowledgeGraphRAGRetriever, )
 
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from utils.extract_subgraph import filter_pr_rels
+from utils.pruning import simple_pruning
 
 fmt = "\n=== {:30} ===\n"
+embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
 
 
 class NebulaClient:
@@ -304,7 +308,7 @@ class NebulaDB:
                                                          limit=limit)
         return rel_map
 
-    def set_retriever(self, llm_env, limits=30):
+    def set_retriever(self, llm_env, limit=30):
         self.retriever = KnowledgeGraphRAGRetriever(
             storage_context=self.storage_context,
             graph_traversal_depth=2,
@@ -312,8 +316,8 @@ class NebulaDB:
             verbose=False,
             entity_extract_template=llm_env.keyword_extract_prompt_template,
             synonym_expand_template=llm_env.synonym_expand_prompt_template,
-            clean_kg_sequences_fn=self.clean_kg_sequences,
-            max_knowledge_sequence=limits)
+            # clean_kg_sequences_fn=self.clean_kg_sequences,
+            max_knowledge_sequence=limit)
 
     def get_entities(self, query_str: str) -> List[str]:
         """Get entities from query string."""
@@ -439,7 +443,7 @@ class NebulaDB:
         result = self.store.execute(query)
         return result
 
-    def two_hop_parse_query(self, query):
+    def two_hop_parse_triplets(self, query):
         # 定义正则表达式模式
         two_hop_pattern1 = re.compile(r'(.+?) <-(.+?)- (.+?) -(.+?)-> (.+)')
         two_hop_pattern2 = re.compile(r'(.+?) <-(.+?)- (.+?) <-(.+?)- (.+)')
@@ -485,13 +489,11 @@ class NebulaDB:
 
         assert False, query
 
-        return None
-
-    def two_hop_parse_multi_query(self, queries):
+    def two_hop_parse_multi_triplets(self, queries):
         triplets = []
         rel_to_entities = {}
         for query in queries:
-            query_triplets = self.two_hop_parse_query(query)
+            query_triplets = self.two_hop_parse_triplets(query)
             triplets += query_triplets
             if query not in rel_to_entities:
                 rel_to_entities[query] = set()
@@ -587,13 +589,13 @@ def test_parse_2_hop_rel(db: NebulaDB):
         print('###', keyword)
         for rel in rels:
             print(rel)
-            result = db.two_hop_parse_query(rel)
+            result = db.two_hop_parse_triplets(rel)
             if result:
                 print(result)
             else:
                 print(f"No match found for query: {rel}")
 
-        triplets, rel_to_entities = db.two_hop_parse_multi_query(rels)
+        triplets, rel_to_entities = db.two_hop_parse_multi_triplets(rels)
         for triplet in triplets:
             print(triplet)
         print(len(triplets))
@@ -675,6 +677,45 @@ def test_query_time(nebula_db: NebulaDB):
     # query_time(nebula_db, [q2_entity], limit=30)
 
 
+def test_simple_pruning(nebula_db: NebulaDB):
+    # q1_entity = [
+    #     'Top two contestants', 'Finale', "America's Got Talent", 'Top',
+    #     'Contestants', 'Season 17', 'Talent'
+    # ]
+
+    q1_entity = [
+        'Top two contestants', 'Finale', "America's Got Talent", 'Talent',
+        'Top', 'Contestants', 'Season 17'
+    ]
+
+    question = "Who were the top two contestants in the America's Got Talent Season 17 finale?"
+
+    # q1_entity = ['Wallis', 'Susie', 'Susie wallis', 'Film', 'Actress', 'Movie star', 'Motion picture', 'Flick', 'Movie', 'Searches', 'Star', 'Susie searches', 'Picture', 'Motion']
+
+    # question = "Who stars as Susie Wallis in Susie Searches?"
+
+    # # ['Kiersey Clemons']
+
+    # q1_entity = ['New', 'Who', 'Doctor who', 'Companion', 'Doctor', 'Character']
+    # question = "Who is the Doctor's new companion in Doctor Who?"
+
+    # question =  "Who will be playing the role of Billy Batson in Shazam! Fury of the Gods?"
+
+    # q1_entity = ['Shazam', 'Divine beings', 'Cosmic', 'Actor', 'Deities', 'Batson', 'Entities', 'Supreme', 'Fury', 'Beings', 'Gods: deities', 'Billy', 'Divine', 'Gods', 'Billy batson', 'Supreme beings', 'Casting', 'Cosmic entities', 'Fury of the gods']
+
+    rel_map = nebula_db.get_rel_map(q1_entity, limit=3000)
+
+    # for k, v in rel_map.items():
+    #     print('############', k)
+    #     for rel in v:
+    #         print(rel)
+    # print()
+
+    clean_rel_map = nebula_db.clean_rel_map(rel_map)
+
+    simple_pruning(question, clean_rel_map, topk=30)
+
+
 def test_ppr(db: NebulaDB):
     entities = ['Twitter', 'Elon musk']
     question = 'What relation between Twitter and Elon musk'
@@ -688,7 +729,7 @@ def test_ppr(db: NebulaDB):
         all_rels += rels
     print('relations:', len(all_rels))
 
-    triplets, rel_to_entities = db.two_hop_parse_multi_query(all_rels)
+    triplets, rel_to_entities = db.two_hop_parse_multi_triplets(all_rels)
 
     filter_rels, filter_triplets = filter_pr_rels(question,
                                                   entities,
@@ -743,4 +784,5 @@ if __name__ == '__main__':
     # test_build_nodes(db)
     # test_show_triplets(db)
     # test_query_time(db)
-    test_ppr(db)
+    # test_ppr(db)
+    # test_simple_pruning(db)
