@@ -108,6 +108,8 @@ def rebel_kg_extract(
     return all_triplets
 
 
+
+
 # def stanza_kg_extract(
 #     nodes,
 #     verbose=False,
@@ -189,6 +191,41 @@ def get_rgb_docs(data_file):
     rgb_docs = [Document(text=t) for t in text_list]
     return rgb_docs
 
+def load_sentences(file_path):
+    with open(file_path, 'r') as f:
+        sentences = f.readlines()
+    return [sentence.strip() for sentence in sentences]
+
+def get_wiki_bio(data_dir):
+    text_list = []
+    current_chunk = []
+    chunk_size = 500
+    
+    for subset in ['train', 'valid', 'test']:
+        sent_file = os.path.join(data_dir, subset, f'{subset}.sent')
+        sentences = load_sentences(sent_file)
+        
+        for sentence in sentences:
+            current_chunk.append(sentence)
+            if len(current_chunk) == chunk_size:
+                long_sentence = ' '.join(current_chunk)
+                text_list.append(long_sentence)
+                current_chunk = []
+                
+    if current_chunk:
+        long_sentence = ' '.join(current_chunk)
+        text_list.append(long_sentence)
+    
+    alpha_count = sum([len(x) for x in text_list])
+    word_count = sum([len(x.split(' ')) for x in text_list])
+    print(
+        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    # 构建文档对象
+    rgb_docs = [Document(text=t) for t in text_list]
+    return rgb_docs
+
 
 if __name__ == '__main__':
 
@@ -209,6 +246,7 @@ if __name__ == '__main__':
         choices=[
             'test',
             'rgb',
+            'bio',
         ],
         type=str,
         required=True,
@@ -235,7 +273,16 @@ if __name__ == '__main__':
         type=int,
         default=11434,
     )
-
+    parser.add_argument(
+        '--start',
+        type=int,
+        default=0,
+    )
+    parser.add_argument(
+        '--end',
+        type=int,
+        default=1,
+    )
     args = parser.parse_args()
     print(args)
 
@@ -256,6 +303,9 @@ if __name__ == '__main__':
     elif args.data == 'rgb':
         data_file = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
         docs = get_rgb_docs(data_file)
+    elif args.data == 'bio':
+        data_file = os.path.join(home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
+        docs = get_wiki_bio(data_file)
     else:
         raise NotImplementedError
 
@@ -265,13 +315,16 @@ if __name__ == '__main__':
         transformations,
         show_progress=True,
     )
-
+    if args.end > len(nodes):
+        args.end = len(nodes)
+    nodes = nodes[args.start:args.end]
+    
     print(f'docs: {len(docs)}, nodes: {len(nodes)}')
-
+    
     save_kg_txt_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}.txt")
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.txt")
     save_kg_json_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}.json")
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.json")
 
     print(
         f'save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}'
@@ -293,12 +346,11 @@ if __name__ == '__main__':
         else:
             llm_env = OllamaEnv(llm_mode_name=args.extract,
                                 timeout=60,
-                                embed_batch_size=10)
+                                embed_batch_size=10,port=args.ollama_port)
 
         all_triplets = llm_kg_extract(
             llm_env,
             nodes,
             triplets_per_chunk=10,
-            port=args.ollama_port,
         )
         save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)
