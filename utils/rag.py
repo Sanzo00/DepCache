@@ -24,13 +24,12 @@ import time
 
 class RAG:
 
-    def __init__(self, questions):
+    def __init__(self):
         # def __init__(self, db:Union[NebulaDB,MilvusDB], questions:list[str], llm_env:LLMEnv):
         # self.db = db
-        # self.questions = questions
+        # questions = questions
         # self.llm_env = llm_env
         self.synthesizer = CompactAndRefine()
-        self.questions = questions
 
     def preprocess(self, question):
         pass
@@ -44,7 +43,7 @@ class RAG:
     def query(self, question):
         pass
 
-    def run_one(self, id, question, answer, info):
+    def run_one(self, id, question, answer, info, checkanswer=None):
         nodes, time_info, time_info_str = self.retrieve(question)
         # print(nodes)
         # print(len(nodes))
@@ -52,10 +51,13 @@ class RAG:
         time_llm = -time.time()
         response = self.synthesizer.synthesize(question, nodes).response
         time_llm += time.time()
-        label = checkanswer(response, answer)
+
         print_text(f"{info}, quesition_{id}: {question}\n", color='green')
         print_text(f"{info}, answer_{id}: {answer}\n", color='green')
-        print_text(f"{info}, label_{id}: {label}\n", color='green')
+        if checkanswer:
+            label = checkanswer(response, answer)
+            print_text(f"{info}, label_{id}: {label}\n", color='green')
+            response = label
 
         time_retrieve = time_info[0]
         run_time = time_retrieve + time_llm
@@ -72,46 +74,47 @@ class RAG:
 
         print()
 
-        return label
+        return response
 
-    def run(self, answers, select=None):
+    def run(self, questions, answers, select=None, checkanswer=None):
         if select:
             for i in select:
                 print(f'##### question {i}')
-                q = self.questions[i]
+                q = questions[i]
                 answer = answers[i]
-                nodes = self.retrieve(q)
+                nodes, time_info, time_info_str = self.retrieve(q)
+                # nodes = self.retrieve(q)
                 response = self.synthesizer.synthesize(q, nodes).response
 
-                label = checkanswer(response, answer)
                 print_text(f"quesition_{i}: {q}", color='green')
                 print_text(f"answer_{i}: {answer}", color='green')
-                print_text(f'label_{i}: {label}', color='green')
+                if checkanswer:
+                    label = checkanswer(response, answer)
+                    print_text(f'label_{i}: {label}', color='green')
         else:
             for i, q in enumerate(questions):
-                nodes = self.retrieve(q)
+                nodes, time_info, time_info_str = self.retrieve(q)
                 answer = answers[i]
 
                 response = self.synthesizer.synthesize(q, nodes).response
-                label = checkanswer(response, answer)
 
                 print_text(f"quesition_{i}: {q}", color='green')
                 print_text(f"answer_{i}: {answer}", color='green')
-                print_text(f'label_{i}: {label}', color='green')
+                if checkanswer:
+                    label = checkanswer(response, answer)
+                    print_text(f'label_{i}: {label}', color='green')
 
 
 class GraphRAG(RAG):
 
     def __init__(self,
                  graph_db: NebulaDB,
-                 questions,
                  llm_env: LLMEnv,
                  limit=30,
                  depth=2,
                  pruning=None):
-        super().__init__(questions)
+        super().__init__()
         self.db = graph_db
-        # self.questions = questions
         self.llm_env = llm_env
         self.depth = depth
         self.limit = 1000000 if limit == -1 else limit
@@ -131,10 +134,17 @@ class GraphRAG(RAG):
         # print_text(f"\nclean_rel_map: {clean_rel_map}\n", color='yellow')
         # # return clean_rel_map
 
+        time_info_str = [
+            'retrieve', 'entities', 'query', 'clean_query', 'postprocess'
+        ]
+
         # return clean_knowledge_sequence
         time_extract_entities = -time.time()
         entities = self.db.get_entities(question)
         time_extract_entities += time.time()
+        if len(entities) == 0:
+            return [], [time_extract_entities, time_extract_entities, 0, 0,
+                        0], time_info_str
         # print_text(f'entities: {entities}\n', color='red')
         # print(f'type entities: {type(entities)}')
 
@@ -151,6 +161,12 @@ class GraphRAG(RAG):
         clean_rel_map = self.db.clean_rel_map(rel_map)
         knowledge_sequence = self.db.get_knowledge_sequence(clean_rel_map)
         time_clean_graph_query += time.time()
+
+        if len(knowledge_sequence) == 0:
+            return [], [
+                time_extract_entities, time_extract_entities, time_graph_query,
+                time_clean_graph_query, 0
+            ], time_info_str
 
         # self.clean_kg_sequences
 
@@ -189,10 +205,6 @@ class GraphRAG(RAG):
         ]
 
         # time_info_str = f'graph_rag_retrieve: all_time {all_retrieve_time:.3f}s, entities {time_extract_entities:.3f}s, query {time_graph_query:.3F}s, clean_query {time_clean_graph_query:.3f}s, postprocess {time_graph_postprocess:.3f}s\n'
-
-        time_info_str = [
-            'retrieve', 'entities', 'query', 'clean_query', 'postprocess'
-        ]
 
         return nodes, time_info, time_info_str
 
@@ -254,10 +266,9 @@ class GraphRAG(RAG):
 
 class VectorRAG(RAG):
 
-    def __init__(self, vector_db: MilvusDB, questions, llm_env: LLMEnv):
-        super().__init__(questions)
-        self.db = vector_db
-        # self.questions = questions
+    def __init__(self, vector_db: MilvusDB, llm_env: LLMEnv):
+        super().__init__()
+        self.vector_db = vector_db
         self.llm_env = llm_env
 
     def retrieve(self, question):
@@ -267,7 +278,7 @@ class VectorRAG(RAG):
         time_embeding += time.time()
 
         time_query = -time.time()
-        nodes = vector_db.retrieve_nodes(question, embedding)
+        nodes = self.vector_db.retrieve_nodes(question, embedding)
         time_query += time.time()
         # print(f'nodes:\n{nodes}')
         # for node in nodes:
@@ -303,12 +314,9 @@ class HybridRAG(RAG):
             #  graph_db: NebulaDB,
             vector_rag: VectorRAG,
             graph_rag: GraphRAG,
-            questions,
             llm_env: LLMEnv,
             combine_mode='AND'):
-
-        super().__init__(questions)
-
+        super().__init__()
         # self.vector_db = vector_db
         # self.graph_db = graph_db
         # self.graph_db.set_retriever(llm_env=llm_env, limit=limit)
@@ -384,6 +392,21 @@ class HybridRAG(RAG):
         return combine_nodes
 
 
+def get_rgb_questions_answer():
+    home_dir = os.path.expanduser("~")
+    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
+    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
+
+    # read rgb data
+    questions = []
+    answers = []
+    with open(rgb_data_path, 'r') as f:
+        for line in f:
+            questions.append(json.loads(line)['query'])
+            answers.append(json.loads(line)['answer'])
+    return questions, answers
+
+
 def checkanswer(prediction, ground_truth, verbose=False):
 
     prediction = prediction.lower()
@@ -408,36 +431,38 @@ def checkanswer(prediction, ground_truth, verbose=False):
     return labels
 
 
-def get_accuracy(labels):
-    tt = 0
-    for label in labels:
-        if 0 not in label and 1 in label:
-            tt += 1
-    return tt / len(labels)
-
-
-def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
-    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
-
-    # read rgb data
-    questions = []
-    answers = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
-    return questions, answers
-
-
 if __name__ == '__main__':
 
     # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
     # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
-    llm_env = OllamaEnv(llm_mode_name='llama2:70b', port=11434, timeout=200)
+    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11434, timeout=200)
 
     db_name = 'rgb'
+
+    # print(questions)
+    # print(answers)
+    # print(len(questions), len(answers))
+
+    graph_retrieve_limit = 30
+
+    graph_db = NebulaDB(db_name)
+    # graph_rag = GraphRAG(graph_db=graph_db,
+    #                      questions=questions,
+    #                      llm_env=llm_env,
+    #                      limit=graph_retrieve_limit)
+
+    graph_rag = GraphRAG(graph_db=graph_db,
+                         llm_env=llm_env,
+                         limit=-1,
+                         pruning=30)
+
+    vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
+    vector_rag = VectorRAG(vector_db=vector_db, llm_env=llm_env)
+
+    hybrid_rag = HybridRAG(vector_rag=vector_rag,
+                           graph_rag=graph_rag,
+                           llm_env=llm_env,
+                           combine_mode='OR')
 
     # questions = [
     #     "The genre of the drama 'Good Sam' is what?",
@@ -456,54 +481,22 @@ if __name__ == '__main__':
 
     questions, answers = get_rgb_questions_answer()
 
-    # print(questions)
-    # print(answers)
-    # print(len(questions), len(answers))
+    graph_rag.run(questions,
+                  answers,
+                  select=vector_F_kg_T,
+                  checkanswer=checkanswer)
+    vector_rag.run(questions,
+                   answers,
+                   select=vector_F_kg_T,
+                   checkanswer=checkanswer)
+    hybrid_rag.run(questions,
+                   answers,
+                   select=vector_F_kg_T,
+                   checkanswer=checkanswer)
 
-    graph_retrieve_limit = 30
+    # question = "Who won the 2022 Citrus Bowl?"
+    # answer = 'Kentucky Wildcats'
 
-    graph_db = NebulaDB(db_name)
-    # graph_rag = GraphRAG(graph_db=graph_db,
-    #                      questions=questions,
-    #                      llm_env=llm_env,
-    #                      limit=graph_retrieve_limit)
-
-    graph_rag = GraphRAG(graph_db=graph_db,
-                         questions=questions,
-                         llm_env=llm_env,
-                         limit=-1,
-                         pruning=30)
-
-    vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
-    vector_rag = VectorRAG(vector_db=vector_db,
-                           questions=questions,
-                           llm_env=llm_env)
-
-    hybrid_rag = HybridRAG(vector_rag=vector_rag,
-                           graph_rag=graph_rag,
-                           questions=questions,
-                           llm_env=llm_env,
-                           combine_mode='OR')
-
-    # graph_rag.run(answers, select=vector_F_kg_T)
-    # vector_rag.run(answers, select=vector_F_kg_T)
-
-    # for id in vector_F_kg_T[:1]:
-    vector_labels, graph_labels, hybrid_labels = [], [], []
-    for id in range(0, 300):
-        # for id in [vector_F_kg_T[4], vector_F_kg_T[4]]:
-        # for id in vector_F_kg_F_hybrid_T[:]:
-        graph_labels.append(
-            graph_rag.run_one(id, questions[id], answers[id], "graph_rag"))
-        vector_labels.append(
-            vector_rag.run_one(id, questions[id], answers[id], "vector_rag"))
-        hybrid_labels.append(
-            hybrid_rag.run_one(id, questions[id], answers[id], "hybrid_rag"))
-
-    vector_acc = get_accuracy(vector_labels)
-    graph_acc = get_accuracy(graph_labels)
-    hybrid_acc = get_accuracy(hybrid_labels)
-
-    print(
-        f'accuracy: graph {graph_acc:.3f}, vector {vector_acc:.3f}, hybrid {hybrid_acc:.3f}'
-    )
+    # graph_rag.run_one(0, question, answer, "graph_rag", checkanswer=checkanswer)
+    # vector_rag.run_one(0, question, answer, "vector_rag", checkanswer=checkanswer)
+    # hybrid_rag.run_one(0, question, answer, "hybrid_rag", checkanswer=checkanswer)
