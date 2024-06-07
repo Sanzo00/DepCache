@@ -8,6 +8,8 @@ from llama_index.core import (
     ServiceContext,
     Settings,
 )
+# from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import List
 from llama_index.llms.ollama import Ollama
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
@@ -16,11 +18,16 @@ import argparse
 import numpy as np
 
 from utils.prompt import (
+    command_keyword_extract_prompt,
+    command_synonym_expand_prompt,
     command_keyword_extract_prompt_template,
     command_synonym_expand_prompt_template,
     gemma_keyword_extract_prompt_template,
     gemma_synonym_expand_prompt_template,
 )
+
+from llama_index.core.indices.keyword_table.utils import (
+    extract_keywords_given_response, )
 
 
 class LLMEnv:
@@ -59,6 +66,15 @@ class LLMEnv:
             f"LLM Completion Tokens: {self.token_counter.completion_llm_token_count}\n"
             f"Total LLM Token Count: {self.token_counter.total_llm_token_count}\n",
             color='red')
+
+    def extract_keyword(self, question, max_keywords):
+        pass
+
+    def synonym_expand(self, question, max_keywords):
+        pass
+
+    def get_entities(self, question, max_keywords):
+        pass
 
 
 class OpenAIEnv(LLMEnv):
@@ -141,6 +157,9 @@ class OllamaEnv(LLMEnv):
         if 'llama' in llm_mode_name:
             self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = command_synonym_expand_prompt_template
+
+            self.keyword_extract_prompt = command_keyword_extract_prompt
+            self.synonym_expand_prompt = command_synonym_expand_prompt
         elif 'gemma' in llm_mode_name and 'instruct' in llm_mode_name:
             self.keyword_extract_prompt_template = gemma_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = gemma_synonym_expand_prompt_template
@@ -181,6 +200,102 @@ class OllamaEnv(LLMEnv):
         response = self.complete('who are you?')
         print_text(f"test llm model:\n {response}\n", color='red')
 
+    def generation_time(self, response, verbose=False):
+        # print(response.text)
+        # print(type(response.raw))
+        # print(response.raw.keys())
+
+        # total_duration: time spent generating the response
+        total_duration = response.raw['total_duration'] / 1e9 * 1000
+
+        # load_duration: time spent in nanoseconds loading the model
+        load_duration = response.raw['load_duration'] / 1e9 * 1000
+
+        # (prefill): prompt_eval_duration: time spent in nanoseconds evaluating the prompt
+        prompt_eval_duration = response.raw['prompt_eval_duration'] / 1e9 * 1000
+
+        # (generation): eval_duration: time in nanoseconds spent generating the response
+        eval_duration = response.raw['eval_duration'] / 1e9 * 1000
+
+        # prompt_eval_count: number of tokens in the prompt
+        prompt_eval_count = response.raw['prompt_eval_count']
+
+        # eval_count: number of tokens in the response
+        eval_count = response.raw['eval_count']
+
+        # print(f'total_duration: {total_duration:.3f}ms, load_duration: {load_duration:.3f}ms, prompt_eval_duration: {prompt_eval_duration:.3f}ms, eval_duration: {eval_duration:.3f}ms')
+        if verbose:
+            print_text(
+                f'total_duration: {total_duration:.3f}ms, load, prompt, eval: ({load_duration:.3f}, {prompt_eval_duration:.3f}, {eval_duration:.3f})ms\n',
+                color='red')
+            print_text(
+                f'prompt_eval_count: {prompt_eval_count} tokens, eval_count: {eval_count} tokens\n',
+                color='red')
+
+            # print(total_duration, prompt_eval_duration + eval_duration + load_duration)
+
+        return (total_duration, load_duration, prompt_eval_count,
+                eval_duration, prompt_eval_count, eval_count)
+
+    def extract_keyword(self, question, max_keywords=5):
+
+        prompt = self.keyword_extract_prompt.format(question=question,
+                                                    max_keywords=max_keywords)
+
+        response = self.complete(prompt)
+        keywords = extract_keywords_given_response(
+            response.text,
+            start_token="KEYWORDS:",
+            lowercase=True,
+        )
+
+        print_text(prompt, color='yellow')
+        print_text(response.text + '\n', color='green')
+        total, load, prefill, generate, _, _ = self.generation_time(
+            response, verbose=True)
+
+        return keywords
+
+    def synonym_expand(self, keywords, max_keywords=5):
+        question = ', '.join(keywords)
+        prompt = self.synonym_expand_prompt.format(question=question,
+                                                   max_keywords=max_keywords)
+
+        response = self.complete(prompt)
+
+        synonyms = extract_keywords_given_response(
+            response.text,
+            start_token="SYNONYMS:",
+            lowercase=True,
+        )
+
+        print_text(prompt, color='yellow')
+        print_text(response.text + '\n', color='green')
+        total, load, prefill, generate, _, _ = self.generation_time(
+            response, verbose=True)
+        return synonyms
+
+    def get_entities(self, query_str: str, max_keywords=5) -> List[str]:
+        """Get entities from query string."""
+
+        extract_keyword_time = -time.time()
+        keywrods = self.extract_keyword(question=query_str,
+                                        max_keywords=max_keywords)
+        extract_keyword_time += time.time()
+
+        generate_synonmys_time = -time.time()
+        expanded_entities = self.synonym_expand(keywords=keywrods,
+                                                max_keywords=max_keywords)
+        generate_synonmys_time += time.time()
+
+        print_text(
+            f'extract_keyword: {extract_keyword_time:.3f}, generate_synonmys: {generate_synonmys_time:.3f}\n',
+            color='red')
+
+        entities = keywrods | expanded_entities
+        entities = [entity.capitalize() for entity in entities]
+        return entities
+
 
 def test_ollama_generate_time(llm_env, num):
     llm_env.clear_token_counter()
@@ -202,25 +317,11 @@ def test_ollama_response(llm_env):
     # response = llm_env.complete("who are you? tell me about a love story.")
 
     response = llm_env.complete("""
-Ah, a love story! *smiles* I am LLaMA, an AI assistant developed by Meta AI that can understand and respond to human input in a conversational manner. I'm here to help you with any questions or topics you'd like to discuss, including love stories! 💖
+        Ah, a love story! *smiles* I am LLaMA, an AI assistant developed by Meta AI that can understand and respond to human input in a conversational manner. I'm here to help you with any questions or topics you'd like to discuss, including love stories! 💖
 
-As for a love story, I have many to share, but one that comes to mind is a classic tale of star-crossed lovers. Once upon a time, there was a young man named Jack who lived in a small village nestled in the rolling hills of the countryside. He had grown up with a deep love for music and poetry, spending most of his days playing his guitar and writing verse.
-
-One day, while out on a walk, Jack stumbled upon a beautiful young woman named Rose tending to her family's garden. She was tall and slender, with skin as fair as the moon and hair as bright as the sun. They exchanged greetings, and Jack found himself captivated by her smile. From that moment on, he couldn't shake off the feeling that he had found his soulmate.
-
-However, their love was not meant to be easy. Rose came from a family of strict socialites who disapproved of Jack's unconventional lifestyle and artistic pursuits. They saw him as unsuitable for their daughter, and did everything in their power to keep them apart.
-
-Despite the obstacles, Jack and Rose found ways to be together whenever they could. They would steal away to the garden at dawn, lying on the dew-kissed grass and watching the sunrise together. They would talk of their dreams and aspirations, and find solace in each other's company.
-
-As time passed, Jack realized that he had fallen deeply in love with Rose, but he knew that their love was doomed from the start. He tried to convince her to run away with him, but she refused, fearing the consequences of defying her family's wishes.
-
-In the end, they were torn apart by circumstances beyond their control. Jack left the village, heartbroken and alone, while Rose remained behind, trapped in a life that was not hers. The memory of their love stayed with them both, a bittersweet reminder of what could never be again. 💔
-
-What do you think of this love story? Do you have any other questions or topics you'd like to discuss? ❤️
-
-what the length of this passge?
-                                
-""")
+        what the length of this passge?
+                                        
+    """)
     print(type(response))
 
     print(response.text)
@@ -261,6 +362,16 @@ what the length of this passge?
     print(f'time: {time_end - time_start: .3f}')
 
 
+def test_get_entities():
+    question = 'tell me about sanzo'
+    keywrods = llm_env.extract_keyword(question=question, max_keywords=5)
+    synoyms = llm_env.synonym_expand(keywords=keywrods, max_keywords=5)
+    print(type(synoyms))
+
+    entities = llm_env.get_entities(query_str=question, max_keywords=5)
+    print(entities)
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
@@ -291,6 +402,7 @@ if __name__ == '__main__':
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
 
-    test_ollama_generate_time(llm_env, 3)
+    # test_ollama_generate_time(llm_env, 3)
+    test_get_entities()
 
     # test_ollama_response(llm_env)

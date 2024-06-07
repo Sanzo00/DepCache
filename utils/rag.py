@@ -140,7 +140,8 @@ class GraphRAG(RAG):
 
         # return clean_knowledge_sequence
         time_extract_entities = -time.time()
-        entities = self.db.get_entities(question)
+        # entities = self.db.get_entities(question)
+        entities = self.llm_env.get_entities(question)
         time_extract_entities += time.time()
         if len(entities) == 0:
             return [], [time_extract_entities, time_extract_entities, 0, 0,
@@ -435,7 +436,7 @@ if __name__ == '__main__':
 
     # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
     # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
-    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11434, timeout=200)
+    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11435, timeout=200)
 
     db_name = 'rgb'
 
@@ -474,6 +475,7 @@ if __name__ == '__main__':
     # vector_F_kg_F_vector_kg_T = sorted([10, 204, 13, 82, 149, 247, 61])
 
     vector_F_kg_T = sorted([140, 161, 204, 241, 253])
+    vector_F_kg_T = sorted([140])
     vector_F_kg_F_hybrid_T = sorted(
         [10, 24, 127, 131, 143, 149, 247, 288, 296])
     print(vector_F_kg_T)
