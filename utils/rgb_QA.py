@@ -93,19 +93,15 @@ if __name__ == '__main__':
     #                      limit=graph_retrieve_limit)
 
     graph_rag = GraphRAG(graph_db=graph_db,
-                         questions=questions,
                          llm_env=llm_env,
                          limit=-1,
                          pruning=30)
 
     vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
-    vector_rag = VectorRAG(vector_db=vector_db,
-                           questions=questions,
-                           llm_env=llm_env)
+    vector_rag = VectorRAG(vector_db=vector_db, llm_env=llm_env)
 
     hybrid_rag = HybridRAG(vector_rag=vector_rag,
                            graph_rag=graph_rag,
-                           questions=questions,
                            llm_env=llm_env,
                            combine_mode='OR')
 

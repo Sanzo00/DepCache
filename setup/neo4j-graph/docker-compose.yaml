@@ -1,0 +1,17 @@
+version: '3.3'
+
+services:
+  neo4j:
+    image: neo4j
+    container_name: neo4j-graph
+    ports:
+      - "7475:7474"
+      - "7688:7687"
+    volumes:
+      - $HOME/rag-cache/setup/neo4j-graph/data:/data
+      - $HOME/rag-cache/setup/neo4j-graph/logs:/logs
+      - $HOME/rag-cache/setup/neo4j-graph/plugins:/plugins
+      - $HOME/rag-cache/setup/neo4j-graph/conf:/var/lib/neo4j/conf
+      - $HOME/rag-cache/setup/neo4j-graph/import:/var/lib/neo4j/import
+    environment:
+      - NEO4J_AUTH=neo4j/12345678

@@ -24,18 +24,14 @@ import multiprocessing
 #     sys.stdout = savedStdout  #标准输出重定向至文件
 
 
-def insert_triple(pid,
-                  triplets,
-                  nebula_db: NebulaDB,
-                  verbose=False,
-                  log=False):
+def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
     start_time = time.time()
     for i, triplet in enumerate(triplets):
         if i and i % 10000 == 0 and verbose:
             print(
                 f'processor {pid} insert {i}/{len(triplets)} triplets, cost {time.time() - start_time : .3f}s.'
             )
-        nebula_db.upsert_triplet(triplet)
+        graph_db.upsert_triplet(triplet)
     end_time = time.time()
     print(
         f'pid {pid} insert {len(triplets)} triplets cost {end_time - start_time : .3f}s.'

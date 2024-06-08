@@ -40,6 +40,8 @@ if __name__ == '__main__':
     # Accuracy: graph 0.577, vector 0.787, hybrid 0.820
 
     log_file = './log/rag-exp1.log'
+    log_file = 'log/neo4j-10q.log'
+
     # Accuracy: graph 0.553, vector 0.790, hybrid 0.823
 
     vector_labels = parse_label(log_file, 'vector_rag, label_')

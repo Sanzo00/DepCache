@@ -201,10 +201,6 @@ class OllamaEnv(LLMEnv):
         print_text(f"test llm model:\n {response}\n", color='red')
 
     def generation_time(self, response, verbose=False):
-        # print(response.text)
-        # print(type(response.raw))
-        # print(response.raw.keys())
-
         # total_duration: time spent generating the response
         total_duration = response.raw['total_duration'] / 1e9 * 1000
 
@@ -294,6 +290,7 @@ class OllamaEnv(LLMEnv):
 
         entities = keywrods | expanded_entities
         entities = [entity.capitalize() for entity in entities]
+        print_text(str(entities) + "\n", color='green')
         return entities
 
 

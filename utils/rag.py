@@ -86,11 +86,11 @@ class RAG:
                 # nodes = self.retrieve(q)
                 response = self.synthesizer.synthesize(q, nodes).response
 
-                print_text(f"quesition_{i}: {q}", color='green')
-                print_text(f"answer_{i}: {answer}", color='green')
+                print_text(f"quesition_{i}: {q}\n", color='green')
+                print_text(f"answer_{i}: {answer}\n", color='green')
                 if checkanswer:
                     label = checkanswer(response, answer)
-                    print_text(f'label_{i}: {label}', color='green')
+                    print_text(f'label_{i}: {label}\n', color='green')
         else:
             for i, q in enumerate(questions):
                 nodes, time_info, time_info_str = self.retrieve(q)
@@ -107,18 +107,21 @@ class RAG:
 
 class GraphRAG(RAG):
 
-    def __init__(self,
-                 graph_db: NebulaDB,
-                 llm_env: LLMEnv,
-                 limit=30,
-                 depth=2,
-                 pruning=None):
+    def __init__(
+            self,
+            #  graph_db: NebulaDB,
+            graph_db,
+            llm_env: LLMEnv,
+            limit=30,
+            depth=2,
+            pruning=None):
         super().__init__()
         self.db = graph_db
         self.llm_env = llm_env
         self.depth = depth
         self.limit = 1000000 if limit == -1 else limit
         self.pruning = pruning
+        # neublagraph for get_entities, get_rel_map
         self.db.set_retriever(llm_env=llm_env, limit=self.limit)
 
     def retrieve(self, question):
@@ -267,7 +270,7 @@ class GraphRAG(RAG):
 
 class VectorRAG(RAG):
 
-    def __init__(self, vector_db: MilvusDB, llm_env: LLMEnv):
+    def __init__(self, vector_db, llm_env: LLMEnv):
         super().__init__()
         self.vector_db = vector_db
         self.llm_env = llm_env
@@ -495,10 +498,3 @@ if __name__ == '__main__':
                    answers,
                    select=vector_F_kg_T,
                    checkanswer=checkanswer)
-
-    # question = "Who won the 2022 Citrus Bowl?"
-    # answer = 'Kentucky Wildcats'
-
-    # graph_rag.run_one(0, question, answer, "graph_rag", checkanswer=checkanswer)
-    # vector_rag.run_one(0, question, answer, "vector_rag", checkanswer=checkanswer)
-    # hybrid_rag.run_one(0, question, answer, "hybrid_rag", checkanswer=checkanswer)
