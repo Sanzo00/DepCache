@@ -169,6 +169,28 @@ def openie_kg_extract(
     return all_triplets
 
 
+def get_crag_task1_docs(data_file):
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            data = json.loads(line)
+            if 'search_results' in data:
+                search_results = data['search_results']
+                for result in search_results:
+                    snippet = result.get('page_snippet', '')
+                    if snippet:  # 检查snippet是否为空
+                        instances.append(snippet)
+
+    alpha_count = sum([len(x) for x in instances])
+    word_count = sum([len(x.split(' ')) for x in instances])
+    print(
+        f'text_list: {len(instances)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    # build document for llamaindex
+    crag_task1_docs = [Document(text=t) for t in instances]     
+    return crag_task1_docs
+
 def load_sentences(file_path):
     with open(file_path, 'r') as f:
         sentences = f.readlines()
@@ -225,6 +247,7 @@ if __name__ == '__main__':
         choices=[
             'test',
             'rgb',
+            'crag_task1',
             'bio',
         ],
         type=str,
@@ -286,6 +309,9 @@ if __name__ == '__main__':
         data_file = os.path.join(
             home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
         docs = get_wiki_bio(data_file)
+    elif args.data == 'crag_task1':
+        data_file = os.path.join(home_dir, "rag-cache/data/crag/task1/crag_task_1_v3.jsonl")
+        docs = get_crag_task1_docs(data_file)
     else:
         raise NotImplementedError
 
