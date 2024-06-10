@@ -33,3 +33,7 @@ lib/
 
 # HTML files
 *.html
+
+# neo4j database
+setup/neo4j-graph
+setup/neo4j-vector
