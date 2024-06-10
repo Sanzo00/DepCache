@@ -17,6 +17,7 @@ from llama_index.core import (
 # import stanza
 import json
 from openie import StanfordOpenIE
+from data.rgb_info import get_rgb_docs
 
 from llama_index.core.prompts.default_prompts import (
     DEFAULT_KG_TRIPLET_EXTRACT_PROMPT, )
@@ -108,8 +109,6 @@ def rebel_kg_extract(
     return all_triplets
 
 
-
-
 # def stanza_kg_extract(
 #     nodes,
 #     verbose=False,
@@ -170,52 +169,32 @@ def openie_kg_extract(
     return all_triplets
 
 
-def get_rgb_docs(data_file):
-    instances = []
-    with open(data_file, 'r') as f:
-        for line in f:
-            instances.append(json.loads(line))
-
-    text_list = []
-    for instance in instances:
-        text_list += instance['positive']
-        text_list += instance['negative']
-
-    alpha_count = sum([len(x) for x in text_list])
-    word_count = sum([len(x.split(' ')) for x in text_list])
-    print(
-        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
-    )
-
-    # build document for llamaindex
-    rgb_docs = [Document(text=t) for t in text_list]
-    return rgb_docs
-
 def load_sentences(file_path):
     with open(file_path, 'r') as f:
         sentences = f.readlines()
     return [sentence.strip() for sentence in sentences]
 
+
 def get_wiki_bio(data_dir):
     text_list = []
     current_chunk = []
     chunk_size = 500
-    
+
     for subset in ['train', 'valid', 'test']:
         sent_file = os.path.join(data_dir, subset, f'{subset}.sent')
         sentences = load_sentences(sent_file)
-        
+
         for sentence in sentences:
             current_chunk.append(sentence)
             if len(current_chunk) == chunk_size:
                 long_sentence = ' '.join(current_chunk)
                 text_list.append(long_sentence)
                 current_chunk = []
-                
+
     if current_chunk:
         long_sentence = ' '.join(current_chunk)
         text_list.append(long_sentence)
-    
+
     alpha_count = sum([len(x) for x in text_list])
     word_count = sum([len(x.split(' ')) for x in text_list])
     print(
@@ -304,7 +283,8 @@ if __name__ == '__main__':
         data_file = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
         docs = get_rgb_docs(data_file)
     elif args.data == 'bio':
-        data_file = os.path.join(home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
+        data_file = os.path.join(
+            home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
         docs = get_wiki_bio(data_file)
     else:
         raise NotImplementedError
@@ -318,13 +298,17 @@ if __name__ == '__main__':
     if args.end > len(nodes):
         args.end = len(nodes)
     nodes = nodes[args.start:args.end]
-    
+
     print(f'docs: {len(docs)}, nodes: {len(nodes)}')
-    
+
     save_kg_txt_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.txt")
+        home_dir,
+        f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.txt"
+    )
     save_kg_json_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.json")
+        home_dir,
+        f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.json"
+    )
 
     print(
         f'save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}'
@@ -346,7 +330,8 @@ if __name__ == '__main__':
         else:
             llm_env = OllamaEnv(llm_mode_name=args.extract,
                                 timeout=60,
-                                embed_batch_size=10,port=args.ollama_port)
+                                embed_batch_size=10,
+                                port=args.ollama_port)
 
         all_triplets = llm_kg_extract(
             llm_env,

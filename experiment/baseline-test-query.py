@@ -3,12 +3,9 @@ import sys
 
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv, OllamaEnv
+from utils.llm_env import OllamaEnv
 import argparse
 import os
-import json
-
-from utils.base import file_exist
 
 # import QueryBundle
 from llama_index.core.indices.query.schema import QueryBundle
@@ -21,6 +18,7 @@ from typing import List
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever, BaseRetriever
 from llama_index.core.utils import print_text
+from data.rgb_info import get_rgb_questions_answer
 
 
 def checkanswer(prediction, ground_truth, verbose=False):
@@ -162,21 +160,6 @@ class CustomRetriever(BaseRetriever):
 
         retrieve_nodes = [combined_dict[rid] for rid in ret_ids]
         return retrieve_nodes
-
-
-def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
-    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
-
-    # read rgb data
-    questions = []
-    answers = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
-    return questions, answers
 
 
 if __name__ == '__main__':

@@ -4,13 +4,12 @@ from database.milvus import MilvusDB
 from llama_index.core.utils import print_text
 from utils.llm_env import OllamaEnv
 from llama_index.core.response_synthesizers import CompactAndRefine
-from utils.base import file_exist
 import os
-import json
 from utils.pruning import simple_pruning
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core import Document
 from rouge_score import rouge_scorer
+# from data.rgb_info import get_rgb_questions_answer
 
 from llama_index.core.schema import (
     # BaseNode,
@@ -141,7 +140,8 @@ class GraphRAG(RAG):
         entities = self.db.get_entities(question)
         time_extract_entities += time.time()
         if len(entities) == 0:
-            return [], [time_extract_entities, time_extract_entities, 0, 0, 0], time_info_str
+            return [], [time_extract_entities, time_extract_entities, 0, 0,
+                        0], time_info_str
         # print_text(f'entities: {entities}\n', color='red')
         # print(f'type entities: {type(entities)}')
 
@@ -160,7 +160,10 @@ class GraphRAG(RAG):
         time_clean_graph_query += time.time()
 
         if len(knowledge_sequence) == 0:
-            return [], [time_extract_entities, time_extract_entities, time_graph_query, time_clean_graph_query, 0], time_info_str
+            return [], [
+                time_extract_entities, time_extract_entities, time_graph_query,
+                time_clean_graph_query, 0
+            ], time_info_str
         # self.clean_kg_sequences
 
         # print(type(knowledge_sequence), type(rel_map))
@@ -198,8 +201,6 @@ class GraphRAG(RAG):
         ]
 
         # time_info_str = f'graph_rag_retrieve: all_time {all_retrieve_time:.3f}s, entities {time_extract_entities:.3f}s, query {time_graph_query:.3F}s, clean_query {time_clean_graph_query:.3f}s, postprocess {time_graph_postprocess:.3f}s\n'
-
-        
 
         return nodes, time_info, time_info_str
 
@@ -417,27 +418,29 @@ def checkanswer(prediction, ground_truth, verbose=False):
 
 # checkanswer for text generation
 def checkanswer_text(prediction, ground_truth, info, verbose=False):
-        # 初始化ROUGE评分器
-    scorer = rouge_scorer.RougeScorer(['rouge1', 'rouge2', 'rougeL'], use_stemmer=True)
+    # 初始化ROUGE评分器
+    scorer = rouge_scorer.RougeScorer(['rouge1', 'rouge2', 'rougeL'],
+                                      use_stemmer=True)
     output_file = f"{info}_rouge_scores.txt"
     with open(output_file, 'a', encoding='utf-8') as f:
         # 计算ROUGE分数
         scores = scorer.score(prediction, ground_truth)
-            
+
         # 提取精确度（precision）
         rouge1_precision = scores['rouge1'].precision
         rouge2_precision = scores['rouge2'].precision
         rougeL_precision = scores['rougeL'].precision
-            
+
         # 判断精确度是否大于0.5
         label = any([
-            rouge1_precision > 0.5,
-            rouge2_precision > 0.5,
-            rougeL_precision > 0.5
+            rouge1_precision > 0.5, rouge2_precision > 0.5, rougeL_precision
+            > 0.5
         ])
-            
+
         # 保存结果到文件
-        f.write(f"{rouge1_precision:.4f}\t{rouge2_precision:.4f}\t{rougeL_precision:.4f}\t{label}\n")
+        f.write(
+            f"{rouge1_precision:.4f}\t{rouge2_precision:.4f}\t{rougeL_precision:.4f}\t{label}\n"
+        )
 
     return label
 
@@ -450,30 +453,16 @@ def get_accuracy(labels):
     return tt / len(labels)
 
 
-def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
-    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
-
-    # read rgb data
-    questions = []
-    answers = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
-    return questions, answers
-
-
 def get_bio_questions_answer():
     home_dir = os.path.expanduser("~")
-    data_dir = os.path.join(home_dir, "./rag-cache/data/wiki-bio/wikipedia-biography-dataset")
+    data_dir = os.path.join(
+        home_dir, "./rag-cache/data/wiki-bio/wikipedia-biography-dataset")
 
     for subset in ['train', 'valid', 'test']:
         box_file_path = os.path.join(data_dir, subset, f'{subset}.box')
         nb_file_path = os.path.join(data_dir, subset, f'{subset}.nb')
-        sent_file_path  = os.path.join(data_dir, subset, f'{subset}.sent')
-        
+        sent_file_path = os.path.join(data_dir, subset, f'{subset}.sent')
+
         with open(box_file_path, 'r', encoding='utf-8') as file:
             box_lines = file.readlines()
         with open(nb_file_path, 'r', encoding='utf-8') as file:
@@ -483,12 +472,11 @@ def get_bio_questions_answer():
             sent_lines = file.readlines()
         sent_lines = [line.strip() for line in sent_lines]
 
-    
         sentence_index = 0
         questions = []
         answers = []
 
-         # 解析 box 文件中的问题
+        # 解析 box 文件中的问题
         for i, line in enumerate(box_lines):
             if 'name_' in line:
                 names = []
@@ -508,15 +496,16 @@ def get_bio_questions_answer():
                 # 跳过当前 box_lines，确保 question 和 answer 一一对应
                 sentence_index += nb_lines[i]
                 continue
-            
+
             # 解析 nb 和 sent 文件中的答案
             num_sentences = nb_lines[i]
-            answer = ' '.join(sent_lines[sentence_index:sentence_index + num_sentences])
+            answer = ' '.join(sent_lines[sentence_index:sentence_index +
+                                         num_sentences])
             sentence_index += num_sentences
 
             questions.append(question)
             answers.append(answer)
-    
+
     return questions, answers
 
 
@@ -545,7 +534,6 @@ if __name__ == '__main__':
 
     # questions, answers = get_rgb_questions_answer()
     questions, answers = get_bio_questions_answer()
-
 
     # print(questions)
     # print(answers)
@@ -598,7 +586,7 @@ if __name__ == '__main__':
     print(
         f'labels: graph {len(graph_labels)}, vector {len(vector_labels)}, hybrid {len(hybrid_labels)}'
     )
-    
+
     print(
         f'accuracy: graph {graph_acc:.3f}, vector {vector_acc:.3f}, hybrid {hybrid_acc:.3f}'
     )

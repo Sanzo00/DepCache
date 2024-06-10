@@ -4,12 +4,10 @@ from database.milvus import MilvusDB
 from llama_index.core.utils import print_text
 from utils.llm_env import OllamaEnv
 from llama_index.core.response_synthesizers import CompactAndRefine
-from utils.base import file_exist
-import os
-import json
 from utils.pruning import simple_pruning
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core import Document
+from data.rgb_info import get_rgb_questions_answer
 
 from llama_index.core.schema import (
     # BaseNode,
@@ -394,21 +392,6 @@ class HybridRAG(RAG):
         )
 
         return combine_nodes
-
-
-def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
-    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
-
-    # read rgb data
-    questions = []
-    answers = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
-    return questions, answers
 
 
 def checkanswer(prediction, ground_truth, verbose=False):

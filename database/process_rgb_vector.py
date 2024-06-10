@@ -1,3 +1,4 @@
+import os
 import argparse
 from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
@@ -5,35 +6,7 @@ from database.neo4jdb import Neo4jVectorDB
 
 from llama_index.core import (
     VectorStoreIndex, )
-
-import os
-import json
-from llama_index.core import (
-    Document,
-    #   get_response_synthesizer
-)
-
-
-def get_rgb_docs(data_file):
-    instances = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            instances.append(json.loads(line))
-
-    text_list = []
-    for instance in instances:
-        text_list += instance['positive']
-        text_list += instance['negative']
-
-    alpha_count = sum([len(x) for x in text_list])
-    word_count = sum([len(x.split(' ')) for x in text_list])
-    print(
-        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
-    )
-
-    # build document for llamaindex
-    rgb_docs = [Document(text=t) for t in text_list]
-    return rgb_docs
+from data.rgb_info import get_rgb_docs
 
 
 def process_milvus_data(docs, db_name):

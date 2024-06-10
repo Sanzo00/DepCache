@@ -1,12 +1,10 @@
-import os
-import json
 # from database.nebulagraph import NebulaDB
 # from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
-from utils.base import file_exist
 # from llama_index.core.utils import print_text
 from utils.rag import VectorRAG, GraphRAG, HybridRAG
 from database.neo4jdb import Neo4jGraphDB, Neo4jVectorDB
+from data.rgb_info import get_rgb_questions_answer
 
 
 def checkanswer(prediction, ground_truth, verbose=False):
@@ -39,21 +37,6 @@ def get_accuracy(labels):
         if 0 not in label and 1 in label:
             tt += 1
     return tt / len(labels)
-
-
-def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
-    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
-
-    # read rgb data
-    questions = []
-    answers = []
-    with open(rgb_data_path, 'r') as f:
-        for line in f:
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
-    return questions, answers
 
 
 if __name__ == '__main__':
@@ -106,7 +89,7 @@ if __name__ == '__main__':
     #                checkanswer=checkanswer)
 
     vector_labels, graph_labels, hybrid_labels = [], [], []
-    for id in range(0, 300):
+    for id in range(230, 300):
         # for id in [vector_F_kg_T[4], vector_F_kg_T[4]]:
         # for id in vector_F_kg_F_hybrid_T[:]:
         graph_labels.append(

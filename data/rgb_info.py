@@ -1,26 +1,46 @@
 import argparse
 import json
 import os
+from utils.base import file_exist
+from llama_index.core import Document
 
-# def get_rgb_docs(filename):
-#     instances = []
-#     all_doc = []
-#     with open(data_file, 'r') as f:
-#         for line in f:
-#             instances.append(json.loads(line))
-#         for instance in instances:
-#             # id = instance['id']
-#             # query = instance['query']
-#             # answer = instance['answer']
-#             positive = instance['positive']
-#             negative = instance['negative']
 
-#             for pos in positive:
-#                 all_doc += pos
+def get_rgb_docs(data_file):
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
 
-#             for neg in negative:
-#                 all_doc += neg
-#     return all_doc
+    text_list = []
+    for instance in instances:
+        text_list += instance['positive']
+        text_list += instance['negative']
+
+    alpha_count = sum([len(x) for x in text_list])
+    word_count = sum([len(x.split(' ')) for x in text_list])
+    print(
+        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    # build document for llamaindex
+    rgb_docs = [Document(text=t) for t in text_list]
+    return rgb_docs
+
+
+def get_rgb_questions_answer():
+    home_dir = os.path.expanduser("~")
+    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
+    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
+
+    # read rgb data
+    questions = []
+    answers = []
+    with open(rgb_data_path, 'r') as f:
+        for line in f:
+            questions.append(json.loads(line)['query'])
+            answers.append(json.loads(line)['answer'])
+    return questions, answers
+
 
 if __name__ == '__main__':
 
