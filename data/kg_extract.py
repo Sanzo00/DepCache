@@ -20,6 +20,7 @@ import json
 from openie import StanfordOpenIE
 from data.rgb_info import get_rgb_docs
 from data.crag_info import get_crag_docs
+from data.summary_info import get_summary_docs
 
 from llama_index.core.prompts.default_prompts import (
     DEFAULT_KG_TRIPLET_EXTRACT_PROMPT, )
@@ -265,6 +266,10 @@ if __name__ == '__main__':
         data_file = os.path.join(
             home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
         docs = get_wiki_bio(data_file)
+    elif args.data in ['arxiv', 'usgovreport']:
+        data_file = os.path.join(
+            home_dir, f"rag-cache/data/summary_data/{args.data}.json")
+        docs = get_summary_docs(data_file)
     elif args.data == 'crag_task1':
         data_file = os.path.join(CRAG_TASK1_DATAPATH, "crag_task_1_v2.jsonl")
         docs = get_crag_docs(data_file)
