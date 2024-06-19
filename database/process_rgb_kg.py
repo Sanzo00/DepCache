@@ -66,4 +66,4 @@ if __name__ == '__main__':
     # insert_rgb_triplets(args.db)
 
     # python process_rgb_kg.py --db neo4j
-    insert_rgb_triplets_neo4j()
+    # insert_rgb_triplets_neo4j()
