@@ -45,7 +45,17 @@ YAPF_FLAGS=(
 )
 
 YAPF_EXCLUDES=(
-    '--exclude' 'build/**'
+    '--exclude' 'third_party/vllm/build/**'
+    # '--exclude' 'third_party/vllm/benchmarks/**'
+    # '--exclude' 'third_party/vllm/cmake/**'
+    # '--exclude' 'third_party/vllm/csrc/**'
+    # '--exclude' 'third_party/vllm/docs/**'
+    # '--exclude' 'third_party/vllm/examples/**'
+    # '--exclude' 'third_party/vllm/tests/**'
+    # '--exclude' 'third_party/vllm/vllm/**'
+    # '--exclude' 'third_party/vllm/vllm.egg-info/**'
+    # '--exclude' 'third_party/**'
+    '--exclude' 'setup/**'
 )
 
 # Format specified files
@@ -73,7 +83,12 @@ format_changed() {
 
 # Format all files
 format_all() {
-    yapf --in-place "${YAPF_FLAGS[@]}" "${YAPF_EXCLUDES[@]}" .
+yapf --in-place "${YAPF_FLAGS[@]}" "${YAPF_EXCLUDES[@]}" .
+# find . \
+#   -path './build' -prune -o \
+#   -path './setup' -prune -o \
+#   -path './third_party/vllm/vllm' -prune -o \
+#   -name '*.py' -print0 | xargs -0 yapf --in-place "${YAPF_FLAGS[@]}"
 }
 
 ## This flag formats individual files. --files *must* be the first command line
@@ -168,7 +183,7 @@ if [[ "$1" == '--files' ]]; then
    # If `--all` is passed, then any further arguments are ignored and the
    # entire python directory is linted.
 elif [[ "$1" == '--all' ]]; then
-   lint vllm tests
+   lint third_party/vllm/vllm third_party/vllm/tests
 else
    # Format only the files that changed in last commit.
    lint_changed

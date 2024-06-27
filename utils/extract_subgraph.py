@@ -3,7 +3,7 @@ from sklearn.preprocessing import normalize
 import numpy as np
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 
-from llama_index.core.utils import print_text
+# from llama_index.core.utils import print_text
 
 MAX_FACTS = 5000000
 MAX_ITER = 20
@@ -32,11 +32,11 @@ def personalized_pagerank(seed, W):
     restart_prob = RESTART
     r = restart_prob * seed
     s_ovr = np.copy(r)
-    for i in range(MAX_ITER):
+    for _ in range(MAX_ITER):
         r_new = (1. - restart_prob) * (W.transpose().dot(r))
         s_ovr = s_ovr + r_new
         delta = abs(r_new.sum())
-        if delta < 1e-5: 
+        if delta < 1e-5:
             break
         r = r_new
     return np.squeeze(s_ovr)

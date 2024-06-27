@@ -433,8 +433,8 @@ def checkanswer_text(prediction, ground_truth, info, verbose=False):
 
         # 判断精确度是否大于0.5
         label = any([
-            rouge1_precision > 0.5, rouge2_precision > 0.5, rougeL_precision
-            > 0.5
+            rouge1_precision > 0.5, rouge2_precision > 0.5,
+            rougeL_precision > 0.5
         ])
 
         # 保存结果到文件
