@@ -1,8 +1,11 @@
 import os
+import json
 import argparse
 from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
 from database.neo4jdb import Neo4jVectorDB
+
+from llama_index.core import Document
 
 from llama_index.core import (
     VectorStoreIndex, )
@@ -30,6 +33,7 @@ def process_neo4j_data(docs):
     vector_db.insert_documents(docs)
     vector_db.count()
 
+
 def get_crag_task1_docs(data_file):
     instances = []
     with open(data_file, 'r') as f:
@@ -49,8 +53,9 @@ def get_crag_task1_docs(data_file):
     )
 
     # build document for llamaindex
-    crag_task1_docs = [Document(text=t) for t in instances]     
+    crag_task1_docs = [Document(text=t) for t in instances]
     return crag_task1_docs
+
 
 if __name__ == '__main__':
 

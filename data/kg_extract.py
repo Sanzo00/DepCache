@@ -8,6 +8,7 @@ from llama_index.core import KnowledgeGraphIndex
 
 from llama_index.core.schema import MetadataMode
 from llama_index.core.ingestion import run_transformations
+from data.paths import RGB_DATAPATH, CRAG_TASK1_DATAPATH
 
 from llama_index.core import (
     Document,
@@ -18,6 +19,7 @@ from llama_index.core import (
 import json
 from openie import StanfordOpenIE
 from data.rgb_info import get_rgb_docs
+from data.crag_info import get_crag_docs
 
 from llama_index.core.prompts.default_prompts import (
     DEFAULT_KG_TRIPLET_EXTRACT_PROMPT, )
@@ -169,28 +171,6 @@ def openie_kg_extract(
     return all_triplets
 
 
-def get_crag_task1_docs(data_file):
-    instances = []
-    with open(data_file, 'r') as f:
-        for line in f:
-            data = json.loads(line)
-            if 'search_results' in data:
-                search_results = data['search_results']
-                for result in search_results:
-                    snippet = result.get('page_snippet', '')
-                    if snippet:  # 检查snippet是否为空
-                        instances.append(snippet)
-
-    alpha_count = sum([len(x) for x in instances])
-    word_count = sum([len(x.split(' ')) for x in instances])
-    print(
-        f'text_list: {len(instances)}, alpha: {alpha_count}, word_count: {word_count}'
-    )
-
-    # build document for llamaindex
-    crag_task1_docs = [Document(text=t) for t in instances]     
-    return crag_task1_docs
-
 def load_sentences(file_path):
     with open(file_path, 'r') as f:
         sentences = f.readlines()
@@ -255,36 +235,12 @@ if __name__ == '__main__':
         # default='test',
         help='process dataset')
 
-    parser.add_argument(
-        '--chunk_size',
-        type=int,
-        default=512,
-    )
-    parser.add_argument(
-        '--chunk_overlap',
-        type=int,
-        default=20,
-    )
-    parser.add_argument(
-        '--device',
-        type=str,
-        default='cuda:0',
-    )
-    parser.add_argument(
-        '--ollama_port',
-        type=int,
-        default=11434,
-    )
-    parser.add_argument(
-        '--start',
-        type=int,
-        default=0,
-    )
-    parser.add_argument(
-        '--end',
-        type=int,
-        default=1,
-    )
+    parser.add_argument('--chunk_size', type=int, default=512)
+    parser.add_argument('--chunk_overlap', type=int, default=20)
+    parser.add_argument('--device', type=str, default='cuda:0')
+    parser.add_argument('--ollama_port', type=int, default=11434)
+    parser.add_argument('--start', type=int, default=None)
+    parser.add_argument('--end', type=int, default=None)
     args = parser.parse_args()
     print(args)
 
@@ -303,38 +259,36 @@ if __name__ == '__main__':
         wiki_pages = ["LeBron_James"]
         docs = get_wiki_docs(wiki_pages, verbose=True)
     elif args.data == 'rgb':
-        data_file = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
+        data_file = os.path.join(RGB_DATAPATH, "en.json")
         docs = get_rgb_docs(data_file)
     elif args.data == 'bio':
         data_file = os.path.join(
             home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
         docs = get_wiki_bio(data_file)
     elif args.data == 'crag_task1':
-        data_file = os.path.join(home_dir, "rag-cache/data/crag/task1/crag_task_1_v3.jsonl")
-        docs = get_crag_task1_docs(data_file)
+        data_file = os.path.join(CRAG_TASK1_DATAPATH, "crag_task_1_v2.jsonl")
+        docs = get_crag_docs(data_file)
     else:
         raise NotImplementedError
 
     # trans the documents to nodes
-    nodes = run_transformations(
-        docs,  # type: ignore
-        transformations,
-        show_progress=True,
-    )
-    if args.end > len(nodes):
-        args.end = len(nodes)
-    nodes = nodes[args.start:args.end]
+    nodes = run_transformations(docs, transformations, show_progress=True)
+
+    suffix = ""
+    if args.start and args.end:
+        assert args.end > args.start
+        print(f"only extract nodes[{args.start}:{args.end}]")
+        nodes = nodes[args.start:args.end]
+        suffix = f"_{args.start}_{args.end}"
 
     print(f'docs: {len(docs)}, nodes: {len(nodes)}')
 
     save_kg_txt_path = os.path.join(
         home_dir,
-        f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.txt"
-    )
+        f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.txt")
     save_kg_json_path = os.path.join(
         home_dir,
-        f"rag-cache/data/triplets/{args.data}_{args.extract}_#{args.start}_{args.end}.json"
-    )
+        f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.json")
 
     print(
         f'save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}'

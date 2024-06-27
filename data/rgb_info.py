@@ -3,6 +3,7 @@ import json
 import os
 from utils.base import file_exist
 from llama_index.core import Document
+from data.paths import RGB_DATAPATH
 
 
 def get_rgb_docs(data_file):
@@ -28,8 +29,7 @@ def get_rgb_docs(data_file):
 
 
 def get_rgb_questions_answer():
-    home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "./rag-cache/data/rgb/en.json")
+    rgb_data_path = os.path.join(RGB_DATAPATH, "en.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
 
     # read rgb data

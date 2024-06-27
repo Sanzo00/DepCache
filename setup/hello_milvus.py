@@ -12,7 +12,9 @@ import numpy as np
 from pymilvus import (
     connections,
     utility,
-    FieldSchema, CollectionSchema, DataType,
+    FieldSchema,
+    CollectionSchema,
+    DataType,
     Collection,
 )
 
@@ -23,7 +25,7 @@ num_entities, dim = 3000, 8
 #################################################################################
 # 1. connect to Milvus
 # Add a new connection alias `default` for Milvus server in `localhost:19530`
-# Actually the "default" alias is a buildin in PyMilvus.
+# Actually the "default" alias is a build_in in PyMilvus.
 # If the address of Milvus is the same as `localhost:19530`, you can omit all
 # parameters and call the method as: `connections.connect()`.
 #
@@ -48,12 +50,17 @@ print(f"Does collection hello_milvus exist in Milvus: {has}")
 # |3|"embeddings"| FloatVector|     dim=8        |  "float vector with dim 8"   |
 # +-+------------+------------+------------------+------------------------------+
 fields = [
-    FieldSchema(name="pk", dtype=DataType.VARCHAR, is_primary=True, auto_id=False, max_length=100),
+    FieldSchema(name="pk",
+                dtype=DataType.VARCHAR,
+                is_primary=True,
+                auto_id=False,
+                max_length=100),
     FieldSchema(name="random", dtype=DataType.DOUBLE),
     FieldSchema(name="embeddings", dtype=DataType.FLOAT_VECTOR, dim=dim)
 ]
 
-schema = CollectionSchema(fields, "hello_milvus is the simplest demo to introduce the APIs")
+schema = CollectionSchema(
+    fields, "hello_milvus is the simplest demo to introduce the APIs")
 
 print(fmt.format("Create collection `hello_milvus`"))
 hello_milvus = Collection("hello_milvus", schema, consistency_level="Strong")
@@ -73,13 +80,15 @@ entities = [
     # provide the pk field because `auto_id` is set to False
     [str(i) for i in range(num_entities)],
     rng.random(num_entities).tolist(),  # field random, only supports list
-    rng.random((num_entities, dim)),    # field embeddings, supports numpy.ndarray and list
+    rng.random((num_entities,
+                dim)),  # field embeddings, supports numpy.ndarray and list
 ]
 
 insert_result = hello_milvus.insert(entities)
 
 hello_milvus.flush()
-print(f"Number of entities in Milvus: {hello_milvus.num_entities}")  # check the num_entities
+print(f"Number of entities in Milvus: {hello_milvus.num_entities}"
+      )  # check the num_entities
 
 ################################################################################
 # 4. create index
@@ -89,7 +98,9 @@ print(fmt.format("Start Creating index IVF_FLAT"))
 index = {
     "index_type": "IVF_FLAT",
     "metric_type": "L2",
-    "params": {"nlist": 128},
+    "params": {
+        "nlist": 128
+    },
 }
 
 hello_milvus.create_index("embeddings", index)
@@ -112,11 +123,17 @@ print(fmt.format("Start searching based on vector similarity"))
 vectors_to_search = entities[-1][-2:]
 search_params = {
     "metric_type": "L2",
-    "params": {"nprobe": 10},
+    "params": {
+        "nprobe": 10
+    },
 }
 
 start_time = time.time()
-result = hello_milvus.search(vectors_to_search, "embeddings", search_params, limit=3, output_fields=["random"])
+result = hello_milvus.search(vectors_to_search,
+                             "embeddings",
+                             search_params,
+                             limit=3,
+                             output_fields=["random"])
 end_time = time.time()
 
 for hits in result:
@@ -129,7 +146,8 @@ print(search_latency_fmt.format(end_time - start_time))
 print(fmt.format("Start querying with `random > 0.5`"))
 
 start_time = time.time()
-result = hello_milvus.query(expr="random > 0.5", output_fields=["random", "embeddings"])
+result = hello_milvus.query(expr="random > 0.5",
+                            output_fields=["random", "embeddings"])
 end_time = time.time()
 
 print(f"query result:\n-{result[0]}")
@@ -138,17 +156,24 @@ print(search_latency_fmt.format(end_time - start_time))
 # -----------------------------------------------------------------------------
 # pagination
 r1 = hello_milvus.query(expr="random > 0.5", limit=4, output_fields=["random"])
-r2 = hello_milvus.query(expr="random > 0.5", offset=1, limit=3, output_fields=["random"])
+r2 = hello_milvus.query(expr="random > 0.5",
+                        offset=1,
+                        limit=3,
+                        output_fields=["random"])
 print(f"query pagination(limit=4):\n\t{r1}")
 print(f"query pagination(offset=1, limit=3):\n\t{r2}")
-
 
 # -----------------------------------------------------------------------------
 # hybrid search
 print(fmt.format("Start hybrid searching with `random > 0.5`"))
 
 start_time = time.time()
-result = hello_milvus.search(vectors_to_search, "embeddings", search_params, limit=3, expr="random > 0.5", output_fields=["random"])
+result = hello_milvus.search(vectors_to_search,
+                             "embeddings",
+                             search_params,
+                             limit=3,
+                             expr="random > 0.5",
+                             output_fields=["random"])
 end_time = time.time()
 
 for hits in result:
@@ -165,13 +190,14 @@ expr = f'pk in ["{ids[0]}" , "{ids[1]}"]'
 print(fmt.format(f"Start deleting with expr `{expr}`"))
 
 result = hello_milvus.query(expr=expr, output_fields=["random", "embeddings"])
-print(f"query before delete by expr=`{expr}` -> result: \n-{result[0]}\n-{result[1]}\n")
+print(
+    f"query before delete by expr=`{expr}` -> result: \n-{result[0]}\n-{result[1]}\n"
+)
 
 hello_milvus.delete(expr)
 
 result = hello_milvus.query(expr=expr, output_fields=["random", "embeddings"])
 print(f"query after delete by expr=`{expr}` -> result: {result}\n")
-
 
 ###############################################################################
 # 7. drop collection

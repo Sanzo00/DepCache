@@ -11,59 +11,59 @@ from langchain.llms import Ollama
 from langchain.embeddings import HuggingFaceEmbeddings
 
 from ragas.metrics import (
-    answer_relevancy, # 答案相关性
-    faithfulness, # 忠诚度
-    context_recall, # 上下文召回
-    context_precision, # 上下文精度
-    context_entity_recall, # 上下文实体召回
-    answer_similarity, # 答案语义相似性
-    answer_correctness, # 答案正确性
-    context_relevancy # 上下文相关性
+    answer_relevancy,  # 答案相关性
+    faithfulness,  # 忠诚度
+    context_recall,  # 上下文召回
+    context_precision,  # 上下文精度
+    context_entity_recall,  # 上下文实体召回
+    answer_similarity,  # 答案语义相似性
+    answer_correctness,  # 答案正确性
+    context_relevancy  # 上下文相关性
 )
 from ragas import evaluate
-from datasets import Dataset 
-
-
+from datasets import Dataset
 
 
 def get_accuracy(questions, answer, predict, ollama_llm, embeddings):
     data_samples = {
-            'question': questions,
-            'ground_truth': answer,
-            'answer': predict,
-        }
-        dataset = Dataset.from_dict(data_samples)
+        'question': questions,
+        'ground_truth': answer,
+        'answer': predict,
+    }
+    dataset = Dataset.from_dict(data_samples)
     result = evaluate(
-            dataset,
-            metrics = [
-                # answer_relevancy, # 答案相关性
-                # faithfulness, # 忠诚度
-                # context_recall, # 上下文召回
-                # context_precision, # 上下文精度
-                # context_entity_recall, # 上下文实体召回
-                # answer_similarity, # 答案语义相似性
-                answer_correctness, # 答案正确性
-                # context_relevancy # 上下文相关性
-            ],
-            llm=ollama_llm, 
-            embeddings=embeddings,
-        )
+        dataset,
+        metrics=[
+            # answer_relevancy, # 答案相关性
+            # faithfulness, # 忠诚度
+            # context_recall, # 上下文召回
+            # context_precision, # 上下文精度
+            # context_entity_recall, # 上下文实体召回
+            # answer_similarity, # 答案语义相似性
+            answer_correctness,  # 答案正确性
+            # context_relevancy # 上下文相关性
+        ],
+        llm=ollama_llm,
+        embeddings=embeddings,
+    )
     return result
 
 
 def get_crag_task1_questions_answer():
     home_dir = os.path.expanduser("~")
-    crag_task1_data_path = os.path.join(home_dir, "./rag-cache/data/crag/task1/crag_task_1_v3.jsonl")
-    assert file_exist(crag_task1_data_path), f"{crag_task1_data_path} not exist!"
+    crag_task1_data_path = os.path.join(
+        home_dir, "./rag-cache/data/crag/task1/crag_task_1_v3.jsonl")
+    assert file_exist(
+        crag_task1_data_path), f"{crag_task1_data_path} not exist!"
 
     questions = []
     answers = []
-    with open(jsonl_file_path, 'r') as file:
+    with open(crag_task1_data_path, 'r') as file:
         for line in file:
             questions.append(json.loads(line)['query'])
             answers.append(json.loads(line)['answer'])
     return questions, answers
-            
+
 
 if __name__ == '__main__':
 
@@ -146,14 +146,16 @@ if __name__ == '__main__':
                                "hybrid_rag",
                                checkanswer=None))
 
-    
     # 创建一个 langchain LLM 实例，连接 llama3:8b
     ollama_llm = Ollama(model="llama2:70b")
     # 创建一个 langchain Embeddings 实例，连接 BAAI/bge-small-en-v1.5
     embeddings = HuggingFaceEmbeddings(model_name="BAAI/bge-small-en-v1.5")
-    vector_acc = get_accuracy(questions, answer, vector_response, ollama_llm, embeddings)
-    graph_acc = get_accuracy(questions, answer, graph_response, ollama_llm, embeddings)
-    hybrid_acc = get_accuracy(questions, answer, hybrid_response, ollama_llm, embeddings)
+    vector_acc = get_accuracy(questions, answers, vector_response, ollama_llm,
+                              embeddings)
+    graph_acc = get_accuracy(questions, answers, graph_response, ollama_llm,
+                             embeddings)
+    hybrid_acc = get_accuracy(questions, answers, hybrid_response, ollama_llm,
+                              embeddings)
 
     print(
         f'labels: graph {len(graph_response)}, vector {len(vector_response)}, hybrid {len(hybrid_response)}'
@@ -164,7 +166,7 @@ if __name__ == '__main__':
     )
 
     # 打印以下内容可以查看对每一条数据的正确性打分
-    # df = vector_acc.to_pandas() 
-    # output_filepath = 
+    # df = vector_acc.to_pandas()
+    # output_filepath =
     #     output_dir = os.path.dirname(output_filepath)
     #     df.to_json(output_filepath, orient='records', lines=True)
