@@ -1,3 +1,5 @@
+import json
+import os
 from utils.llm_env import LLMEnv
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
@@ -43,12 +45,15 @@ class RAG:
 
     def run_one(self, id, question, answer, info, checkanswer=None):
         nodes, time_info, time_info_str = self.retrieve(question)
-        # print(nodes)
+        # print(f"nodes:{nodes}")
         # print(len(nodes))
         # exit(0)
+        class_name = self.__class__.__name__
+        print(f"class_name:{class_name}")
+        nodes_text = [node.get_text() for node in nodes]
         time_llm = -time.time()
-        response = self.synthesizer.synthesize(question, nodes).response
-        time_llm += time.time()
+        response = self.llm_env.synthesize_generate(query = question,nodes = nodes,mode = class_name)
+        print(f"response:{response}")
 
         print_text(f"{info}, quesition_{id}: {question}\n", color='green')
         print_text(f"{info}, answer_{id}: {answer}\n", color='green')
@@ -73,6 +78,76 @@ class RAG:
         print()
 
         return response
+    # def run_one(self, id, question, answer, info, checkanswer=None):
+    #     nodes, time_info, time_info_str = self.retrieve(question)
+    #     # print(nodes)
+    #     # print(len(nodes))
+    #     # exit(0)
+    #     nodes_text = [node.get_text() for node in nodes]
+    #     time_llm = -time.time()
+    #     response = self.llm_env.synthesize_generate(query = question,nodes = nodes)
+    #     print(f"response:{response}")
+    #     exit(0)
+    #     # response = self.synthesizer.synthesize(question, nodes).response
+    #     time_llm += time.time()
+
+    #     generate = response
+
+    #     print_text(f"{info}, quesition_{id}: {question}\n", color='green')
+    #     print_text(f"{info}, answer_{id}: {answer}\n", color='green')
+    #     print_text(f"{info}, response_{id}: {response}\n", color='green')
+    #     if checkanswer:
+    #         label = checkanswer(response, answer)
+    #         print_text(f"{info}, label_{id}: {label}\n", color='green')
+    #         response = label
+
+    #     # Prepare data to write to JSON file
+    #     data_to_write = {
+    #         'id': id,
+    #         'question': question,
+    #         'answer': answer,
+    #         'response': generate,
+    #         'nodes_text': nodes_text,
+    #         'label':response
+    #     }
+
+    #     # Get class name and create JSON file name
+    #     class_name = self.__class__.__name__
+    #     json_file_name = f"{class_name}7b.json"
+
+    #     # Check if file exists and read existing data
+    #     if os.path.exists(json_file_name):
+    #         with open(json_file_name, 'r') as file:
+    #             existing_data = json.load(file)
+    #     else:
+    #         existing_data = []
+
+    #     # Append new data
+    #     existing_data.append(data_to_write)
+
+    #     # Write updated data back to JSON file
+    #     with open(json_file_name, 'w') as file:
+    #         json.dump(existing_data, file, indent=4)
+
+    #     time_retrieve = time_info[0]
+    #     run_time = time_retrieve + time_llm
+
+    #     time_log = ', '.join([
+    #         f'{name} {time_cost:.3f}'
+    #         for time_cost, name in zip(time_info, time_info_str)
+    #     ])
+
+    #     print_text(f'{info}_retrieve {time_log}\n', color='red')
+    #     print_text(
+    #         f'{info}: run_time {run_time:.3f}, retrieve {time_retrieve:.3f}, generate {time_llm:.3f}\n',
+    #         color='red')
+
+    #     print()
+        
+        
+
+
+    #     return response
 
     def run(self, questions, answers, select=None, checkanswer=None):
         if select:
