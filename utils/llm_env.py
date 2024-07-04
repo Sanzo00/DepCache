@@ -8,6 +8,26 @@ from llama_index.core import (
     ServiceContext,
     Settings,
 )
+from llama_index.core.base.response.schema import (
+    RESPONSE_TYPE,
+    PydanticResponse,
+    Response,
+    StreamingResponse,
+)
+from llama_index.core.schema import (
+    BaseNode,
+    MetadataMode,
+    NodeWithScore,
+    QueryBundle,
+)
+from llama_index.core.settings import (
+    Settings,
+    callback_manager_from_settings_or_context,
+    llm_from_settings_or_context,
+    prompt_helper_from_settings_or_context,
+)
+
+from llama_index.core.indices.prompt_helper import PromptHelper
 # from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from typing import List
 from llama_index.llms.ollama import Ollama
@@ -20,10 +40,14 @@ import numpy as np
 from utils.prompt import (
     command_keyword_extract_prompt,
     command_synonym_expand_prompt,
+    command_summarize_prompt,
+    command_summarize_prompt_graph,
     command_keyword_extract_prompt_template,
     command_synonym_expand_prompt_template,
     gemma_keyword_extract_prompt_template,
     gemma_synonym_expand_prompt_template,
+    command_summarize_prompt_template,
+    command_summarize_prompt_graph_template
 )
 
 from llama_index.core.indices.keyword_table.utils import (
@@ -154,12 +178,18 @@ class OllamaEnv(LLMEnv):
                               request_timeout=timeout,
                               base_url=base_url)
 
+        # self.prompt_helper = PromptHelper()
+
         if 'llama' in llm_mode_name:
             self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = command_synonym_expand_prompt_template
-
+            self.command_summarize_prompt_template = command_summarize_prompt_template
+            self.command_summarize_prompt_graph_template = command_summarize_prompt_graph_template
             self.keyword_extract_prompt = command_keyword_extract_prompt
             self.synonym_expand_prompt = command_synonym_expand_prompt
+            #summarize_prompt是VectorRAG的模板
+            self.summarize_prompt = command_summarize_prompt
+            self.summarize_prompt_graph = command_summarize_prompt_graph
         elif 'gemma' in llm_mode_name and 'instruct' in llm_mode_name:
             self.keyword_extract_prompt_template = gemma_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = gemma_synonym_expand_prompt_template
@@ -197,6 +227,9 @@ class OllamaEnv(LLMEnv):
             chunk_overlap=chunk_overlap,
             callback_manager=self.callback_manager)
 
+        self.prompt_helper = prompt_helper_from_settings_or_context(
+            Settings, self.service_context
+        )
         response = self.complete('who are you?')
         print_text(f"test llm model:\n {response}\n", color='red')
 
@@ -292,6 +325,50 @@ class OllamaEnv(LLMEnv):
         entities = [entity.capitalize() for entity in entities]
         print_text(str(entities) + "\n", color='green')
         return entities
+    
+    
+
+    def synthesize_generate(self,query, nodes:List[NodeWithScore],mode)-> RESPONSE_TYPE:
+
+        if len(nodes) == 0:
+                return Response("Empty Response")
+
+        if isinstance(query, str):
+            query = QueryBundle(query_str=query)
+        text_chunks=[
+                    n.node.get_content(metadata_mode=MetadataMode.LLM) for n in nodes
+                ]
+        # print(f"text_chunks:{text_chunks}")
+
+        combine_text = ""
+        if mode == "VectorRAG":
+            for i, text in enumerate(text_chunks):
+                # chunk_text = "helol"
+                # break
+                chunk_text = f"chunk_text{i}: {text}\n"
+                combine_text = combine_text+chunk_text
+            prompt = self.summarize_prompt.format(query = query,chunk_text = combine_text)
+        elif mode == "GraphRAG":
+            for i, text in enumerate(text_chunks):
+                combine_text = combine_text+text
+            prompt = self.summarize_prompt_graph.format(graph_data = combine_text,query = query)
+
+        elif mode == "HybridRAG":
+            # print(f"text_chunks:{text_chunks}")
+            # exit(0)
+            for i, text in enumerate(text_chunks):
+                combine_text = combine_text+text
+            prompt = self.summarize_prompt_graph.format(graph_data = combine_text,query = query)
+
+
+        print(f"prompt in synthesize_generate:{prompt}")
+
+        response = self.complete(prompt)
+
+
+        # repack_str = self.prompt_helper.repack(prompt,text_chunks)
+        
+        return response.text
 
 
 def test_ollama_generate_time(llm_env, num):
@@ -359,6 +436,9 @@ def test_ollama_response(llm_env):
     print(f'time: {time_end - time_start: .3f}')
 
 
+
+
+
 def test_get_entities():
     question = 'tell me about sanzo'
     keywrods = llm_env.extract_keyword(question=question, max_keywords=5)
@@ -367,6 +447,10 @@ def test_get_entities():
 
     entities = llm_env.get_entities(query_str=question, max_keywords=5)
     print(entities)
+
+
+
+
 
 
 if __name__ == '__main__':
@@ -400,6 +484,9 @@ if __name__ == '__main__':
         llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
 
     # test_ollama_generate_time(llm_env, 3)
-    test_get_entities()
+    # test_get_entities()
+    # query = "Tell me about the function of nephrons in the kidney and what recent discoveries have been made regarding their segmentation."
+    # nodes = "123"
+    # llm_env.synthesize_generate(query=query,nodes=nodes)
 
     # test_ollama_response(llm_env)

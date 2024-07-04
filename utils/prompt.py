@@ -36,6 +36,65 @@ llama_synonym_expand_prompt_template = PromptTemplate(
     prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
 )
 
+command_summarize_prompt = (
+    "A passage is provided below along with a user query. Summarize the passage concisely, capturing the main points "
+    "and essential details relevant to the query while avoiding unnecessary information. Ensure the summary is "
+    "clear and coherent.\n"
+    "Note, the result should be a single paragraph and should start with SUMMARY:\n"
+    "---------------------\n"
+    "query: {query}\n"
+    "---------------------\n"
+    "chunk_text:{chunk_text}"
+
+    # "SUMMARY: "
+)
+command_summarize_prompt_template = PromptTemplate(
+    command_summarize_prompt,
+    prompt_type=PromptType.SUMMARY,
+)
+
+command_summarize_prompt_graph = (
+    "You are an expert Q&A system that is trusted around the world. "
+    "Always answer the query using the provided context information, and not prior knowledge. "
+    "Some rules to follow:\n"
+    "1. Never directly reference the given context in your answer.\n"
+    "2. Avoid statements like 'Based on the context, ...' or 'The context information ...' or anything along those lines.\n"
+    "Context information is below.\n"
+    "---------------------\n"
+    "The following are knowledge sequences in max depth 2 in the form of directed graph like:\n"
+    "`subject -[predicate]->, object, <-[predicate_next_hop]-, object_next_hop ...` extracted based on key entities as subject:\n"
+    "---------------------\n"
+    "{graph_data}\n"
+    "---------------------\n"
+    "Given the context information and not prior knowledge, answer the query.\n"
+    "query: {query}\n"
+)
+
+command_summarize_prompt_graph_template = PromptTemplate(
+    command_summarize_prompt_graph,
+    prompt_type=PromptType.SUMMARY,
+)
+
+command_summarize_prompt_hybrid = (
+    "You are an expert Q&A system that is trusted around the world. "
+    "Always answer the query using the provided context information, and not prior knowledge. "
+    "Some rules to follow:\n"
+    "1. Never directly reference the given context in your answer.\n"
+    "2. Avoid statements like 'Based on the context, ...' or 'The context information ...' or anything along those lines.\n"
+    "Context information is below.\n"
+    "---------------------\n"
+    "The following are knowledge sequences in max depth 2 in the form of directed graph like:\n"
+    "`subject -[predicate]->, object, <-[predicate_next_hop]-, object_next_hop ...` extracted based on key entities as subject:\n"
+    "---------------------\n"
+    "{graph_data}\n"
+    "---------------------\n"
+    "Given the context information and not prior knowledge, answer the query.\n"
+    "query: {query}\n"
+)
+
+
+
+
 command_keyword_extract_prompt = (
     "A question is provided below. Given the question, extract up to {max_keywords} "
     "keywords from the text. Focus on extracting the keywords that we can use "
