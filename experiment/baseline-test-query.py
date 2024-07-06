@@ -18,31 +18,7 @@ from typing import List
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever, BaseRetriever
 from llama_index.core.utils import print_text
-from data.rgb_info import get_rgb_questions_answer
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    return labels
+from data.rgb_info import get_rgb_questions_answer, checkanswer
 
 
 def rag_query(

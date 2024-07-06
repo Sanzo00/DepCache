@@ -10,6 +10,7 @@ from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core import Document
 from rouge_score import rouge_scorer
 # from data.rgb_info import get_rgb_questions_answer
+from data.rgb_info import checkanswer
 
 from llama_index.core.schema import (
     # BaseNode,
@@ -390,30 +391,6 @@ class HybridRAG(RAG):
         )
 
         return combine_nodes
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    return labels
 
 
 # checkanswer for text generation

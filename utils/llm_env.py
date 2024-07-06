@@ -167,7 +167,7 @@ class OllamaEnv(LLMEnv):
                  chunk_overlap=20,
                  embed_batch_size=20,
                  device='cuda:0',
-                 timeout=30,
+                 timeout=100,
                  port=11434,
                  verbose=False):
 
