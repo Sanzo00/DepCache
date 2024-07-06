@@ -1,5 +1,3 @@
-import json
-import os
 from utils.llm_env import LLMEnv
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
@@ -10,7 +8,7 @@ from utils.pruning import simple_pruning
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core import Document
 from data.rgb_info import get_rgb_questions_answer
-
+import json
 from llama_index.core.schema import (
     # BaseNode,
     # MetadataMode,
@@ -19,8 +17,9 @@ from llama_index.core.schema import (
     TextNode,
 )
 
+import datetime
 import time
-
+from data.rgb_info import checkanswer
 
 class RAG:
 
@@ -30,6 +29,14 @@ class RAG:
         # questions = questions
         # self.llm_env = llm_env
         self.synthesizer = CompactAndRefine()
+        self.run_questions = []
+        self.run_answers = []
+        self.run_responses = []
+        self.run_labels = []
+        self.run_ids = []
+        self.run_retrieve_texts = []
+        self.is_save_results = False
+
 
     def preprocess(self, question):
         pass
@@ -44,22 +51,33 @@ class RAG:
         pass
 
     def run_one(self, id, question, answer, info, checkanswer=None):
+        self.run_ids.append(id)
+        self.run_questions.append(question)
+        self.run_answers.append(answer)
+
         nodes, time_info, time_info_str = self.retrieve(question)
+
+        nodes_text = [node.get_text() for node in nodes]
+        self.run_retrieve_texts.append(nodes_text)
+
         # print(f"nodes:{nodes}")
         # print(len(nodes))
         # exit(0)
         class_name = self.__class__.__name__
         print(f"class_name:{class_name}")
-        nodes_text = [node.get_text() for node in nodes]
+        # nodes_text = [node.get_text() for node in nodes]
         time_llm = -time.time()
-        response = self.llm_env.synthesize_generate(query = question,nodes = nodes,mode = class_name)
-        print(f"response:{response}")
+        response = self.llm_env.synthesize_generate(query=question,
+                                                    nodes=nodes,
+                                                    mode=class_name)
+        self.run_responses.append(response)
 
         print_text(f"{info}, quesition_{id}: {question}\n", color='green')
         print_text(f"{info}, answer_{id}: {answer}\n", color='green')
         if checkanswer:
             label = checkanswer(response, answer)
             print_text(f"{info}, label_{id}: {label}\n", color='green')
+            self.run_labels.append(label)
             response = label
 
         time_retrieve = time_info[0]
@@ -76,78 +94,34 @@ class RAG:
             color='red')
 
         print()
-
         return response
-    # def run_one(self, id, question, answer, info, checkanswer=None):
-    #     nodes, time_info, time_info_str = self.retrieve(question)
-    #     # print(nodes)
-    #     # print(len(nodes))
-    #     # exit(0)
-    #     nodes_text = [node.get_text() for node in nodes]
-    #     time_llm = -time.time()
-    #     response = self.llm_env.synthesize_generate(query = question,nodes = nodes)
-    #     print(f"response:{response}")
-    #     exit(0)
-    #     # response = self.synthesizer.synthesize(question, nodes).response
-    #     time_llm += time.time()
 
-    #     generate = response
 
-    #     print_text(f"{info}, quesition_{id}: {question}\n", color='green')
-    #     print_text(f"{info}, answer_{id}: {answer}\n", color='green')
-    #     print_text(f"{info}, response_{id}: {response}\n", color='green')
-    #     if checkanswer:
-    #         label = checkanswer(response, answer)
-    #         print_text(f"{info}, label_{id}: {label}\n", color='green')
-    #         response = label
+    def save_results(self, save_file):
+        if self.is_save_results:
+            return None
 
-    #     # Prepare data to write to JSON file
-    #     data_to_write = {
-    #         'id': id,
-    #         'question': question,
-    #         'answer': answer,
-    #         'response': generate,
-    #         'nodes_text': nodes_text,
-    #         'label':response
-    #     }
+        if len(self.run_labels) == 0:
+            self.run_labels = [[] for _ in len(self.run_questions)]
 
-    #     # Get class name and create JSON file name
-    #     class_name = self.__class__.__name__
-    #     json_file_name = f"{class_name}7b.json"
-
-    #     # Check if file exists and read existing data
-    #     if os.path.exists(json_file_name):
-    #         with open(json_file_name, 'r') as file:
-    #             existing_data = json.load(file)
-    #     else:
-    #         existing_data = []
-
-    #     # Append new data
-    #     existing_data.append(data_to_write)
-
-    #     # Write updated data back to JSON file
-    #     with open(json_file_name, 'w') as file:
-    #         json.dump(existing_data, file, indent=4)
-
-    #     time_retrieve = time_info[0]
-    #     run_time = time_retrieve + time_llm
-
-    #     time_log = ', '.join([
-    #         f'{name} {time_cost:.3f}'
-    #         for time_cost, name in zip(time_info, time_info_str)
-    #     ])
-
-    #     print_text(f'{info}_retrieve {time_log}\n', color='red')
-    #     print_text(
-    #         f'{info}: run_time {run_time:.3f}, retrieve {time_retrieve:.3f}, generate {time_llm:.3f}\n',
-    #         color='red')
-
-    #     print()
+        results = []
+        for i in range(len(self.run_questions)):
+            data_dict = {
+                'id': self.run_ids[i],
+                'question': self.run_questions[i],
+                'answer': self.run_answers[i],
+                'response': self.run_responses[i],
+                'label': self.run_labels[i],
+                'retrieve_text': self.run_retrieve_texts[i]
+            }
+            results.append(data_dict)
         
-        
+        with open(save_file, 'w') as file:
+            json.dump(results, file, indent=2)
+        print(f"save rag result to {save_file}\n")
+        self.is_save_results = True
+        return results
 
-
-    #     return response
 
     def run(self, questions, answers, select=None, checkanswer=None):
         if select:
@@ -469,90 +443,50 @@ class HybridRAG(RAG):
         return combine_nodes
 
 
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    return labels
-
-
 if __name__ == '__main__':
-
-    # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
-    # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
-    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11435, timeout=200)
+    # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11434)
+    # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434)
+    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11434)
 
     db_name = 'rgb'
 
-    # print(questions)
-    # print(answers)
-    # print(len(questions), len(answers))
-
-    graph_retrieve_limit = 30
 
     graph_db = NebulaDB(db_name)
-    # graph_rag = GraphRAG(graph_db=graph_db,
-    #                      questions=questions,
-    #                      llm_env=llm_env,
-    #                      limit=graph_retrieve_limit)
+    vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
 
+    vector_rag = VectorRAG(vector_db=vector_db, llm_env=llm_env)
     graph_rag = GraphRAG(graph_db=graph_db,
                          llm_env=llm_env,
                          limit=-1,
                          pruning=30)
-
-    vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
-    vector_rag = VectorRAG(vector_db=vector_db, llm_env=llm_env)
-
     hybrid_rag = HybridRAG(vector_rag=vector_rag,
                            graph_rag=graph_rag,
                            llm_env=llm_env,
                            combine_mode='OR')
 
-    # questions = [
-    #     "The genre of the drama 'Good Sam' is what?",
-    #     "Who won the 2022 Citrus Bowl?",
-    # "Tell me about Lebron James?",
-    # ]
-
-    # vector_F_kg_T = sorted([161, 68, 230, 169, 138, 201, 45, 209, 86, 57, 127, 191])
-    # vector_F_kg_F_vector_kg_T = sorted([10, 204, 13, 82, 149, 247, 61])
-
-    vector_F_kg_T = sorted([140, 161, 204, 241, 253])
-    vector_F_kg_T = sorted([140])
-    vector_F_kg_F_hybrid_T = sorted(
-        [10, 24, 127, 131, 143, 149, 247, 288, 296])
-    print(vector_F_kg_T)
-    print(vector_F_kg_F_hybrid_T)
-
     questions, answers = get_rgb_questions_answer()
 
-    graph_rag.run(questions,
-                  answers,
-                  select=vector_F_kg_T,
-                  checkanswer=checkanswer)
-    vector_rag.run(questions,
-                   answers,
-                   select=vector_F_kg_T,
-                   checkanswer=checkanswer)
-    hybrid_rag.run(questions,
-                   answers,
-                   select=vector_F_kg_T,
-                   checkanswer=checkanswer)
+    for id in range(0, 1):
+        graph_rag.run_one(id,
+                            questions[id],
+                            answers[id],
+                            "graph_rag",
+                            checkanswer=checkanswer)
+        vector_rag.run_one(id,
+                            questions[id],
+                            answers[id],
+                            "vector_rag",
+                            checkanswer=checkanswer)
+        hybrid_rag.run_one(id,
+                            questions[id],
+                            answers[id],
+                            "hybrid_rag",
+                            checkanswer=checkanswer)
+
+    
+    current_datetime = datetime.datetime.now()
+    datetime_string = current_datetime.strftime("%Y-%m-%d_%H-%M-%S")
+
+    graph_rag.save_results(f'./log/graph_rag-{datetime_string}.log')
+    vector_rag.save_results(f'./log/vector_rag-{datetime_string}.log')
+    hybrid_rag.save_results(f'./log/hybrid_rag-{datetime_string}.log')

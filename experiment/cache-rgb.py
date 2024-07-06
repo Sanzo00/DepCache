@@ -37,6 +37,7 @@ import argparse
 # import numpy as np
 
 from utils.base import file_exist
+from data.rgb_info import checkanswer
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
@@ -118,35 +119,6 @@ class CustomRetriever(BaseRetriever):
         combine_nodes = self.knowledge_conbine(vector_nodes, kg_nodes)
 
         return combine_nodes
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    if verbose:
-        print_text(
-            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
-            color='yellow')
-
-    return labels
 
 
 def multi_rag_query(llm_env,

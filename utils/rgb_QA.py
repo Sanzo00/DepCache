@@ -3,40 +3,11 @@ from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
 # from llama_index.core.utils import print_text
 from utils.rag import VectorRAG, GraphRAG, HybridRAG
-from data.rgb_info import get_rgb_questions_answer
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    return labels
-
-
-def get_accuracy(labels):
-    tt = 0
-    for label in labels:
-        if 0 not in label and 1 in label:
-            tt += 1
-    return tt / len(labels)
-
+from data.rgb_info import (
+    get_rgb_questions_answer,
+    checkanswer,
+    get_accuracy,
+)
 
 if __name__ == '__main__':
 

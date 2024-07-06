@@ -1,6 +1,6 @@
 from llama_index.core.prompts.base import PromptTemplate
 from llama_index.core.prompts.prompt_type import PromptType
-from litellm import completion
+# from litellm import completion
 # from utils.llm_env import OllamaEnv
 
 llama_keyword_extract_prompt = (
@@ -205,41 +205,42 @@ gemma_keyword_extract_prompt_template = PromptTemplate(
 )
 
 
-def kg_prompt():
+# def kg_prompt():
 
-    text = "old king cole was a merry old soul, and a merry old soul was he; He called for his pipe, and he called for his bowl, And he called for his fiddlers three. Every fiddler he had a fiddle, And a very fine fiddle had he; Oh, there's none so rare, as can compare, With King Cole and his fiddlers three."
+#     text = "old king cole was a merry old soul, and a merry old soul was he; He called for his pipe, and he called for his bowl, And he called for his fiddlers three. Every fiddler he had a fiddle, And a very fine fiddle had he; Oh, there's none so rare, as can compare, With King Cole and his fiddlers three."
 
-    messages = [{
-        "role": "user",
-        "content": f"{text}"
-    }, {
-        "role":
-        "system",
-        "content":
-        """
-                    You are an AI expert specializing in knowledge graph creation with the goal of capturing relationships based on a given input or request.
-                    Based on the user input in various forms such as paragraph, email, text files, and more.
-                    Your task is to create a knowledge graph based on the input.
-                    Nodes must have a label parameter. where the label is a direct word or phrase from the input.
-                    Edges must also have a label parameter, where the label is a direct word or phrase from the input.
-                    Response only with JSON in a format where we can jsonify in python and feed directly into  cy.add(data); to display a graph on the front-end.
-                    Make sure the target and source of edges match an existing node.
-                    Do not include the markdown triple quotes above and below the JSON, jump straight into it with a curly bracket.
-                    """
-    }]
+#     messages = [{
+#         "role": "user",
+#         "content": f"{text}"
+#     }, {
+#         "role":
+#         "system",
+#         "content":
+#         """
+#                     You are an AI expert specializing in knowledge graph creation with the goal of capturing relationships based on a given input or request.
+#                     Based on the user input in various forms such as paragraph, email, text files, and more.
+#                     Your task is to create a knowledge graph based on the input.
+#                     Nodes must have a label parameter. where the label is a direct word or phrase from the input.
+#                     Edges must also have a label parameter, where the label is a direct word or phrase from the input.
+#                     Response only with JSON in a format where we can jsonify in python and feed directly into  cy.add(data); to display a graph on the front-end.
+#                     Make sure the target and source of edges match an existing node.
+#                     Do not include the markdown triple quotes above and below the JSON, jump straight into it with a curly bracket.
+#                     """
+#     }]
 
-    response = completion(model="ollama/llama3:8b",
-                          messages=[{
-                              "content": "respond in 20 words. who are you?",
-                              "role": "user"
-                          }],
-                          api_base="http://localhost:11435")
+#     response = completion(model="ollama/llama3:8b",
+#                           messages=[{
+#                               "content": "respond in 20 words. who are you?",
+#                               "role": "user"
+#                           }],
+#                           api_base="http://localhost:11435")
 
-    print(response)
+#     print(response)
 
 
 if __name__ == '__main__':
     # llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
     # llm_env = OllamaEnv(llm_mode_name='llama3:8b', 11435)
 
-    kg_prompt()
+    # kg_prompt()
+    pass
