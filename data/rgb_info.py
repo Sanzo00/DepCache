@@ -7,7 +7,17 @@ from data.paths import RGB_DATAPATH
 from llama_index.core.utils import print_text
 
 
+def get_rgb_instances(data_file):
+    assert file_exist(data_file), f"{data_file} not exist!"
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
+    return instances
+
+
 def get_rgb_docs(data_file):
+    assert file_exist(data_file), f"{data_file} not exist!"
     instances = []
     with open(data_file, 'r') as f:
         for line in f:
@@ -36,8 +46,9 @@ def get_rgb_questions_answer():
     # read rgb data
     questions = []
     answers = []
-    with open(rgb_data_path, 'r') as f:
+    with open(data_file, 'r') as f:
         for line in f:
+            print(json.loads(line).keys())
             questions.append(json.loads(line)['query'])
             answers.append(json.loads(line)['answer'])
     return questions, answers
@@ -72,12 +83,31 @@ def checkanswer(prediction, ground_truth, verbose=False):
     return labels
 
 
-def get_accuracy(labels):
+def get_accuracy(labels, info=None):
     tt = 0
     for label in labels:
         if 0 not in label and 1 in label:
             tt += 1
-    return tt / len(labels)
+    acc = tt / len(labels)
+
+    if info:
+        print_text(f"{info} accuracy {acc}\n", color='green')
+
+    return acc
+
+
+def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
+    print(data_file)
+    assert file_exist(data_file), f"{data_file} not exist!"
+    results = {arg: [] for arg in args}
+
+    with open(data_file, 'r') as f:
+        for line in f:
+            line_data = json.loads(line)
+            for arg in args:
+                results[arg].append(line_data.get(arg, None))
+
+    return [results[arg] for arg in args]
 
 
 if __name__ == '__main__':

@@ -8,7 +8,6 @@ from database.milvus import MilvusDB
 from utils.llm_env import OpenAIEnv
 from utils.llm_env import OllamaEnv
 # from utils.extract import extract_triplets
-
 from llama_index.core.utils import print_text
 # from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
@@ -35,6 +34,7 @@ from knowledge.cache import SimilarCache
 import argparse
 # import multiprocessing
 # import numpy as np
+from data.rgb_info import (checkanswer, get_accuracy)
 
 
 class CustomRetriever(BaseRetriever):
@@ -108,35 +108,6 @@ class CustomRetriever(BaseRetriever):
         return combine_nodes
 
 
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    if verbose:
-        print_text(
-            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
-            color='yellow')
-
-    return labels
-
-
 def multi_rag_query(llm_env,
                     questions,
                     query_engines,
@@ -190,21 +161,6 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
 
     return answer.response
 
-
-def get_accuracy(results):
-    tt = 0
-    for i in results:
-        label = i['label']
-        if 0 not in label and 1 in label:
-            tt += 1
-    return tt / len(results)
-
-
-# from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-# embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-# def get_embedding(query_str, embed_model):
-#     embedding = embed_model.get_text_embedding(query_str)
-#     return embedding
 
 if __name__ == '__main__':
 

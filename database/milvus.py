@@ -4,7 +4,7 @@ from typing import (
     # Optional, Dict,
     List)
 from llama_index.core.utils import print_text
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from utils.llm_env import EmbeddingEnv
 
 from llama_index.core import (
     VectorStoreIndex,
@@ -96,7 +96,7 @@ class MilvusDB:
         self.index = None
         self.retriever = None
 
-        connections.connect("default", host="localhost", port="19530")
+        connections.connect("default", host="localhost", port=server_port)
 
         if store:
             self.init_store()
@@ -188,7 +188,7 @@ class MilvusDB:
         ret = self.client.drop_collection(self.collection_name)
         return ret
 
-    def create(self):
+    def create(self, consistency_level="Session"):
 
         # connections.connect("default", host="localhost", port="19530")
 
@@ -218,9 +218,15 @@ class MilvusDB:
             False
         }
 
-        self.client.create_collection(self.collection_name,
-                                      fields,
-                                      consistency_level="Strong")
+        self.client.create_collection(
+            self.collection_name,
+            fields,
+            consistency_level=consistency_level
+            #   "Strong"
+            #   Bounded
+            #   Eventually
+            #   "Session"
+        )
 
         index = {
             "index_type": "IVF_FLAT",
@@ -241,7 +247,8 @@ class MilvusDB:
 
         # print('has', self.client.has_collection(self.collection_name))
 
-        self.db = Collection(self.collection_name, consistency_level="Strong")
+        # self.db = Collection(self.collection_name, consistency_level=consistency_level)
+        self.db = Collection(self.collection_name)
         self.db.load()
 
     def process_docs(self, documents, data_dir='./storage_vector', cache=True):
@@ -344,8 +351,7 @@ def test_retrieve_nodes(db_name):
 
     question = "Tell me about Lebron James?"
 
-    embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-
+    embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
     embedding = embed_model.get_text_embedding(question)
 
     # vector_index = vector_db.get_vector_index()

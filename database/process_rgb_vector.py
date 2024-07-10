@@ -5,15 +5,15 @@ from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
 from database.neo4jdb import Neo4jVectorDB
 
-from llama_index.core import Document
-
 from llama_index.core import (
-    VectorStoreIndex, )
+    VectorStoreIndex,
+    Document,
+)
 from data.rgb_info import get_rgb_docs
 
 
 def process_milvus_data(docs, db_name):
-    milvus_db = MilvusDB(db_name, 1024, overwrite=False, store=True)
+    milvus_db = MilvusDB(db_name, 1024, overwrite=True, store=True)
 
     storage_context = milvus_db.get_storage_context()
 
@@ -69,20 +69,23 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print(args)
 
-    llm = OllamaEnv('llama3:8b',
+    llm = OllamaEnv('llama2:7b',
                     'BAAI/bge-large-en-v1.5',
                     chunk_size=512,
                     chunk_overlap=20,
                     embed_batch_size=10,
-                    device='cuda:3',
-                    port=11435)
+                    device='cuda:0',
+                    port=11434)
 
     home_dir = os.path.expanduser("~")
     rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
+    rgb_data_path = os.path.join(home_dir,
+                                 "/home/hdd/dataset/kg-data/rgb/en.json")
+
     db_name = args.db
 
     rgb_docs = get_rgb_docs(data_file=rgb_data_path)
     print(f'all_rgb_docs: {len(rgb_docs)}')
 
-    # process_milvus_data(rgb_docs, db_name)
-    process_neo4j_data(rgb_docs)
+    process_milvus_data(rgb_docs, db_name)
+    # process_neo4j_data(rgb_docs)

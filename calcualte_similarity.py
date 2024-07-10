@@ -1,53 +1,9 @@
-import logging
-import sys
 import json
 import numpy as np
-
-# from llama_index.core import (
-#     download_loader,
-#     load_index_from_storage,
-#     VectorStoreIndex,
-#     KnowledgeGraphIndex,
-#     StorageContext,
-#     ServiceContext,
-#     SimpleKeywordTableIndex,
-# )
-
-# from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv
-
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-
-# from collections import OrderedDict
+from utils.llm_env import EmbeddingEnv
 import random
 
-embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-
-
-def get_embedding(query_str):
-    embedding = embed_model.get_text_embedding(query_str)
-    # embedding = [1,2,3,4]
-    return embedding
-
-
-def calculate_similarity(query1, query2):
-    # 获取两个查询的嵌入向量
-    embedding1 = get_embedding(query1)
-    embedding2 = get_embedding(query2)
-
-    # 计算向量的点积
-    dot_product = np.dot(embedding1, embedding2)
-
-    # 计算向量的欧几里得范数（长度）
-    norm1 = np.linalg.norm(embedding1)
-    norm2 = np.linalg.norm(embedding2)
-
-    # 计算余弦相似度
-    similarity = dot_product / (norm1 * norm2)
-
-    similarity_rounded = round(similarity, 6)
-
-    return similarity_rounded
+embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
 
 
 def get_querylist(file_path):
@@ -67,6 +23,32 @@ def get_querylist(file_path):
 
     print(f"Unique queries ({len(query_list)}):")
     return query_list
+
+
+def get_embedding(query_str):
+    embedding = embed_model.get_text_embedding(query_str)
+    # embedding = [1,2,3,4]
+    return embedding
+
+
+def calculate_similarity(query1, query2):
+    # 获取两个查询的嵌入向量
+    embedding1 = embed_model.get_embedding(query1)
+    embedding2 = embed_model.get_embedding(query2)
+
+    # 计算向量的点积
+    dot_product = np.dot(embedding1, embedding2)
+
+    # 计算向量的欧几里得范数（长度）
+    norm1 = np.linalg.norm(embedding1)
+    norm2 = np.linalg.norm(embedding2)
+
+    # 计算余弦相似度
+    similarity = dot_product / (norm1 * norm2)
+
+    similarity_rounded = round(similarity, 6)
+
+    return similarity_rounded
 
 
 def calculate_similarity_matrix(query_set):
@@ -92,29 +74,20 @@ def save_similarity_matrix_txt(matrix, file_path):
     np.savetxt(file_path, matrix, fmt='%0.6f')
 
 
-def generate_base_query(query):
-    logging.basicConfig(stream=sys.stdout, level=logging.INFO)
-    openai_env = OpenAIEnv()
-    llm = openai_env.llm
-    # for i in range(length):
-    #     print(query_list[i])
-    template = (
+def generate_new_quesiton(question, llm):
+    prompt_template = (
         "I will provide you with a question, and I would like you to generate one similar question based on the topic or theme of the original question. The similar question should be varied in wording but maintain the core focus of the original question. \n"
         "here is an example\n"
         "Original Question: What are the health benefits of eating apples?\n"
         "Similar Questions:\n"
         "How does consuming apples affect your health?"
         "\n---------------------\n"
-        "This is my original question:{origin}\n")
+        "This is my original question:{question}\n")
 
     # origin = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
-    origin = query
-    prompt = template.format(origin=origin)
-    answer = llm.complete(prompt).text
-    print("llm answer:" + answer)
-    # similar_query = extract_question(answer)
-    # print("extract_question:"+similar_query)
-    return answer
+    prompt = prompt_template.format(question=question)
+    response = llm.complete(prompt).text
+    return response
 
 
 def extract_question(answer_text):
@@ -146,9 +119,6 @@ def load_json_objects(file_path):
     return data
 
 
-# 使用修改后的加载函数
-
-
 def generate_to_dataset(query_list, ratio, file_path, new_file_path):
     if (ratio >= 1):
         print("ratio must be range(0,1)")
@@ -157,13 +127,13 @@ def generate_to_dataset(query_list, ratio, file_path, new_file_path):
         data = load_json_objects(file_path)
 
     length = len(query_list)
-    num = int((ratio * length) / (1 - ratio))
+    # num = int((ratio * length) / (1 - ratio))
     new_data = []
     for i in range(10):
         random_number = random.randint(0, length - 1)
         print("rand id:", random_number)
         original_instance = data[random_number]
-        new_query = generate_base_query(query_list[random_number])
+        new_query = generate_new_quesiton(query_list[random_number])
         similar_query = extract_question(new_query)
 
         # 创建一个新的元素，除了query部分不同，其他与原始实例相同
@@ -188,14 +158,27 @@ if __name__ == '__main__':
     # query2 = "What is the release date for the 'Carole King & James Taylor: Just Call Out My Name' premiere?"
     # similarity_score = calculate_similarity(query1, query2)
     # print(f"The cosine similarity between the queries is: {similarity_score}")
-    file_path = './data/stroage_query/en.json'
-    new_file_path = './data/stroage_query/new_en.json'
+    file_path = '/home/hdd/dataset/kg-data/rgb/en.json'
+    new_file_path = '/home/hdd/dataset/kg-data/rgb/new_en.json'
     query_list = get_querylist(file_path)
+
+    query_list = [
+        'How much did Avatar: The Way of Water earn in its debut weekend at U.S.?',
+        'When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?',
+        'What movie won the Oscar for Best Animated Film in 2023?',
+        'Who discovered asteroid 2022 YG?',
+        'Which team won the Peach Bowl 2022?',
+        'Which team won the 2023 Desert Hockey Classic?',
+        'What is the price of Microsoft 365 Basic per month?',
+    ]
+
+    print(query_list)
+
     # for i in range(10):
     #     print(query_list[i])
     # similarity_matrix = calculate_similarity_matrix(query_set)
     # print(f"Similarity matrix shape: {similarity_matrix.shape}")
     # save_similarity_matrix_txt(similarity_matrix, 'similarity_matrix.txt')
     # print("Similarity matrix saved as similarity_matrix.txt.")
-    # generate_base_query(query_list)
+    # generate_new_quesiton(query_list)
     generate_to_dataset(query_list, 0.25, file_path, new_file_path)
