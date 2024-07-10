@@ -1,6 +1,14 @@
 import os
 import re
 
+import datetime
+
+
+def get_date_now():
+    current_datetime = datetime.datetime.now()
+    datetime_string = current_datetime.strftime("%Y-%m-%d_%H-%M-%S")
+    return datetime_string
+
 
 def is_file_processed(log_file, doc_id):
     if not os.path.exists(log_file):

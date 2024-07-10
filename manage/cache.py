@@ -1,6 +1,6 @@
 from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from utils.llm_env import EmbeddingEnv
 from collections import OrderedDict
 from llama_index.core.utils import print_text
 import time
@@ -55,6 +55,49 @@ class Cache:
         return self.hit / (self.miss + self.hit) if self.hit > 0 else 0
 
 
+class EmbedCache:
+
+    def __init__(self,
+                 db_name='EmbedCache',
+                 embed_name="BAAI/bge-large-en-v1.5",
+                 verbose=False):
+        self.embed_model = EmbeddingEnv(embed_name=embed_name)
+        self.cache = MilvusDB(db_name,
+                              1024,
+                              overwrite=True,
+                              metric='COSINE',
+                              verbose=False)
+        self.cache.create(consistency_level="Session")
+        self.verbose = verbose
+        #   "Strong"
+        #   Bounded
+        #   Eventually
+        #   "Session"
+
+    def get_embedding(self, query):
+        time_cost = -time.time()
+        ret = self.embed_model.get_embedding(query)
+        time_cost += time.time()
+        if self.verbose:
+            print(f"EmbedCache embedding cost {time_cost:.3f}s.")
+        return ret
+
+    def search(self, query_embedding, limit=3):
+        time_cost = -time.time()
+        ids, distances = self.cache.search([query_embedding], limit=limit)
+        time_cost += time.time()
+        if self.verbose:
+            print(f"EmbedCache search embedding cost {time_cost:.3f}s.")
+        return (ids, distances)
+
+    def insert(self, id, query_embedding):
+        time_cost = -time.time()
+        self.cache.insert([[id], [query_embedding]])
+        time_cost += time.time()
+        if self.verbose:
+            print(f"EmbedCache insert embedding cost {time_cost:.3f}s.")
+
+
 class VectorCache(Cache):
 
     def __init__(self,
@@ -66,8 +109,7 @@ class VectorCache(Cache):
                  capacity=100):
         super().__init__(capacity=capacity)
         self.db_name = cache_name
-        self.embed_model = HuggingFaceEmbedding(
-            model_name="BAAI/bge-large-en-v1.5")
+        self.embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
         self.embed_dim = 1024
         self.verbose = verbose
         # mapping the query_id to embedding
@@ -95,7 +137,7 @@ class VectorCache(Cache):
         )
 
     def get_embedding(self, query):
-        return self.embed_model.get_text_embedding(query)
+        return self.embed_model.get_embedding(query)
 
     def cache_miss(self, query, query_embedding):
         if self.verbose:
@@ -119,17 +161,19 @@ class VectorCache(Cache):
             print(f'insert query ({self.id}, {query}) in vector cache')
 
         self.id += 1
-
         return nodes
 
     def get(self, query_embedding):
+        return self.get_with_threshold(self, query_embedding, self.threshold)
+
+    def get_with_threshold(self, query_embedding, threshold):
         ids, distances = self.cache_index.search([query_embedding], limit=1)
         assert len(ids) == len(distances)
 
         if self.verbose:
             print(f'ids: {ids}, distances: {distances}')
 
-        if len(ids) == 0 or distances[0] < self.threshold:
+        if len(ids) == 0 or distances[0] < threshold:
             return []
 
         id, distance = ids[0], distances[0]
@@ -484,6 +528,21 @@ def test_vector_cache():
             vector_cache.cache_miss(query, embedding)
 
 
+def test_embedding_cache():
+    # from utils.llm_env import OllamaEnv
+    # OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+
+    vector_cache = EmbedCache(verbose=True)
+
+    query_list = ["hello world", "hello 123", 'good bye', 'hello world']
+
+    for i, query in enumerate(query_list):
+        embedding = vector_cache.get_embedding(query)
+        ret = vector_cache.search(embedding, limit=2)
+        print(ret)
+        vector_cache.insert(id=i, query_embedding=embedding)
+
+
 def test_kg_cache():
     kg_cache = KGCache('test', verbose=True)
     query_list = ["tell me about James", "Tell me about Lebron James"]
@@ -549,8 +608,9 @@ if __name__ == '__main__':
     model_name = 'gemma:2b'
 
     # test_keyword_synonyms()
-    test_keyword_multi_synonyms()
+    # test_keyword_multi_synonyms()
     # test_vector_cache()
+    test_embedding_cache()
     # test_get_relmap()
     # test_kg_cache()
 

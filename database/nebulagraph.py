@@ -39,12 +39,10 @@ from llama_index.core.schema import (
 from llama_index.core.retrievers import (
     KnowledgeGraphRAGRetriever, )
 
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from utils.extract_subgraph import filter_pr_rels
 from utils.pruning import simple_pruning
 
 fmt = "\n=== {:30} ===\n"
-embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5")
 
 
 class NebulaClient:
@@ -328,12 +326,46 @@ class NebulaDB:
             entities: List[str]) -> Tuple[List[str], Optional[Dict[Any, Any]]]:
         return self.retriever._get_knowledge_sequence(entities)
 
-    def _build_nodes(
+    def build_nodes(
             self,
             knowledge_sequence: List[str],
             rel_map: Optional[Dict[Any, Any]] = None) -> List[NodeWithScore]:
+        if len(knowledge_sequence) == 0:
+            print_text("> No knowledge sequence extracted from entities.\n",
+                       color='red')
+            return []
 
-        return self.retriever._build_nodes(knowledge_sequence, rel_map)
+        _new_line_char = ", "
+        context_string = (
+            # f"The following are knowledge sequence in max depth"
+            # f" {self._graph_traversal_depth} "
+            # f"in the form of directed graph like:\n"
+            # f"`subject -[predicate]->, object, <-[predicate_next_hop]-,"
+            # f" object_next_hop ...`"
+            # f" extracted based on key entities as subject:\n"
+            # f"{_new_line_char.join(knowledge_sequence)}"
+            f"{_new_line_char.join(knowledge_sequence)}")
+
+        if self.verbose:
+            print_text(f"Graph RAG context:\n{context_string}\n", color="blue")
+
+        rel_node_info = {
+            "kg_rel_map": rel_map,
+            "kg_rel_text": knowledge_sequence,
+        }
+        metadata_keys = ["kg_rel_map", "kg_rel_text"]
+
+        if self.graph_schema != "":
+            rel_node_info["kg_schema"] = {"schema": self.graph_schema}
+            metadata_keys.append("kg_schema")
+        node = NodeWithScore(node=TextNode(
+            text=context_string,
+            score=1.0,
+            metadata=rel_node_info,
+            excluded_embed_metadata_keys=metadata_keys,
+            excluded_llm_metadata_keys=metadata_keys,
+        ))
+        return [node]
 
     def get_knowledge_sequence(self, rel_map):
         knowledge_sequence = []
@@ -382,41 +414,6 @@ class NebulaDB:
             clean_seq = [self.clean_sequence(seq) for seq in sequences]
             clean_rel_map[clean_ent] = clean_seq
         return clean_rel_map
-
-    def build_nodes(self,
-                    rel_map,
-                    knowledge_sequence,
-                    depth=2) -> List[NodeWithScore]:
-        """Build nodes from knowledge sequence."""
-        new_line_char = "\n"
-        context_string = (
-            f"The following are knowledge sequence in max depth"
-            f" {depth} "
-            f"in the form of directed graph like:\n"
-            f"`subject -[predicate]->, object, <-[predicate_next_hop]-,"
-            f" object_next_hop ...`"
-            f" extracted based on key entities as subject:\n"
-            f"{new_line_char.join(knowledge_sequence)}")
-        if self.verbose:
-            print_text(f"Graph RAG context:\n{context_string}\n", color="blue")
-
-        rel_node_info = {
-            "kg_rel_map": rel_map,
-            "kg_rel_text": knowledge_sequence,
-        }
-        metadata_keys = ["kg_rel_map", "kg_rel_text"]
-
-        if self.graph_schema != "":
-            rel_node_info["kg_schema"] = {"schema": self.graph_schema}
-            metadata_keys.append("kg_schema")
-        node = NodeWithScore(node=TextNode(
-            text=context_string,
-            score=1.0,
-            metadata=rel_node_info,
-            excluded_embed_metadata_keys=metadata_keys,
-            excluded_llm_metadata_keys=metadata_keys,
-        ))
-        return [node]
 
     def drop(self):
         self.client.drop_space(self.space_name)

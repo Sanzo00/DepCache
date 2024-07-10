@@ -1,42 +1,83 @@
+import argparse
 from database.nebulagraph import NebulaDB
 from database.milvus import MilvusDB
 from utils.llm_env import OllamaEnv
 # from llama_index.core.utils import print_text
 from utils.rag import VectorRAG, GraphRAG, HybridRAG
+from utils.base import get_date_now
 from data.rgb_info import (
-    get_rgb_questions_answer,
+    # get_rgb_questions_answer,
     checkanswer,
-    get_accuracy,
+    # get_accuracy,
+    get_rgb_info,
 )
+
+from utils.llm_env import VllmEnv
 
 if __name__ == '__main__':
 
-    # llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11435)
-    # llm_env = OllamaEnv(llm_mode_name='llama3:70b', port=11434, timeout=200)
-    llm_env = OllamaEnv(llm_mode_name='llama2:7b', port=11434, timeout=200)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--llm',
+                        default='llama3:8b',
+                        type=str,
+                        help='llm, e.g. (llama2:7b, llama2:13b...)',
+                        required=True)
 
-    db_name = 'rgb'
+    parser.add_argument(
+        '--port',
+        default=11434,
+        type=int,
+        help='ollama serve port',
+    )
 
-    # questions = [
-    #     "The genre of the drama 'Good Sam' is what?",
-    #     "Who won the 2022 Citrus Bowl?",
-    # "Tell me about Lebron James?",
-    # ]
+    parser.add_argument(
+        '--db',
+        default='rgb',
+        type=str,
+    )
 
-    # vector_F_kg_T = sorted([161, 68, 230, 169, 138, 201, 45, 209, 86, 57, 127, 191])
-    # vector_F_kg_F_vector_kg_T = sorted([10, 204, 13, 82, 149, 247, 61])
+    parser.add_argument(
+        '--idx',
+        default=None,
+        type=int,
+    )
 
-    vector_F_kg_T = sorted([140, 161, 204, 241, 253])
-    vector_F_kg_F_hybrid_T = sorted(
-        [10, 24, 127, 131, 143, 149, 247, 288, 296])
-    print(vector_F_kg_T)
-    print(vector_F_kg_F_hybrid_T)
+    parser.add_argument('--enable_reuse', action='store_true', help='')
+    parser.add_argument('--enable_prefix', action='store_true', help='')
 
-    questions, answers = get_rgb_questions_answer()
+    args = parser.parse_args()
 
-    # print(questions)
-    # print(answers)
-    # print(len(questions), len(answers))
+    db_name = args.db
+
+    if 'vllm_' in args.llm:
+        # os.environ["CUDA_VISIBLE_DEVICES"] = "3"
+        # os.environ["VLLM_LOGGING_LEVEL"] = "WARN"
+        llm_env = VllmEnv(
+            llm_mode_name=args.llm,
+            #   max_tokens=2048,
+            max_tokens=100,
+            tensor_parallel=1,
+            enable_reuse=args.enable_reuse,
+            enable_prefix=args.enable_prefix,
+            memory_utilization=0.7,
+            logging_level='WARN',
+            cuda_visible_devices="0")
+    else:
+        llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
+
+    data_file = '/home/hdd/dataset/kg-data/rgb/en_generate.json'
+
+    # Example usage:
+    questions, answers, ids = get_rgb_info('query',
+                                           'answer',
+                                           'id',
+                                           data_file=data_file)
+
+    if args.idx:
+        questions, answers, ids = questions[0:args.idx], answers[
+            0:args.idx], ids[0:args.idx]
+
+    print(f'questions: {len(questions)}, answers: {len(answers)}')
 
     graph_retrieve_limit = 30
 
@@ -46,54 +87,51 @@ if __name__ == '__main__':
     #                      llm_env=llm_env,
     #                      limit=graph_retrieve_limit)
 
-    graph_rag = GraphRAG(graph_db=graph_db,
-                         llm_env=llm_env,
-                         limit=-1,
-                         pruning=30)
+    graph_rag = GraphRAG(
+        graph_db=graph_db,
+        llm_env=llm_env,
+        limit=-1,
+        pruning=30,
+        checkanswer=checkanswer,
+    )
 
-    vector_db = MilvusDB(db_name, llm_env.dim, store=True, retriever=True)
-    vector_rag = VectorRAG(vector_db=vector_db, llm_env=llm_env)
+    vector_db = MilvusDB(db_name,
+                         llm_env.dim,
+                         store=True,
+                         retriever=True,
+                         server_port="19530")
+    vector_rag = VectorRAG(vector_db=vector_db,
+                           llm_env=llm_env,
+                           checkanswer=checkanswer)
 
     hybrid_rag = HybridRAG(vector_rag=vector_rag,
                            graph_rag=graph_rag,
                            llm_env=llm_env,
-                           combine_mode='OR')
+                           combine_mode='OR',
+                           checkanswer=checkanswer)
 
-    # graph_rag.run(answers, select=vector_F_kg_T)
-    # vector_rag.run(answers, select=vector_F_kg_T)
+    for question, answer, id in zip(questions, answers, ids):
+        graph_rag.run_one(
+            id,
+            question,
+            answer,
+            "graph_rag",
+        )
+        # vector_rag.run_one(id,
+        #                     question,
+        #                     answer,
+        #                     "vector_rag",
+        #                     )
+        # hybrid_rag.run_one(id,
+        #                     question,
+        #                     answer,
+        #                     "hybrid_rag",
+        #                     )
 
-    # for id in vector_F_kg_T[:1]:
-    vector_labels, graph_labels, hybrid_labels = [], [], []
-    for id in range(0, 300):
-        # for id in [vector_F_kg_T[4], vector_F_kg_T[4]]:
-        # for id in vector_F_kg_F_hybrid_T[:]:
-        graph_labels.append(
-            graph_rag.run_one(id,
-                              questions[id],
-                              answers[id],
-                              "graph_rag",
-                              checkanswer=checkanswer))
-        vector_labels.append(
-            vector_rag.run_one(id,
-                               questions[id],
-                               answers[id],
-                               "vector_rag",
-                               checkanswer=checkanswer))
-        hybrid_labels.append(
-            hybrid_rag.run_one(id,
-                               questions[id],
-                               answers[id],
-                               "hybrid_rag",
-                               checkanswer=checkanswer))
+    graph_rag.save_results(f'./log/graph_rag-{get_date_now()}.log')
+    # vector_rag.save_results(f'./log/vector_rag-{get_date_now()}.log')
+    # hybrid_rag.save_results(f'./log/hybrid_rag-{get_date_now()}.log')
 
-    vector_acc = get_accuracy(vector_labels)
-    graph_acc = get_accuracy(graph_labels)
-    hybrid_acc = get_accuracy(hybrid_labels)
-
-    print(
-        f'labels: graph {len(graph_labels)}, vector {len(vector_labels)}, hybrid {len(hybrid_labels)}'
-    )
-
-    print(
-        f'accuracy: graph {graph_acc:.3f}, vector {vector_acc:.3f}, hybrid {hybrid_acc:.3f}'
-    )
+    # get_accuracy(graph_rag.run_labels, info="graph_rag")
+    # get_accuracy(vector_rag.run_labels, info="vector_rag")
+    # get_accuracy(hybrid_rag.run_labels, info="hybrid_rag")

@@ -1,8 +1,7 @@
 from scipy.sparse import csr_matrix
 from sklearn.preprocessing import normalize
 import numpy as np
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-
+from utils.llm_env import EmbeddingEnv
 # from llama_index.core.utils import print_text
 
 MAX_FACTS = 5000000
@@ -134,8 +133,8 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
     all_row_ones, all_col_ones = [], []
     all_edge_value = []
 
-    embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-large-en-v1.5")
-    question_embedding = embed_model.get_text_embedding(question)
+    embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
+    question_embedding = embed_model.get_embedding(question)
 
     # construct a graph
     for triplet in triplets:
