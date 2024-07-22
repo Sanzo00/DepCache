@@ -42,6 +42,12 @@ if __name__ == '__main__':
         type=int,
     )
 
+    parser.add_argument(
+        '--cuda',
+        default=0,
+        type=int,
+    )
+
     parser.add_argument('--enable_reuse', action='store_true', help='')
     parser.add_argument('--enable_prefix', action='store_true', help='')
 
@@ -61,7 +67,7 @@ if __name__ == '__main__':
             enable_prefix=args.enable_prefix,
             memory_utilization=0.7,
             logging_level='WARN',
-            cuda_visible_devices="0")
+            cuda_visible_devices=args.cuda)
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
 

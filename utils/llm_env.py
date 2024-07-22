@@ -606,7 +606,7 @@ class OllamaEnv(LLMEnv):
             self.update_run_info(total_time=total_time,
                                  load_time=load_time,
                                  prefill_time=prefill_time,
-                                 generate_time=generate_time,
+                                 decode_time=generate_time,
                                  prompt_len=prompt_len,
                                  generate_len=generate_len)
         return response.text
@@ -744,7 +744,7 @@ class VllmEnv(LLMEnv):
             prefill_time, generate_time, wait_scheduled_time = parse_vllm_metrics(
                 metrics)
             self.update_run_info(prefill_time=prefill_time,
-                                 generate_time=generate_time,
+                                 decode_time=generate_time,
                                  wait_scheduled_time=wait_scheduled_time)
         return response
 
