@@ -75,3 +75,24 @@ def parse_str(filename, start, end=None):
                 end_idx = -1 if not end else line.index(end)
                 ret.append(line[start_idx:end_idx])
     return ret
+
+
+class RunInfo:
+
+    def __init__(self):
+        self.run_info = {}
+
+    def insert(self, **kv_args):
+        for k, v in kv_args.items():
+            if k not in self.run_info:
+                self.run_info[k] = []
+            self.run_info[k].append(v)
+
+    def get(self):
+        return self.run_info
+
+    def get_item(self, key):
+        return self.run_info.get(key, None)
+
+    def clear(self):
+        self.run_info.clear()

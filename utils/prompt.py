@@ -100,7 +100,7 @@ llama_QA_prompt = (
     f"{llama_QA_system_prompt} "
     "{context}\n"
     "---------------------\n"
-    "Given the context information and not prior knowledge, answer the query.\n"
+    "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
     "Query: {query}\n"
     "Answer:\n")
 
@@ -109,7 +109,7 @@ llama_QA_prompt_template = PromptTemplate(
     prompt_type=PromptType.SUMMARY,
 )
 
-llama_QA_system_prompt_graph = (
+llama_QA_graph_system_prompt = (
     # "You are an expert Q&A system that is trusted around the world. "
     # "I will provide you with context information. Please read and understand it thoroughly before answering the query. "
     # "Note, do not use prior knowledge to answer the query. "
@@ -125,17 +125,18 @@ llama_QA_system_prompt_graph = (
     "`subject -[predicate]->, object, <-[predicate_next_hop]-, object_next_hop ...` extracted based on key entities as subject:\n"
 )
 
-llama_QA_prompt_graph = (
-    f"{llama_QA_system_prompt_graph} "
+llama_QA_graph_prompt = (
+    # f"{llama_QA_graph_system_prompt} "
+    f"{llama_QA_system_prompt} "
     "{context}\n"
     "---------------------\n"
-    "Given the context information and not prior knowledge, answer the query.\n"
+    "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
     "Query: {query}\n"
     # "Given the context information answer the query.\n"
     "Answer:")
 
-llama_QA_prompt_graph_template = PromptTemplate(
-    llama_QA_prompt_graph,
+llama_QA_graph_prompt_template = PromptTemplate(
+    llama_QA_graph_prompt,
     prompt_type=PromptType.SUMMARY,
 )
 
