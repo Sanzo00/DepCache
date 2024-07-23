@@ -25,7 +25,7 @@ def calculate_embedding_cosine_similarity(sentence1, sentence2):
     if not embed_model:
         embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
                                    embed_batch_size=10)
-        print_text('create embed_model\n', color='red')
+        print_text('pruning create embed_model\n', color='red')
     embed1 = np.array(embed_model.get_text_embedding(sentence1)).reshape(1, -1)
     embed2 = np.array(embed_model.get_text_embedding(sentence2)).reshape(1, -1)
     similarity = cosine_similarity(embed1, embed2)
