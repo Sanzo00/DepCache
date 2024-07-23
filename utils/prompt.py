@@ -126,7 +126,7 @@ llama_QA_graph_system_prompt = (
 )
 
 llama_QA_graph_prompt = (
-    # f"{llama_QA_graph_system_prompt} "
+    # f"{llama_QA_graph_system_prompt}"
     f"{llama_QA_system_prompt} "
     "{context}\n"
     "---------------------\n"

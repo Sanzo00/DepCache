@@ -88,6 +88,9 @@ class RunInfo:
                 self.run_info[k] = []
             self.run_info[k].append(v)
 
+    def update(self, run_info):
+        self.run_info.update(run_info)
+
     def get(self):
         return self.run_info
 
