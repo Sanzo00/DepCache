@@ -22,6 +22,7 @@ import time
 
 from data.rgb_info import checkanswer
 from utils.llm_env import RAGEnv
+from utils.llm_env import VllmEnv
 from utils.llm_env import GraphLLMEnv
 from utils.llm_env import VectorLLMEnv
 from utils.llm_env import EmbeddingEnv
@@ -36,6 +37,7 @@ class RAG:
 
         self.checkanswer = checkanswer
         self.run_info = RunInfo()
+        self.count = 0
 
     def preprocess(self, question):
         pass
@@ -61,7 +63,6 @@ class RAG:
         response = self.rag_env.generate(query=question,
                                          nodes=nodes,
                                          mode=self.__class__.__name__)
-
         time_llm += time.time()
 
         run_time = time_retrieve + time_llm
@@ -76,6 +77,10 @@ class RAG:
             response=response,
         )
 
+        generate_run_info = self.rag_env.get_generate_time()
+        self.run_info.update(generate_run_info)
+        self.rag_env.clear_generate_time()
+
         print_text(f"{info}, quesition_{id}: {question}\n", color='blue')
         print_text(f"{info}, answer_{id}: {answer}\n", color='blue')
 
@@ -86,6 +91,8 @@ class RAG:
 
         self.run_info.insert(nodes_text=nodes_text)
 
+        self.count += 1
+
         return response
 
     def save_results(self, save_file):
@@ -95,17 +102,30 @@ class RAG:
 
         # self.all_run_info.update(self.llm_env.all_run_info)
         all_run_info = self.run_info.get()
+        # generate_run_info = self.rag_env.get_generate_time()
+
+        # print(type(all_run_info))
+        # print(type(generate_run_info))
+        # # exit(0)
+        # all_run_info.update(generate_run_info)
 
         # print(all_run_info)
 
-        min_length = min(len(v) for v in all_run_info.values())
-        max_length = max(len(v) for v in all_run_info.values())
-        assert min_length == max_length, f"min_length {min_length} max_length {max_length}"
+        # min_length = min(len(v) for v in all_run_info.values())
+        # max_length = max(len(v) for v in all_run_info.values())
+        # assert min_length == max_length, f"min_length {min_length} max_length {max_length}"
 
         results = []
-        for i in range(min_length):
+        # for i in range(min_length):
+        for i in range(self.count):
             data_dict = {k: v[i] for k, v in all_run_info.items()}
             results.append(data_dict)
+
+            # data_dict = {}
+            # for k,v in all_run_info.items():
+            #     print(i, len(v), v)
+            #     assert len(v) == self.count
+            #     data_dict[k] = v[i]
 
         # TODO (sanzo): unified for different dataset
         from data.rgb_info import get_accuracy
@@ -308,7 +328,7 @@ class HybridRAG(RAG):
         combine_mode='AND',
         checkanswer=None,
     ):
-        super().__init__(rag_env=vector_rag.rag_env, checkanswer=checkanswer)
+        super().__init__(rag_env=graph_rag.rag_env, checkanswer=checkanswer)
 
         self.graph_rag = graph_rag
         self.vector_rag = vector_rag
@@ -351,18 +371,11 @@ class HybridRAG(RAG):
         return combine_nodes
 
 
-if __name__ == '__main__':
+def process(generate_llm, entity_llm, embed_model):
+    graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
 
-    llama2_7b = OllamaEnv(llm_model_name='llama2:7b', port=11434)
-
-    llama2_13b = OllamaEnv(llm_model_name='llama2:13b', port=11434)
-
-    bge_large = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5",
-                             embed_batch_size=20)
-
-    graph_env = GraphLLMEnv(generate_llm=llama2_13b, entity_llm=llama2_7b)
-
-    vector_env = VectorLLMEnv(generate_llm=llama2_13b, embed_model=bge_large)
+    vector_env = VectorLLMEnv(generate_llm=generate_llm,
+                              embed_model=embed_model)
 
     db_name = 'rgb'
 
@@ -412,3 +425,24 @@ if __name__ == '__main__':
     graph_rag.save_results(f'./log/graph_rag-{datetime_string}.log')
     vector_rag.save_results(f'./log/vector_rag-{datetime_string}.log')
     hybrid_rag.save_results(f'./log/hybrid_rag-{datetime_string}.log')
+
+
+if __name__ == '__main__':
+
+    llama2_7b = OllamaEnv(llm_model_name='llama2:7b', port=11434)
+
+    llama2_13b = OllamaEnv(llm_model_name='llama2:13b', port=11434)
+
+    bge_large = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5",
+                             embed_batch_size=20,
+                             device='cuda:1')
+
+    vll_llama2_13b = VllmEnv(llm_model_name='vllm_llama2:13b',
+                             port=11434,
+                             memory_utilization=0.75)
+
+    # process(generate_llm=llama2_13b, entity_llm=llama2_7b, embed_model=bge_large)
+
+    process(generate_llm=vll_llama2_13b,
+            entity_llm=llama2_7b,
+            embed_model=bge_large)

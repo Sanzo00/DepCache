@@ -9,9 +9,10 @@ from llama_index.core import (
     # ServiceContext,
     Settings, )
 # import json
+from utils.base import RunInfo
 
 from llama_index.core.base.response.schema import (
-    RESPONSE_TYPE,
+    # RESPONSE_TYPE,
     # PydanticResponse,
     Response,
     # StreamingResponse,
@@ -20,7 +21,7 @@ from llama_index.core.schema import (
     # BaseNode,
     MetadataMode,
     NodeWithScore,
-    QueryBundle,
+    # QueryBundle,
 )
 
 from typing import List
@@ -29,6 +30,7 @@ from llama_index.llms.ollama import Ollama
 import time
 import argparse
 import numpy as np
+import re
 
 from transformers import AutoTokenizer
 
@@ -48,7 +50,7 @@ from utils.prompt import (
     # command_summarize_prompt_template,
     llama_QA_prompt_template,
     llama_QA_graph_prompt_template,
-    # llama_QA_system_prompt,
+    llama_QA_system_prompt,
     # llama_QA_system_prompt_graph,
 )
 
@@ -327,7 +329,8 @@ class LLMEnv:
 
         self.verbose = verbose
         self.llm_model_name = llm_model_name
-        self.all_run_info = {}
+
+        self.run_info = RunInfo()
 
         Settings.chunk_size = chunk_size
         Settings.chunk_overlap = chunk_overlap
@@ -337,8 +340,8 @@ class LLMEnv:
             self.synonym_expand_prompt_template = llama_synonym_expand_prompt_template
 
             # self.QA_graph_system_prompt = llama_QA_system_prompt_graph
-            # self.QA_system_prompt = llama_QA_system_prompt
 
+            self.QA_system_prompt = llama_QA_system_prompt
             self.QA_prompt_template = llama_QA_prompt_template
             self.QA_graph_prompt_template = llama_QA_graph_prompt_template
 
@@ -352,42 +355,31 @@ class LLMEnv:
         #     self.keyword_extract_prompt_template = None
         #     self.synonym_expand_prompt_template = None
 
+    def get_prompt(self, query, nodes, mode):
+        if len(nodes) == 0:
+            return Response("Empty Response")
+
+        text_chunks = [node.get_text() for node in nodes]
+
+        text_chunks[0] = text_chunks[0] + ', '
+        context = '\n\n'.join(text_chunks)
+
+        if mode == "VectorRAG":
+            prompt = self.QA_prompt_template.format(query=query,
+                                                    context=context)
+        elif mode == "GraphRAG" or mode == "HybridRAG":
+            prompt = self.QA_graph_prompt_template.format(context=context,
+                                                          query=query)
+        return prompt
+
     def complete(self, prompt: str) -> str:
         pass
 
-    def update_run_info(self, **kv_args):
-        for k, v in kv_args.items():
-            if k not in self.all_run_info:
-                self.all_run_info[k] = []
-            self.all_run_info[k].append(v)
-
-    # def synthesize_generate(self, query, nodes: List[NodeWithScore],
-    #                         mode) -> RESPONSE_TYPE:
-    #     if len(nodes) == 0:
-    #         return Response("Empty Response")
-
-    #     if isinstance(query, str):
-    #         query = QueryBundle(query_str=query)
-    #     text_chunks = [
-    #         n.node.get_content(metadata_mode=MetadataMode.LLM) for n in nodes
-    #     ]
-    #     # print(f"text_chunks:{text_chunks}")
-    #     context = '\n\n'.join(text_chunks)
-    #     # print(context)
-    #     # combine_text = ""
-
-    #     if mode == "VectorRAG":
-    #         prompt = self.QA_prompt_template.format(query=query,
-    #                                                 context=context)
-    #     elif mode == "GraphRAG" or mode == "HybridRAG":
-    #         prompt = self.QA_graph_prompt_template.format(context=context,
-    #                                                       query=query)
-
-    #     response = self.complete(prompt)
-    #     # print_text(f"{prompt}\n", color='yellow')
-    #     # print_text(f"{response}\n", color='green')
-
-    #     return response
+    def generate(self, query, nodes: List[NodeWithScore], mode):
+        prompt = self.get_prompt(query=query, nodes=nodes, mode=mode)
+        re
+        response = self.complete(prompt=prompt)
+        return response
 
     def generate_same_question(self,
                                question="Why did the Lakers take Bronny?",
@@ -496,43 +488,41 @@ class OllamaEnv(LLMEnv):
         # response = self.complete('who are you?')
         # print_text(f"\ntest llm model:\n {response}\n", color='red')
 
-    def complete(self, prompt, generate=False):
+    def complete(self, prompt):
 
         response = self.llm.complete(prompt)
 
         print_text(f'{prompt}\n', color='yellow')
         print_text(f'{response.text}\n', color='green')
 
-        total_time, load_time, prefill_time, generate_time, prompt_len, generate_len = self.parse_response_time(
+        generate_time, load_time, prefill_time, decode_time, prompt_len, generate_len = self.parse_response_time(
             response)
 
         if self.verbose:
             print_text(
-                f"total_time {total_time:.3f}ms, load_time {load_time:.3f}ms, prefill_time {prefill_time:.3f}ms, generate_time {generate_time:.3f}ms, prompt_len {prompt_len}, generate_len {generate_len}\n",
+                f"generate_time {generate_time:.3f}s, load_time {load_time:.3f}s, prefill_time {prefill_time:.3f}s, decode_time {decode_time:.3f}s, prompt_len {prompt_len}, generate_len {generate_len}\n",
                 color='red')
 
-        if generate:
-            self.update_run_info(total_time=total_time,
-                                 load_time=load_time,
-                                 prefill_time=prefill_time,
-                                 decode_time=generate_time,
-                                 prompt_len=prompt_len,
-                                 generate_len=generate_len)
-        # return response.text
+        self.run_info.insert(generate_time=generate_time,
+                             load_time=load_time,
+                             prefill_time=prefill_time,
+                             decode_time=decode_time,
+                             prompt_len=prompt_len,
+                             generate_len=generate_len)
         return response.text
 
     def parse_response_time(self, response, verbose=False):
         # total_duration: time spent generating the response
-        total_time = response.raw['total_duration'] / 1e9 * 1000
+        total_time = response.raw['total_duration'] / 1e9
 
         # load_duration: time spent in nanoseconds loading the model
-        load_time = response.raw['load_duration'] / 1e9 * 1000
+        load_time = response.raw['load_duration'] / 1e9
 
         # (prefill): prompt_eval_duration: time spent in nanoseconds evaluating the prompt
-        prefill_time = response.raw['prompt_eval_duration'] / 1e9 * 1000
+        prefill_time = response.raw['prompt_eval_duration'] / 1e9
 
         # (generation): eval_duration: time in nanoseconds spent generating the response
-        generate_time = response.raw['eval_duration'] / 1e9 * 1000
+        decode_time = response.raw['eval_duration'] / 1e9
 
         # prompt_eval_count: number of tokens in the prompt
         prompt_len = response.raw['prompt_eval_count']
@@ -543,7 +533,7 @@ class OllamaEnv(LLMEnv):
         # print(f'total_duration: {total_duration:.3f}ms, load_duration: {load_duration:.3f}ms, prompt_eval_duration: {prompt_eval_duration:.3f}ms, eval_duration: {eval_duration:.3f}ms')
         if verbose:
             print_text(
-                f'total_duration: {total_time:.3f}ms, load, prompt, eval: ({load_time:.3f}, {prefill_time:.3f}, {generate_time:.3f})ms\n',
+                f'total_duration: {total_time:.3f}ms, load, prompt, eval: ({load_time:.3f}, {prefill_time:.3f}, {decode_time:.3f})ms\n',
                 color='red')
             print_text(
                 f'prompt_eval_count: {prompt_len} tokens, eval_count: {generate_len} tokens\n',
@@ -551,7 +541,7 @@ class OllamaEnv(LLMEnv):
 
             # print(total_duration, prompt_eval_duration + eval_duration + load_time)
 
-        return (total_time, load_time, prefill_time, generate_time, prompt_len,
+        return (total_time, load_time, prefill_time, decode_time, prompt_len,
                 generate_len)
 
 
@@ -581,15 +571,15 @@ class VllmEnv(LLMEnv):
         self.enable_prefix = enable_prefix
         os.environ["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
         os.environ["VLLM_LOGGING_LEVEL"] = logging_level
-        # os.environ["VLLM_LOGGING_LEVEL"] = 'INFO'
 
-        super().__init__(llm_model_name=llm_model_name,
-                         llm_embed_name=llm_embed_name,
-                         chunk_size=chunk_size,
-                         chunk_overlap=chunk_overlap,
-                         embed_batch_size=embed_batch_size,
-                         device=device,
-                         verbose=verbose)
+        super().__init__(
+            llm_model_name=llm_model_name,
+            #  llm_embed_name=llm_embed_name,
+            #  embed_batch_size=embed_batch_size,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            device=device,
+            verbose=verbose)
 
         VLLM_MODEL_PATH = {
             "vllm_llama2:7b": '/home/hdd/model/LLama-2-7b-chat-hf',
@@ -617,28 +607,27 @@ class VllmEnv(LLMEnv):
         self.llm = LLM(
             model=vllm_model_name,
             tensor_parallel_size=tensor_parallel,
-            gpu_memory_utilization=0.8,
+            gpu_memory_utilization=memory_utilization,
             tokenizer_mode='auto',
             enable_prefix_caching=enable_prefix,
-            # enable_reuse=True,
             enable_reuse=enable_reuse,
         )
         Settings.llm = self.llm
-
-        base_url = "http://localhost:11434"
-        self.get_entities_llm = Ollama(model="llama2:13b",
-                                       request_timeout=100,
-                                       base_url=base_url)
 
         # block_manager = llm.llm_engine.scheduler.block_manager
         # block_size = block_manager.block_size
 
         self.reuse_cache = ReuseCache(block_size=16,
-                                      similary_threshold=similary_threshold)
+                                      similary_threshold=similary_threshold,
+                                      verbose=True)
         self.tokenizer = AutoTokenizer.from_pretrained(vllm_model_name)
 
         self.chunk_size = Settings.chunk_size
         self.chunk_overlap = Settings.chunk_overlap
+
+    def run_store_task(self):
+        # return self.llm.run_store_task()
+        return self.llm.llm_engine.run_store_task()
 
     def complete(self, prompt, reuse_meta=None, generate=False):
 
@@ -648,50 +637,34 @@ class VllmEnv(LLMEnv):
                                     reuse_meta=reuse_meta)
 
         response = outputs[0].outputs[0].text
-        # response = CompletionResponse(text=response)
         if generate:
             metrics = outputs[0].metrics
-            prefill_time, generate_time, wait_scheduled_time = parse_vllm_metrics(
+            prefill_time, decode_time, wait_scheduled_time = parse_vllm_metrics(
                 metrics)
-            self.update_run_info(prefill_time=prefill_time,
-                                 decode_time=generate_time,
+            self.run_info.insert(prefill_time=prefill_time,
+                                 decode_time=decode_time,
                                  wait_scheduled_time=wait_scheduled_time)
+
         return response
 
-    def run_store_task(self):
-        # return self.llm.run_store_task()
-        return self.llm.llm_engine.run_store_task()
+    def generate(self, query, nodes: List[NodeWithScore], mode):
 
-    def synthesize_generate(self, query, nodes: List[NodeWithScore],
-                            mode) -> RESPONSE_TYPE:
-
-        print_text("Use VLLMEnv synthesize_generation function\n", color='red')
-
-        if len(nodes) == 0:
-            return Response("Empty Response")
-
-        if isinstance(query, str):
-            query = QueryBundle(query_str=query)
         text_chunks = [
             n.node.get_content(metadata_mode=MetadataMode.LLM) for n in nodes
         ]
-        # print(f"text_chunks:{text_chunks}")
-
         kg_seqs_str = text_chunks[0]
 
         text_chunks[0] = text_chunks[0] + ', '
 
         context = '\n\n'.join(text_chunks)
 
-        if mode == "VectorRAG":
+        if self.enable_reuse is False or mode == "VectorRAG":
             prompt = self.QA_prompt_template.format(query=query,
                                                     context=context)
 
             response = self.complete(prompt, generate=True)
 
         elif mode == "GraphRAG" or mode == "HybridRAG":
-            # for i, text in enumerate(text_chunks):
-            #     combine_text = combine_text + text
             prompt = self.QA_graph_prompt_template.format(context=context,
                                                           query=query)
 
@@ -734,7 +707,8 @@ class VllmEnv(LLMEnv):
     def get_kg_seq_token_offset(self, prompt, kg_seqs_str):
         prompt_token = self.encode(prompt)
 
-        system_prompt = self.QA_graph_system_prompt
+        # system_prompt = self.QA_graph_system_prompt
+        system_prompt = self.QA_system_prompt
         system_prompt_token = self.encode(system_prompt, special=True)
         system_prompt_token_offset = (0, len(system_prompt_token))
 
@@ -772,28 +746,19 @@ class RAGEnv:
     #     return response
 
     def generate(self, query, nodes, mode):
-        prompt = self.get_prompt(query=query, nodes=nodes, mode=mode)
-        response = self.generate_llm.complete(prompt=prompt)
+        # prompt = self.get_prompt(query=query, nodes=nodes, mode=mode)
+        # prompt = self.generate_llm.get_prompt(query=query, nodes=nodes, mode=mode)
+        # response = self.generate_llm.complete(prompt=prompt)
+        response = self.generate_llm.generate(query=query,
+                                              nodes=nodes,
+                                              mode=mode)
         return response
 
-    def get_prompt(self, query, nodes, mode):
-        if len(nodes) == 0:
-            return Response("Empty Response")
+    def get_generate_time(self):
+        pass
 
-        # if isinstance(query, str):
-        #     query = QueryBundle(query_str=query)
-
-        text_chunks = [node.get_text() for node in nodes]
-
-        context = '\n\n'.join(text_chunks)
-
-        if mode == "VectorRAG":
-            prompt = self.generate_llm.QA_prompt_template.format(
-                query=query, context=context)
-        elif mode == "GraphRAG" or mode == "HybridRAG":
-            prompt = self.generate_llm.QA_graph_prompt_template.format(
-                context=context, query=query)
-        return prompt
+    def clear_generate_time(self):
+        pass
 
 
 class GraphLLMEnv(RAGEnv):
@@ -805,6 +770,31 @@ class GraphLLMEnv(RAGEnv):
         self.entity_llm = entity_llm
         self.keyword_prompt_template = self.entity_llm.keyword_extract_prompt_template
         self.synonym_prompt_template = self.entity_llm.synonym_expand_prompt_template
+        # generate_llm.run_info.clear()
+        # entity_llm.run_info.clear()
+
+    def clear_generate_time(self):
+        self.generate_llm.run_info.clear()
+        self.entity_llm.run_info.clear()
+
+    def get_generate_time(self):
+
+        generate_time = self.generate_llm.run_info.get()
+        entity_time = self.entity_llm.run_info.get()
+
+        def convert_to_tuples(lst):
+            return [(lst[i], lst[i + 1]) for i in range(0, len(lst), 2)]
+
+        entity_time_compress = {}
+        for key, value in entity_time.items():
+            if key in generate_time:
+                if len(value) > len(generate_time[key]):
+                    entity_time_compress[f"entity_{key}"] = convert_to_tuples(
+                        value)
+
+        generate_time.update(entity_time_compress)
+
+        return generate_time
 
     def extract_keyword(self, question, max_keywords=5):
 
@@ -839,13 +829,6 @@ class GraphLLMEnv(RAGEnv):
             lowercase=True,
         )
 
-        # if self.verbose:
-        #     print_text(prompt + '\n', color='yellow')
-        #     print_text(response + '\n', color='green')
-
-        # if 'vllm_' not in self.llm_model_name:
-        #     total, load, prefill, generate, _, _ = self.generation_time(
-        #         response, verbose=True)
         return synonyms
 
     def get_entities(self, query_str: str, max_keywords=5) -> List[str]:
@@ -881,6 +864,8 @@ class VectorLLMEnv(RAGEnv):
         self.embed_model = embed_model
         Settings.embed_model = self.embed_model.embed_model
 
+        # generate_llm.run_info.clear()
+
     def get_embedding(self, question):
         embedding = self.embed_model.get_embedding(question)
         return embedding
@@ -888,6 +873,12 @@ class VectorLLMEnv(RAGEnv):
     def get_embeddings(self, questions):
         embeddings = self.embed_model.get_embeddings(questions)
         return embeddings
+
+    def get_generate_time(self):
+        return self.generate_llm.run_info.get()
+
+    def clear_generate_time(self):
+        self.generate_llm.run_info.clear()
 
 
 def test_ollama_generate_time(llm_env, num):  # enable_prefix_caching=True,
