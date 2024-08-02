@@ -6,6 +6,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 from utils.llm_env import EmbeddingEnv
 
 from llama_index.core.utils import print_text
+import cupy as cp
 
 # embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5",
 #                                    embed_batch_size=10)
@@ -81,51 +82,115 @@ def cosine_similarity_np(
     return cosine_similarities
 
 
-def simple_pruning(question, knowledge_sequence, clean_rel_map, topk=30):
+def cosine_similarity_cp(
+    embeddings1,
+    embeddings2,
+) -> float:
+    embeddings1_gpu = cp.asarray(embeddings1)
+    embeddings2_gpu = cp.asarray(embeddings2)
 
-    # rel_map = nebula_db.get_rel_map(q1_entity, limit=3000)
-    # clean_rel_map = nebula_db.clean_rel_map(rel_map)
+    product = cp.dot(embeddings1_gpu, embeddings2_gpu.T)
 
-    all_rel_scores = []
+    norm1 = cp.linalg.norm(embeddings1_gpu, axis=1, keepdims=True)
+    norm2 = cp.linalg.norm(embeddings2_gpu, axis=1, keepdims=True)
 
+    norm_product = cp.dot(norm1, norm2.T)
+
+    cosine_similarities = product / norm_product
+
+    return cp.asnumpy(cosine_similarities)
+
+
+def semantic_pruning_triplets(question,
+                              triplets,
+                              rel_embeddings=None,
+                              topk=30):
+    time_query = -time.time()
     question_embed = np.array(get_text_embedding(question)).reshape(1, -1)
+    time_query += time.time()
+    # print(f"query_embedding {time_query}")
 
-    # for ent, rels in clean_rel_map.items():
-    rel_embeddings = get_text_embeddings(knowledge_sequence)
+    if rel_embeddings is None:
+        time_triplet_embedding = -time.time()
+        rel_embeddings = get_text_embeddings(triplets)
+        time_triplet_embedding += time.time()
+        print(f"kg_embedding {time_triplet_embedding}")
+
     if len(rel_embeddings) == 1:
         rel_embeddings = np.array(rel_embeddings).reshape(1, -1)
     else:
         rel_embeddings = np.array(rel_embeddings)
-    # time_s = time.time()
-    # similarity = cosine_similarity(question_embed, rel_embeddings)
-    similarity = cosine_similarity_np(question_embed, rel_embeddings)[0]
-    # time_e = time.time()
-    # print(similarity.shape)
-    # print(similarity[:10])
-    # print(f'similarity time cost {time_e - time_s:.3f}')
 
-    all_rel_scores += [
-        (rel, score)
-        for rel, score in zip(knowledge_sequence, similarity.tolist())
-    ]
-    # print(len(all_rel_scores))
+    time_start_cp = -time.time()
+    similarity_cp = cosine_similarity_cp(question_embed, rel_embeddings)[0]
+    time_start_cp += time.time()
 
+    similarity = similarity_cp
+
+    # print_text(f'similarity_cp {time_start_cp}\n', color='red')
+
+    time_start = -time.time()
+    all_rel_scores = [(rel, score)
+                      for rel, score in zip(triplets, similarity.tolist())]
     sorted_all_rel_scores = sorted(all_rel_scores,
                                    key=lambda x: x[1],
                                    reverse=True)
+    time_start += time.time()
+    # print_text(f"sorted cost {time_start}\n", color='red')
 
-    # print('\n###########################')
-    # for rel, score in sorted_all_rel_scores[:]:
-    #     if 'Kristy sellar' in rel or 'Mayyas' in rel:
-    #         print(rel, f'{score:.3f}')
+    return sorted_all_rel_scores[:topk]
 
-    # print('\n###########################')
-    # for rel, score in sorted_all_rel_scores[:topk]:
-    #     print(rel, f'{score:.3f}')
 
-    # print('\n###########################')
-    # for rel, score in sorted_all_rel_scores[:topk]:
-    #     print(rel)
+def semantic_pruning(question, knowledge_sequence, clean_rel_map, topk=30):
+    # print(knowledge_sequence)
+    # print(clean_rel_map)
+    print(len(knowledge_sequence), len(clean_rel_map))
+
+    time_query = -time.time()
+    question_embed = np.array(get_text_embedding(question)).reshape(1, -1)
+    time_query += time.time()
+    print(f"query_embedding {time_query}")
+
+    time_kg_embedding = -time.time()
+    rel_embeddings = get_text_embeddings(knowledge_sequence)
+    time_kg_embedding += time.time()
+    print(f"kg_embedding {time_kg_embedding}")
+
+    if len(rel_embeddings) == 1:
+        rel_embeddings = np.array(rel_embeddings).reshape(1, -1)
+    else:
+        rel_embeddings = np.array(rel_embeddings)
+
+    # time_start = -time.time()
+    # similarity = cosine_similarity_np(question_embed, rel_embeddings)[0]
+    # time_start += time.time()
+
+    # print(similarity)
+    # print()
+
+    time_start_cp = -time.time()
+    similarity_cp = cosine_similarity_cp(question_embed, rel_embeddings)[0]
+    time_start_cp += time.time()
+
+    similarity = similarity_cp
+
+    print_text(f'similarity_cp {time_start_cp}\n', color='red')
+
+    # assert np.allclose(similarity_cp, similarity)
+
+    # print(type(similarity_cp), type(similarity))
+
+    time_start = -time.time()
+    all_rel_scores = [
+        (rel, score)
+        for rel, score in zip(knowledge_sequence, similarity.tolist())
+    ]
+    sorted_all_rel_scores = sorted(all_rel_scores,
+                                   key=lambda x: x[1],
+                                   reverse=True)
+    time_start += time.time()
+
+    print_text(f"sorted cost {time_start}\n", color='red')
 
     return sorted_all_rel_scores[:topk]
 
