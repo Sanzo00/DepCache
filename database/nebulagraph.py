@@ -14,6 +14,9 @@ from nebula3.gclient.net import ConnectionPool
 from nebula3.Config import Config
 # from nebula3.common import *
 import json
+from utils.base import file_exist
+from utils.llm_env import EmbeddingEnv
+import numpy as np
 
 # import sys
 # sys.path.append('.')
@@ -40,7 +43,7 @@ from llama_index.core.retrievers import (
     KnowledgeGraphRAGRetriever, )
 
 from utils.extract_subgraph import filter_pr_rels
-from utils.pruning import simple_pruning
+from utils.pruning import semantic_pruning, semantic_pruning_triplets
 
 fmt = "\n=== {:30} ===\n"
 
@@ -108,61 +111,50 @@ class NebulaClient:
         query = f'CLEAR SPACE {space_name};'
         self.session.execute(query)
 
-    def show_triplets(self, space_name, file_path=None):
+    def save_triplets(self, space_name, file_path=None):
+        if not file_path:
+            file_path = space_name + '_triplets.json'
+
+        all_triples = self.get_triplets(space_name=space_name)
+
+        with open(file_path, 'w', encoding='utf-8') as file:
+            json.dump(all_triples, file, ensure_ascii=False, indent=2)
+            print(f'save {len(all_triples)} triples to {file_path}.')
+
+    def get_triplets(self, space_name):
         result = self.session.execute(
             f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
 
-        # print(result, len(result))
-        # assert False
-
-        if not file_path:
-            file_path = space_name + '_triplets.txt'
-
-        json_path = file_path + '.json'
         all_triples = []
 
-        with open(file_path, 'w', encoding='utf-8') as file:
-            if result.row_size() > 0:
-                for row in result.rows():
-                    values = row.values
+        if result.row_size() > 0:
+            for row in result.rows():
+                values = row.values
 
-                    head = ''
-                    relation = ''
-                    tail = ''
+                head, relation, tail = '', '', ''
 
-                    for value in values:
-                        if value.field == 9:  # 对应 Vertex
-                            vertex = value.get_vVal()
-                            if not head:
-                                head = vertex.vid.get_sVal().decode('utf-8')
-                            else:
-                                tail = vertex.vid.get_sVal().decode('utf-8')
+                for value in values:
+                    if value.field == 9:  # 对应 Vertex
+                        vertex = value.get_vVal()
+                        if not head:
+                            head = vertex.vid.get_sVal().decode('utf-8')
+                        else:
+                            tail = vertex.vid.get_sVal().decode('utf-8')
 
-                        elif value.field == 10:  # 对应 Edge
-                            edge = value.get_eVal()
-                            relation = edge.props.get(
-                                b'relationship').get_sVal().decode('utf-8')
+                    elif value.field == 10:  # 对应 Edge
+                        edge = value.get_eVal()
+                        relation = edge.props.get(
+                            b'relationship').get_sVal().decode('utf-8')
 
-                    triplet = [head, relation, tail]
-                    all_triples.append(triplet)
-
-                    file.write(f"{triplet}\n")
-                print(
-                    f'triplet write to {file_path}, tot {len(result.rows())} triplets.'
-                )
-            else:
-                print('No data found.')
-                file.write('No data found.\n')
+                triplet = [head, relation, tail]
+                all_triples.append(triplet)
+        else:
+            print(f'No triplets found {space_name}.')
 
         all_triples = set(tuple(triplet) for triplet in all_triples)
-        print(
-            f'after filter the sample triplet last {len(all_triples)} triplets.'
-        )
-
         all_triples = [list(triplet) for triplet in all_triples]
-        with open(json_path, 'w', encoding='utf-8') as file:
-            json.dump(all_triples, file, ensure_ascii=False, indent=4)
-            print(f'save {len(all_triples)} triples to {json_path}.')
+
+        return all_triples
 
 
 class NebulaDB:
@@ -200,6 +192,8 @@ class NebulaDB:
         self.graph_schema = self.store.get_schema(refresh=None)
 
         self.retriever = None
+
+        self.triplet2id, self.triplet_embeddings = self.generate_embedding()
 
     def __del__(self):
         del self.client
@@ -433,8 +427,62 @@ class NebulaDB:
     def show_space(self):
         self.client.show_space()
 
-    def show_triplets(self, file_path=None):
-        self.client.show_triplets(self.space_name, file_path)
+    def get_triplets(self):
+        return self.client.get_triplets(self.space_name)
+
+    def save_triplets(self, file_path=None):
+        self.client.save_triplets(self.space_name, file_path)
+
+    def generate_embedding(self):
+        file_path = f'/home/yuanh/rag-cache/database/triplets/{self.space_name}-triplet-embedding.npz'
+
+        if file_exist(file_path):
+            print(f"load embedding from {file_path}")
+            loaded_data = np.load(file_path, allow_pickle=True)
+            triplet2id = loaded_data['triplet2id'].item()
+            triplet_embeddings = loaded_data['triplet_embeddings']
+
+            return triplet2id, triplet_embeddings
+
+        all_triplets = self.get_triplets()
+        triplet2id = {}
+        all_triplets_str = []
+        for i, triplet in enumerate(all_triplets):
+            triplet_str = ' '.join(triplet)
+            triplet2id[triplet_str] = i
+            all_triplets_str.append(triplet_str)
+
+        embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
+                                   embed_batch_size=10)
+
+        all_embeddings = []
+
+        step = 400
+        n_triplets = len(all_triplets_str)
+        for start in range(0, n_triplets, step):
+            input_texts = all_triplets_str[start:min(start + step, n_triplets)]
+            # print(input_texts)
+            embeddings = embed_model.get_embeddings(input_texts)
+            all_embeddings += embeddings
+            # break
+
+        # for i, triplet in enumerate(all_triplets_str):
+        #     print(i, triplet)
+        #     embedding = embed_model.get_embedding(triplet)
+        #     assert np.allclose(embedding, all_embeddings[i], atol=1e-4), i
+
+        all_embeddings_np = np.array(all_embeddings, dtype=float)
+
+        np.savez(file_path,
+                 triplet2id=triplet2id,
+                 triplet_embeddings=all_embeddings_np)
+
+        print(f'triplet embeddings saved to {file_path}')
+        return triplet2id, all_embeddings_np
+
+    def load_triplets_embedding(self, file_path):
+
+        self.client.save_triplets(self.space_name, file_path)
 
     def execute(self, query):
         result = self.store.execute(query)
@@ -442,13 +490,17 @@ class NebulaDB:
 
     def two_hop_parse_triplets(self, query):
         # 定义正则表达式模式
-        two_hop_pattern1 = re.compile(r'(.+?) <-(.+?)- (.+?) -(.+?)-> (.+)')
-        two_hop_pattern2 = re.compile(r'(.+?) <-(.+?)- (.+?) <-(.+?)- (.+)')
-        two_hop_pattern3 = re.compile(r'(.+?) -(.+?)-> (.+?) -(.+?)-> (.+)')
-        two_hop_pattern4 = re.compile(r'(.+?) -(.+?)-> (.+?) <-(.+?)- (.+)')
+        two_hop_pattern1 = re.compile(
+            r'(.+) <-(?<! )(.+?)(?<! )- (.+) -(?<! )(.+?)(?<! )-> (.+)')
+        two_hop_pattern2 = re.compile(
+            r'(.+) <-(?<! )(.+?)(?<! )- (.+) <-(?<! )(.+?)(?<! )- (.+)')
+        two_hop_pattern3 = re.compile(
+            r'(.+) -(?<! )(.+?)(?<! )-> (.+) -(?<! )(.+?)(?<! )-> (.+)')
+        two_hop_pattern4 = re.compile(
+            r'(.+) -(?<! )(.+?)(?<! )-> (.+) <-(?<! )(.+?)(?<! )- (.+)')
 
-        one_hop_pattern5 = re.compile(r'(.+?) -(.+?)-> (.+)')
-        one_hop_pattern6 = re.compile(r'(.+?) <-(.+?)- (.+)')
+        one_hop_pattern5 = re.compile(r'(.+) -(?<! )(.+?)(?<! )-> (.+)')
+        one_hop_pattern6 = re.compile(r'(.+) <-(?<! )(.+?)(?<! )- (.+)')
 
         match = two_hop_pattern1.match(query)
         if match:
@@ -486,6 +538,26 @@ class NebulaDB:
 
         assert False, query
 
+    def rel_map_to_triplets(self, clean_map):
+        all_triplets = set()
+        for rels in clean_map.values():
+            triplets, _ = self.two_hop_parse_multi_triplets(rels)
+            all_triplets.update(triplets)
+        return all_triplets
+
+    def kg_seqs_to_triplets(self, kg_seqs):
+        time_parse_triplet = -time.time()
+        all_triplets = []
+        for rel in kg_seqs:
+            for triplet in self.two_hop_parse_triplets(rel):
+                all_triplets.append(triplet)
+        all_triplets = set(all_triplets)
+        time_parse_triplet += time.time()
+        print(f"parse triplets {time_parse_triplet}")
+        # assert set(all_triplets) == set(all_triplets1)
+
+        return all_triplets
+
     def two_hop_parse_multi_triplets(self, queries):
         triplets = []
         rel_to_entities = {}
@@ -497,17 +569,33 @@ class NebulaDB:
             for triplet in query_triplets:
                 rel_to_entities[query].add(triplet[0])
                 rel_to_entities[query].add(triplet[2])
-
-        # print(len(rel_to_entities), len(triplets))
-        # for x in triplets:
-        #     print(type(x), x)
-        print(len(rel_to_entities), len(triplets), len(set(triplets)))
         return triplets, rel_to_entities
 
 
-def test_show_triplets(db: NebulaDB):
+def test_save_triplets(db: NebulaDB):
     # NameList = ['llama27btest','llama213btest','llama270btest','chatgpttest','rebeltest','vicuna7btest','vicuna33btest','vicuna13btest']
-    db.show_triplets()
+    db.save_triplets()
+
+
+def test_generate_embedding_for_triplets(db: NebulaDB):
+    triplet2id, embeddings = db.generate_embedding()
+
+    embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
+                               embed_batch_size=10)
+
+    idx = 0
+    for triplet_str, embedding in zip(triplet2id, embeddings):
+        # triplet_str = ' '.join(triplet)
+        embedding1 = np.array(embed_model.get_embedding(triplet_str),
+                              dtype=float)
+        # print(sum(embedding1 - embedding))
+        # print(embedding)
+        # print(embedding1)
+        assert np.allclose(embedding1, embedding, atol=1e-4)
+        print(f"check idx {idx} embedding")
+        idx += 1
+
+    print(len(triplet2id), embeddings.shape)
 
 
 def test_rel_map(db: NebulaDB):
@@ -565,6 +653,19 @@ def test_build_nodes(db: NebulaDB):
 
 
 def test_parse_2_hop_rel(db: NebulaDB):
+    rels = [
+        'U.s. <-Was beaten by- Japan <-Best motion picture - non english language- Drive my car',
+        'U.s. -Unreasonably suppressing-> Tiktok <-Used in video- Blade runner 2049 - synthwave goose'
+    ]
+
+    # U.s. <-Was beaten by- Japan <-Best motion picture - non english language- Drive my car
+    # U.s. -Unreasonably suppressing-> Tiktok <-Used in video- Blade runner 2049 - synthwave goose
+
+    triplets, rel_to_entities = db.two_hop_parse_multi_triplets(rels)
+
+    print(triplets)
+
+    # [('Japan', 'Was beaten by', 'U.s.'), ('non english language- Drive my car', 'Best motion picture ', 'Japan')]
 
     # if not questions:
     #     questions = """Elon musk <-Led by- Team -Play-> Next time
@@ -581,21 +682,47 @@ def test_parse_2_hop_rel(db: NebulaDB):
     entities = ['Twitter', 'Elon musk']
     rel_map = db.get_rel_map(entities=entities, depth=2, limit=30)
     clean_map = db.clean_rel_map(rel_map)
+    kg_seqs = db.get_knowledge_sequence(clean_map)
+    print_text(f"kg_seqs: {len(kg_seqs)} word {len(str(kg_seqs))}\n",
+               color='red')
+
     print_text(f"\nclean_map: {clean_map}\n", color='yellow')
+
+    all_triplets = set()
     for keyword, rels in clean_map.items():
-        print('###', keyword)
-        for rel in rels:
-            print(rel)
-            result = db.two_hop_parse_triplets(rel)
-            if result:
-                print(result)
-            else:
-                print(f"No match found for query: {rel}")
+        # print('###', keyword)
+        # for rel in rels:
+        #     print(rel)
+        #     result = db.two_hop_parse_triplets(rel)
+        # if result:
+        #     print(result)
+        # else:
+        #     print(f"No match found for query: {rel}")
 
         triplets, rel_to_entities = db.two_hop_parse_multi_triplets(rels)
-        for triplet in triplets:
-            print(triplet)
-        print(len(triplets))
+
+        # print(triplets)
+
+        # for triplet in triplets:
+        #     print(triplet)
+        # print(len(triplets))
+        all_triplets.update(triplets)
+
+    print_text(
+        f"all_triplets {all_triplets} {len(all_triplets)} word {len(str(all_triplets))}\n",
+        color='red')
+
+    all_triplets2 = db.rel_map_to_triplets(clean_map=clean_map)
+    all_triplets3 = db.kg_seqs_to_triplets(kg_seqs=kg_seqs)
+
+    print_text(
+        f"all_triplets2 {len(all_triplets2)} word {len(str(all_triplets2))}\n",
+        color='red')
+    print_text(
+        f"all_triplets3 {len(all_triplets3)} word {len(str(all_triplets3))}\n",
+        color='red')
+
+    assert all_triplets == all_triplets2 == all_triplets3
 
 
 def query_time(
@@ -674,7 +801,7 @@ def test_query_time(nebula_db: NebulaDB):
     # query_time(nebula_db, [q2_entity], limit=30)
 
 
-def test_simple_pruning(nebula_db: NebulaDB):
+def test_semantic_pruning(nebula_db: NebulaDB):
     # q1_entity = [
     #     'Top two contestants', 'Finale', "America's Got Talent", 'Top',
     #     'Contestants', 'Season 17', 'Talent'
@@ -709,8 +836,67 @@ def test_simple_pruning(nebula_db: NebulaDB):
     # print()
 
     clean_rel_map = nebula_db.clean_rel_map(rel_map)
+    knowledge_sequence = nebula_db.get_knowledge_sequence(clean_rel_map)
 
-    simple_pruning(question, clean_rel_map, topk=30)
+    semantic_pruning(question, knowledge_sequence, clean_rel_map, topk=30)
+
+    kg_triplets = nebula_db.kg_seqs_to_triplets(knowledge_sequence)
+    semantic_pruning_triplets(question, kg_triplets, topk=30)
+
+
+def test_semantic_pruning_cache(nebula_db: NebulaDB):
+
+    # q1_entity = ['United states', 'States', 'Persona', 'Leisure', 'Leisure time', 'Earnings', 'You', 'Avatar', 'U', 'Profits', 'Debut', 'U.s.', 'United', 'Time', 'Weekend', 'Introduction']
+
+    # q1_entity = ['Ending', 'Last', 'Season', 'Season finale', 'The endgame', 'Last episode', 'Tv', 'Final', 'Final installment', 'Endgame', 'Episode', 'Closing', 'Installment', 'Show', 'Conclusion', 'Finale', 'Last chapter', 'Genre', 'Culmination.', 'Climax', 'Chapter', 'Tv show']
+
+    q1_entity = [
+        'Shou zi chew', 'Ceo', 'Congressional', 'Chew', 'Zi', 'Hearing',
+        'Shou', 'Congressional hearing', 'Tiktok'
+    ]
+
+    q1_entity = [
+        "Children's information", 'Fine', "Kids' information", 'Kids',
+        'Content', 'Children', 'Meta', "Children's content",
+        'Social media safety', 'Online', "Minors' safeguard", 'Youngsters',
+        "Youngsters' details", 'Online security', 'Information', 'Safeguard',
+        'Safety', 'Minors', 'Details', 'Media', 'Instagram', 'Social',
+        'Security'
+    ]
+
+    # question = "Who were the top two contestants in the America's Got Talent Season 17 finale?"
+
+    rel_map = nebula_db.get_rel_map(q1_entity, limit=3000)
+
+    clean_rel_map = nebula_db.clean_rel_map(rel_map)
+    knowledge_sequence = nebula_db.get_knowledge_sequence(clean_rel_map)
+
+    for kg in knowledge_sequence:
+        print(kg)
+
+    print()
+
+    kg_triplets = nebula_db.kg_seqs_to_triplets(knowledge_sequence)
+
+    for kg in kg_triplets:
+        print(kg)
+
+    kg_triplets = [' '.join(triplet) for triplet in kg_triplets]
+    kg_triplets = [
+        triplet for triplet in kg_triplets if triplet in nebula_db.triplet2id
+    ]
+
+    for triplet in kg_triplets:
+        if triplet not in nebula_db.triplet2id:
+            print(triplet)
+        # assert triplet in nebula_db.triplet2id, triplet
+
+    embedding_idxs = [nebula_db.triplet2id[triplet] for triplet in kg_triplets]
+    embeddings = nebula_db.triplet_embeddings[embedding_idxs]
+
+    print(len(embedding_idxs), embeddings.shape)
+
+    exit(0)
 
 
 def test_ppr(db: NebulaDB):
@@ -779,7 +965,9 @@ if __name__ == '__main__':
     # test_rel_map(db)
     # test_clean(db)
     # test_build_nodes(db)
-    # test_show_triplets(db)
+    # test_save_triplets(db)
+    # test_generate_embedding_for_triplets(db)
     # test_query_time(db)
     # test_ppr(db)
-    # test_simple_pruning(db)
+    # test_semantic_pruning(db)
+    # test_semantic_pruning_cache(db)

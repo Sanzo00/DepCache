@@ -46,7 +46,7 @@ def get_rgb_questions_answer():
     # read rgb data
     questions = []
     answers = []
-    with open(rgb_data_path, 'r') as f:
+    with open(rgb_data_path, 'r', encoding='utf-8') as f:
         for line in f:
             # print(json.loads(line).keys())
             questions.append(json.loads(line)['query'])
