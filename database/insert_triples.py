@@ -85,14 +85,6 @@ if __name__ == '__main__':
         # required=True,
         default=10,
         help='processor numbers, e.g. test.')
-    parser.add_argument('--extract',
-                        choices=[
-                            'rebel',
-                            'llm',
-                        ],
-                        type=str,
-                        default='llm',
-                        help='extract model, e.g. llm, rebel')
 
     args = parser.parse_args()
     print(args)
@@ -100,7 +92,8 @@ if __name__ == '__main__':
     nebula_space_name = args.db
     proc = args.proc
 
-    filename = '/home/yuanh/rag-cache/data/KELM-corpus/quadruples-train.txt'
+    # filename = '/home/yuanh/rag-cache/data/KELM-corpus/quadruples-train.txt'
+    filename = '/home/yuanh/rag-cache/database/triplets/multihop.json'
     with open(filename, 'r', encoding='utf-8') as f:
         loaded_triplets = json.load(f)
 
@@ -109,6 +102,5 @@ if __name__ == '__main__':
         for x in triple:
             assert len(x) > 0
     print(f'load {len(loaded_triplets)} triplets from {filename}.')
-    loaded_triplets = loaded_triplets[:100]
 
     parallel_insert(loaded_triplets, nebula_space_name, proc)

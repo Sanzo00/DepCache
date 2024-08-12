@@ -25,6 +25,9 @@ class RAGEnv:
     def set_logger(self, logger: Logger):
         pass
 
+    def __str__(self):
+        pass
+
 
 class GraphLLMEnv(RAGEnv):
 
@@ -38,6 +41,9 @@ class GraphLLMEnv(RAGEnv):
 
         print_text(f'generate_llm {generate_llm}, entity_llm {entity_llm}\n',
                    color='red')
+
+    def __str__(self):
+        return f"{self.generate_llm} {self.entity_llm}"
 
     def set_timer(self, timer: Timer):
         self.generate_llm.set_timer(timer)
@@ -118,6 +124,9 @@ class VectorLLMEnv(RAGEnv):
 
         print_text(f'generate_llm {generate_llm}, embed_model {embed_model}\n',
                    color='red')
+
+    def __str__(self):
+        return f"{self.generate_llm} {self.embed_model}"
 
     def set_timer(self, timer: Timer):
         self.generate_llm.set_timer(timer)

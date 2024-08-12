@@ -77,6 +77,7 @@ class RAG:
                                              mode=self.__class__.__name__)
 
         self.logger.add('id', id)
+        self.logger.add('question', question)
         self.logger.add('answer', answer)
         self.logger.add('response', response)
 
@@ -110,9 +111,24 @@ class RAG:
         all_labels = [info['label'] for info in results]
         accuracy = get_accuracy(all_labels, info=self.__class__.__name__)
 
+        # summary prefill and decode time of generation step
+        prefill_times = self.logger.get_times('prefill_time')
+        decode_times = self.logger.get_times('decode_time')
+
+        print('prefill_time:', prefill_times)
+        print('decode_time:', decode_times)
+
+        self.timer.add_duration_list('prefill', prefill_times)
+        self.timer.add_duration_list('decode', decode_times)
+
+        timer_summmry = self.timer.summary_dict()
+
         global_info = {
             'accuracy': accuracy,
+            'num_question': self.count,
+            'backend': str(self.rag_env),
         }
+        global_info.update(timer_summmry)
 
         results.insert(0, global_info)
 

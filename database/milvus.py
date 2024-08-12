@@ -70,6 +70,7 @@ class MilvusDB:
                  collection_name,
                  dim,
                  overwrite=False,
+                 similarity_top_k=2,
                  server_ip='127.0.0.1',
                  server_port='19530',
                  log_file='./database/milvus.log',
@@ -103,7 +104,8 @@ class MilvusDB:
 
         if retriever:
             index = self.get_vector_index()
-            self.retriever = VectorIndexRetriever(index=index)
+            self.retriever = VectorIndexRetriever(
+                index=index, similarity_top_k=similarity_top_k)
 
     def get_storage_context(self):
         return self.storage_context
@@ -308,7 +310,7 @@ class MilvusDB:
         assert self.retriever, 'please use set_retriever() to init retriever!'
 
         query_bundle = QueryBundle(query_str=query, embedding=embedding)
-        print(query_bundle.query_str)
+        # print(query_bundle.query_str)
         # query_bundle.query_str = query
         # query_bundle.embedding = embedding
         nodes = self.retriever._retrieve(query_bundle=query_bundle)
