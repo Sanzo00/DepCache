@@ -64,7 +64,10 @@ class NebulaClient:
         if self.connection_pool:
             self.connection_pool.close()
         if self.session:
-            self.session.release()
+            try:
+                self.session.release()
+            except Exception as e:
+                print(f"Unexpected error: {e}")
 
     def create_space(self, space_name):
         self.session.execute(
@@ -477,7 +480,9 @@ class NebulaDB:
                  triplet2id=triplet2id,
                  triplet_embeddings=all_embeddings_np)
 
-        print(f'triplet embeddings saved to {file_path}')
+        print(
+            f'triplet embeddings ({all_embeddings.shape}) saved to {file_path}'
+        )
         return triplet2id, all_embeddings_np
 
     def load_triplets_embedding(self, file_path):
@@ -955,7 +960,7 @@ if __name__ == '__main__':
     space_name = 'rgb_llama2_70b'
     space_name = 'rgb'
     db = NebulaDB(space_name)
-
+    db.show_space()
     # db.show_edges()
     db.info()
     db.count_edges()

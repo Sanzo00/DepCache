@@ -66,6 +66,7 @@ def parse_vllm_metrics(metrics, verbose=False):
     time_in_queue = metrics.time_in_queue
 
     ttft_time = first_token_time - first_scheduled_time
+    decode_time = finished_time - first_token_time
     generate_time = finished_time - first_scheduled_time
     wait_scheduled_time = first_scheduled_time - arrival_time
 
@@ -74,7 +75,7 @@ def parse_vllm_metrics(metrics, verbose=False):
             f"generate_time: {generate_time:.5f}s, ttft_time: {ttft_time:.5f}s, wait_scheduled_time: {wait_scheduled_time:.5f}s, time_in_queue: {time_in_queue:.5f}s, last-first time: {last_token_time - first_scheduled_time}\n",
             color='red')
 
-    return ttft_time, generate_time, wait_scheduled_time
+    return generate_time, ttft_time, decode_time, wait_scheduled_time
 
 
 EMBEDD_DIMS = {
@@ -108,6 +109,7 @@ class EmbeddingEnv:
             self.embed_model = OpenAIEmbedding(
                 model=embed_name, embed_batch_size=embed_batch_size)
 
+        Settings.embed_model = self.embed_model
         print_text(
             f"EmbeddingEnv: embed_name {embed_name}, embed_batch_size {self.embed_batch_size}, dim {self.dim}\n",
             color='red')
@@ -463,7 +465,7 @@ class OllamaEnv(LLMEnv):
             #  embed_batch_size=20,
             chunk_size=512,
             chunk_overlap=20,
-            device='cuda:0',
+            # device='cuda:0',
             timeout=100,
             port=11434,
             verbose=False):
@@ -584,7 +586,7 @@ class VllmEnv(LLMEnv):
         VLLM_MODEL_PATH = {
             "vllm_llama2:7b": '/home/hdd/model/LLama-2-7b-chat-hf',
             "vllm_llama2:13b": '/home/hdd/model/LLama-2-13b-chat-hf',
-            "vllm_llama2:70b": '/home/hdd/model/Llama-2-70b-chat-hf',
+            "vllm_llama2:70b": '/home/hdd/model/LLama-2-70b-chat-hf',
             "vllm_yi:34b": '/home/hdd/model/Yi-34B-Chat',
             "vllm_yi-1.5:34b": '/home/hdd/model/Yi-1.5-34B-Chat',
             "vllm_vicuna:33b": '/home/hdd/model/vicuna-33b-v1.3',
@@ -631,10 +633,12 @@ class VllmEnv(LLMEnv):
 
     def complete(self, prompt, reuse_meta=None, info=""):
 
+        time_generate = -time.time()
         outputs = self.llm.generate(prompts=prompt,
                                     sampling_params=self.sampling_params,
                                     prompt_token_ids=None,
                                     reuse_meta=reuse_meta)
+        time_generate += time.time()
 
         response = outputs[0].outputs[0].text
 
@@ -642,9 +646,12 @@ class VllmEnv(LLMEnv):
         print_text(f'{response}\n', color='green')
 
         metrics = outputs[0].metrics
-        prefill_time, decode_time, wait_scheduled_time = parse_vllm_metrics(
+        generate_time, prefill_time, decode_time, wait_scheduled_time = parse_vllm_metrics(
             metrics)
 
+        print_text(
+            f"generate {time_generate} generate {generate_time} prefill {prefill_time} decode {decode_time} wait_scheduled_time {wait_scheduled_time}\n",
+            color='red')
         self.logger.add(f'{info}prefill_time', prefill_time)
         self.logger.add(f'{info}decode_time', decode_time)
         self.logger.add(f'{info}wait_scheduled_time', wait_scheduled_time)

@@ -96,13 +96,24 @@ llama_QA_system_prompt = (
     "Context information is below.\n"
     "---------------------\n")
 
+# llama_QA_prompt = (
+#     f"{llama_QA_system_prompt} "
+#     "{context}\n"
+#     "---------------------\n"
+#     "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
+#     "Query: {query}\n"
+#     "Answer:\n")
+
 llama_QA_prompt = (
     f"{llama_QA_system_prompt} "
     "{context}\n"
     "---------------------\n"
-    "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
-    "Query: {query}\n"
+    "Given the context information and not prior knowledge, please answer the question based on the context. The answer to the question is a word or entity. If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation.\n"
+    "Question: {query}\n"
     "Answer:\n")
+
+# for multihop question
+# "Below is a question followed by some context from different sources. Please answer the question based on the context. The answer to the question is a word or entity. If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation."
 
 llama_QA_prompt_template = PromptTemplate(
     llama_QA_prompt,

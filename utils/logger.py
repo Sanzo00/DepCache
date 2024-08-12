@@ -1,0 +1,57 @@
+import os
+import datetime as dt
+from collections import defaultdict
+
+
+class Logger:
+
+    def __init__(self, log_dir='logs', log_name='all_log.txt'):
+        self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
+        os.makedirs(self.log_root, exist_ok=True)
+        self.log_name = os.path.join(self.log_root, log_name)
+        self.info_dict = defaultdict(list)
+
+    def add(self, key, value):
+        self.info_dict[key].append(value)
+
+    def get_times(self, key):
+        return self.info_dict.get(key, None)
+
+    def all_info(self):
+        return self.info
+
+    def log(self, *args, oneline=False):
+        head = f'{dt.datetime.now().time()} '
+        tail = '\r' if oneline else '\n'
+        the_whole_line = head + ' '.join(map(str, args)) + tail
+        print(the_whole_line, end='', flush=True)
+        with open(self.log_name, 'a+') as f:
+            print(the_whole_line, end='', file=f, flush=True)
+
+
+if __name__ == '__main__':
+    logger = Logger()
+    logger.log("This is a test log.")
+    from utils.timer import Timer
+    import time
+    timer = Timer()
+
+    with timer.timing("update"):
+        logger.log("Updating progress:", "25%", oneline=True)
+        time.sleep(1)
+
+    with timer.timing("update"):
+        logger.log("Updating progress:", "75%", oneline=True)
+        time.sleep(1)
+
+    with timer.timing("update"):
+        logger.log("Updating progress:", "100%", oneline=False)
+        time.sleep(2)
+
+    logger.log("Finished logging.")
+    logger.log('\n')
+    logger.log(timer.summary())
+
+    logger.add('hhhe', '123')
+
+    # print(logger.all_info())

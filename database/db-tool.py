@@ -21,8 +21,8 @@ if __name__ == '__main__':
                         help="db name, e.g. test.")
     parser.add_argument(
         "--dim",
-        required=True,
-        # default=1024,
+        # required=True,
+        default=1024,
         type=str,
         help="vector dim, e.g. 1024")
 

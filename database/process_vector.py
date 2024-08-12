@@ -10,6 +10,8 @@ from llama_index.core import (
     Document,
 )
 from data.rgb_info import get_rgb_docs
+from data.multihop_info import get_multihop_docs
+from utils.llm_env import EmbeddingEnv
 
 
 def process_milvus_data(docs, db_name):
@@ -66,26 +68,38 @@ if __name__ == '__main__':
                         required=True,
                         help='database name, e.g. test.')
 
+
+    parser.add_argument('--dataset',
+                        type=str,
+                        help='rag database, e.g. rgb, multihop.',
+                        required=True)                        
+
     args = parser.parse_args()
     print(args)
 
-    llm = OllamaEnv('llama2:7b',
-                    'BAAI/bge-large-en-v1.5',
-                    chunk_size=512,
-                    chunk_overlap=20,
-                    embed_batch_size=10,
-                    device='cuda:0',
-                    port=11434)
+    # llm = OllamaEnv('llama2:7b',
+    #                 chunk_size=512,
+    #                 chunk_overlap=20,
+    #                 )
+
+    embed_model = EmbeddingEnv(
+                 embed_name="BAAI/bge-large-en-v1.5",
+
+    )               
 
     home_dir = os.path.expanduser("~")
-    rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
-    rgb_data_path = os.path.join(home_dir,
-                                 "/home/hdd/dataset/kg-data/rgb/en.json")
-
     db_name = args.db
+    dataset = args.dataset
 
-    rgb_docs = get_rgb_docs(data_file=rgb_data_path)
-    print(f'all_rgb_docs: {len(rgb_docs)}')
+    if args.dataset == 'rgb':
+        rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
+        docs = get_rgb_docs(data_file=rgb_data_path)
+    elif args.dataset == 'multihop':
+        data_file = os.path.join(home_dir, 'rag-cache/data/multihop/dataset/corpus.json')
+        docs = get_multihop_docs(data_file=data_file)
+    else:
+        raise NotImplementedError
 
-    process_milvus_data(rgb_docs, db_name)
-    # process_neo4j_data(rgb_docs)
+    print(f'all_docs: {len(docs)}')
+
+    process_milvus_data(docs, db_name)
