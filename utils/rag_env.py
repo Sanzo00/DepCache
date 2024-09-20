@@ -62,7 +62,8 @@ class GraphLLMEnv(RAGEnv):
 
         keywords = extract_keywords_given_response(
             response,
-            start_token="KEYWORDS:",
+            # start_token="KEYWORDS:",
+            start_token="keywords:",
             lowercase=True,
         )
 

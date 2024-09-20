@@ -190,6 +190,7 @@ command_synonym_expand_prompt_template = PromptTemplate(
 
 gemma_synonym_expand_prompt = (
     # "<start_of_turn>user\n"
+    "<start_of_turn>user\n"
     "Generate synonyms or possible form of keywords up to {max_keywords} in total,"
     "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
     "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
@@ -197,7 +198,6 @@ gemma_synonym_expand_prompt = (
     # "Note, result should be in the following comma-separated format: 'SYNONYMS: <synonyms>\n"
     # "Only response the results, do not say any word or explain.\n"
     "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    "<start_of_turn>user\n"
     "---------------------\n"
     "KEYWORDS: {question}\n"
     "---------------------\n"
@@ -231,6 +231,7 @@ gemma_synonym_expand_prompt_template = PromptTemplate(
 # SYNONYMS: Release Day, PS, Launch, PSVR2, HMD, Sony Corp., Launch Date, Virtual Reality Headset 2
 
 gemma_extract_prompt = (
+    "<start_of_turn>user\n"
     "A question is provided below. Given the question, extract up to {max_keywords} "
     "keywords from the text. Focus on extracting the keywords that we can use "
     "to best lookup answers to the question. Avoid stopwords.\n"
@@ -244,7 +245,6 @@ gemma_extract_prompt = (
     # "<start_of_turn>model\n"
     # "KEYWORDS: Rory McIlroy, new venture, Tiger Woods, venture, Rory, new, McIlroy, Woods, Tiger\n"
     # "<end_of_turn>\n"
-    "<start_of_turn>user\n"
     "---------------------\n"
     "question: {question}\n"
     "---------------------\n"

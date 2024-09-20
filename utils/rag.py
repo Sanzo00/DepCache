@@ -4,7 +4,9 @@ from database.milvus import MilvusDB
 from llama_index.core.utils import print_text
 from utils.llm_env import OllamaEnv
 # from llama_index.core.response_synthesizers import CompactAndRefine
-from utils.pruning import semantic_pruning, semantic_pruning_triplets
+from utils.pruning import (
+    # semantic_pruning,
+    semantic_pruning_triplets)
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core import Document
 from data.rgb_info import get_rgb_questions_answer
@@ -29,6 +31,7 @@ from utils.llm_env import EmbeddingEnv
 # from utils.base import RunInfo
 from utils.timer import Timer
 from utils.logger import Logger
+import argparse
 
 
 class RAG:
@@ -243,6 +246,7 @@ class GraphRAG(RAG):
             self.triplet2id[triplet] for triplet in kg_triplets
             if triplet in self.triplet2id
         ]
+        print("embedding index num ", len(embedding_idxs))
         embeddings = self.triplet_embeddings[embedding_idxs]
         # print(len(embedding_idxs), embeddings.shape)
         time_triplet_embedding += time.time()
@@ -380,13 +384,13 @@ class HybridRAG(RAG):
         return combine_nodes
 
 
-def run(rag: RAG, name='rag'):
+def run(rag: RAG, name='rag', num=10):
     questions, answers = get_rgb_questions_answer()
 
     import random
     random.seed(2000)
 
-    for id in random.sample(range(1, 300), 50):
+    for id in random.sample(range(1, 300), num):
         rag.run_one(
             id,
             questions[id],
@@ -404,32 +408,61 @@ def run(rag: RAG, name='rag'):
 
 if __name__ == '__main__':
 
-    # vll_llama2_13b = VllmEnv(llm_model_name='vllm_llama2:13b', tensor_parallel=2, memory_utilization=0.7)
+    parser = argparse.ArgumentParser(description="Rag Workload")
 
-    # vll_yi_34b = VllmEnv(llm_model_name='vllm_yi:34b', tensor_parallel=2, memory_utilization=0.8)
-    # vll_yi_1_5_34b = VllmEnv(llm_model_name='vllm_yi-1.5:34b', memory_utilization=0.7)
+    parser.add_argument(
+        "--generate",
+        type=str,
+        help="generate model (e.g., llama2:13b, vllm_llama2:13b)",
+        default='llama2:13b')
+    parser.add_argument("--cache", action='store_true', help="vllm cache")
+    parser.add_argument("--entity",
+                        type=str,
+                        help="extract entity model (for GraphRAG)",
+                        default='gemma:7b-instruct')
+    parser.add_argument("--embed",
+                        type=str,
+                        help="embedding model",
+                        default='BAAI/bge-large-en-v1.5')
+    parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
+    parser.add_argument("--num", type=int, help="number question", default=20)
 
-    # vll_vicuna_33b = VllmEnv(llm_model_name='vllm_vicuna:33b', tensor_parallel=2)
+    args = parser.parse_args()
+    print(args)
 
-    # llama2_7b = OllamaEnv(llm_model_name='llama2:7b', port=11435)
-    # llama2_13b = OllamaEnv(llm_model_name='llama2:13b', port=11434)
-    # llama2_70b = OllamaEnv(llm_model_name='llama2:70b', port=11434, timeout=300)
+    # entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
 
-    gemma_7b_inst = OllamaEnv(llm_model_name='gemma:7b-instruct', port=11435)
-    # gemma_2b = OllamaEnv(llm_model_name='gemma:2b', port=11435)
-    yi_34b = OllamaEnv(llm_model_name='yi:34b', port=11434, timeout=300)
+    if 'vllm' in args.generate:
+        generate_llm = VllmEnv(llm_model_name=args.generate,
+                               tensor_parallel=2,
+                               memory_utilization=0.7,
+                               enable_reuse=args.cache)
+    else:
+        generate_llm = OllamaEnv(llm_model_name=args.generate, port=11434)
 
-    bge_large = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5",
-                             embed_batch_size=20,
-                             device='cuda:1')
+    # if args.entity == args.generate or 'vllm' in args.generate:
+    if args.entity == args.generate:
+        entity_llm = generate_llm
+    else:
+        # assert 'vllm' not in args.entity
+        entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
 
-    graph_env = GraphLLMEnv(generate_llm=yi_34b, entity_llm=gemma_7b_inst)
+    embed_model = EmbeddingEnv(embed_name=args.embed,
+                               embed_batch_size=20,
+                               device='cuda:1')
 
-    vector_env = VectorLLMEnv(generate_llm=yi_34b, embed_model=bge_large)
+    print("generate_llm", generate_llm)
+    print("entity_llm", entity_llm)
+    print("embed_model", embed_model)
+
+    graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
+
+    vector_env = VectorLLMEnv(generate_llm=generate_llm,
+                              embed_model=embed_model)
 
     db_name = 'rgb'
     graph_db = NebulaDB(db_name)
-    vector_db = MilvusDB(db_name, bge_large.dim, store=True, retriever=True)
+    vector_db = MilvusDB(db_name, embed_model.dim, store=True, retriever=True)
 
     # vector_rag = VectorRAG(vector_db=vector_db,
     #                        vector_env=vector_env,
@@ -443,7 +476,7 @@ if __name__ == '__main__':
                          pruning=30,
                          checkanswer=checkanswer)
 
-    run(graph_rag, 'graph_rag')
+    run(graph_rag, 'graph_rag', num=args.num)
 
     # hybrid_rag = HybridRAG(vector_rag=vector_rag,
     #                        graph_rag=graph_rag,

@@ -1,5 +1,5 @@
 # import logging
-import os
+# import os
 # import sys
 # from llama_index_client import OpenAiEmbedding
 # from llama_index.core import PromptTemplate
@@ -180,11 +180,7 @@ def process_rgb(rgb_path, llm_env, output_json_path):
 
 
 if __name__ == '__main__':
-    home_dir = os.path.expanduser("~")
-    # stor_retry_question_path = os.path.join(home_dir,
-    #                                     'NeutronRAG/result/hybridrag_response/retry/arxiv.json')
-    rgb_path = os.path.join(
-        home_dir, "Rag_cache_summary_branch/rag-cache/data/rgb/en.json")
+    rgb_path = "/home/hdd/dataset/rag-data/rgb/en.json"
     llm_env = OllamaEnv(llm_mode_name="llama2:70b", port=11434)
     llm = llm_env.llm
     process_rgb(rgb_path, llm_env, "results.json")

@@ -1,14 +1,15 @@
 import os
 import datetime as dt
 from collections import defaultdict
+import json
 
 
 class Logger:
 
     def __init__(self, log_dir='logs', log_name='all_log.txt'):
-        self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
-        os.makedirs(self.log_root, exist_ok=True)
-        self.log_name = os.path.join(self.log_root, log_name)
+        # self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
+        # os.makedirs(self.log_root, exist_ok=True)
+        self.log_name = os.path.join(log_dir, log_name)
         self.info_dict = defaultdict(list)
 
     def add(self, key, value):
@@ -27,6 +28,11 @@ class Logger:
         print(the_whole_line, end='', flush=True)
         with open(self.log_name, 'a+') as f:
             print(the_whole_line, end='', file=f, flush=True)
+
+    def save(self):
+        with open(self.log_name, 'w') as file:
+            json.dump(self.info_dict, file, indent=2)
+        print("log save to", self.log_name)
 
 
 if __name__ == '__main__':

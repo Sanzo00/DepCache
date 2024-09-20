@@ -197,6 +197,7 @@ class NebulaDB:
         self.retriever = None
 
         self.triplet2id, self.triplet_embeddings = self.generate_embedding()
+        self.entities = self.get_all_entities()
 
     def __del__(self):
         del self.client
@@ -436,8 +437,19 @@ class NebulaDB:
     def save_triplets(self, file_path=None):
         self.client.save_triplets(self.space_name, file_path)
 
+    def get_all_entities(self):
+        all_triplets = self.get_triplets()
+
+        left_entities = [triplet[0] for triplet in all_triplets]
+        right_entities = [triplet[2] for triplet in all_triplets]
+        entities = set(left_entities + right_entities)
+
+        print(f'triplets: {len(all_triplets)}, entities: {len(entities)}')
+        # print(list(entities)[:10])
+        return entities
+
     def generate_embedding(self):
-        file_path = f'/home/yuanh/rag-cache/database/triplets/{self.space_name}-triplet-embedding.npz'
+        file_path = f'/home/hdd/dataset/rag-data/{self.space_name}-triplet-embedding.npz'
 
         if file_exist(file_path):
             print(f"load embedding from {file_path}")
@@ -481,7 +493,7 @@ class NebulaDB:
                  triplet_embeddings=all_embeddings_np)
 
         print(
-            f'triplet embeddings ({all_embeddings.shape}) saved to {file_path}'
+            f'triplet embeddings ({all_embeddings_np.shape}) saved to {file_path}'
         )
         return triplet2id, all_embeddings_np
 
@@ -976,3 +988,4 @@ if __name__ == '__main__':
     # test_ppr(db)
     # test_semantic_pruning(db)
     # test_semantic_pruning_cache(db)
+    # db.all_entities()

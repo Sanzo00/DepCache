@@ -203,6 +203,20 @@ def generate(llm: LLM, prompt, sampling_params, reuse_meta, info=""):
     return responses
 
 
+class LLMM:
+
+    def __init__(self) -> None:
+        llm = LLM(
+            model=model_name,
+            tensor_parallel_size=TENSOR_PARALLEL,
+            gpu_memory_utilization=0.85,
+            tokenizer_mode='auto',
+            enable_prefix_caching=args.prefix,
+            enable_reuse=args.reuse,
+        )
+        self.llm = llm
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser()
@@ -221,6 +235,15 @@ if __name__ == '__main__':
     print(args)
     time.sleep(3)
 
+    from utils.llm_env import VllmEnv
+
+    vllm_llama = VllmEnv('vllm_llama2:13b',
+                         tensor_parallel=2,
+                         cuda_visible_devices="0,1")
+
+    vllm_llama.complete("hello world")
+    exit(0)
+
     # model_name = "/home/hdd/model/vicuna-7b-v1.5"
     # model_name = "/home/hdd/model/Qwen1.5-0.5B"
     # model_name = '/home/hdd/model/llama2-7b-hf'
@@ -229,7 +252,9 @@ if __name__ == '__main__':
     model_name = '/home/hdd/model/LLama-2-7b-chat-hf'
     # model_name = '/home/hdd/model/LLama-2-7b-hf'
 
-    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    # os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0,1"
+    os.environ["VLLM_LOGGING_LEVEL"] = "WARN"
     model_name = '/home/hdd/model/LLama-2-13b-chat-hf'
     # model_name = '/home/hdd/model/LLama-2-13b-hf'
 
@@ -253,14 +278,8 @@ if __name__ == '__main__':
 
     TENSOR_PARALLEL = len(os.environ["CUDA_VISIBLE_DEVICES"].split(','))
 
-    llm = LLM(
-        model=model_name,
-        tensor_parallel_size=TENSOR_PARALLEL,
-        gpu_memory_utilization=0.85,
-        tokenizer_mode='auto',
-        enable_prefix_caching=args.prefix,
-        enable_reuse=args.reuse,
-    )
+    llm = LLMM().llm
+
     question = "please summary the sentences."
 
     number_prompts = args.prompts
@@ -274,7 +293,9 @@ if __name__ == '__main__':
                               verbose=False)
     prompt_metas = generate_meta(prompts, question, verbose=False)
 
-    # exit(0)
+    response = generate(llm, 'hello world', sampling_params, reuse_meta=None)
+    print(response)
+    exit(0)
 
     responses = []
     time_lists = []

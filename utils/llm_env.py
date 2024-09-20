@@ -198,7 +198,7 @@ class ReuseCache:
             return
 
         if self.verbose:
-            print_text("reuse_kg_seq_blocks {reuse_kg_seq_blocks}",
+            print_text(f"reuse_kg_seq_blocks {reuse_kg_seq_blocks}\n",
                        color='red')
 
         reuse_meta = {}
@@ -466,8 +466,9 @@ class OllamaEnv(LLMEnv):
             chunk_size=512,
             chunk_overlap=20,
             # device='cuda:0',
-            timeout=100,
+            timeout=150,
             port=11434,
+            QA_graph_prompt_template=None,
             verbose=False):
 
         super().__init__(llm_model_name=llm_model_name,
@@ -483,6 +484,9 @@ class OllamaEnv(LLMEnv):
         Settings.llm = self.llm
         self.chunk_size = Settings.chunk_size
         self.chunk_overlap = Settings.chunk_overlap
+
+        if QA_graph_prompt_template is not None:
+            self.QA_graph_prompt_template = QA_graph_prompt_template
 
         print_text(
             f"llm_model_name: {llm_model_name} chunk_size: {chunk_size}, chunk_overlap: {chunk_overlap}\n",
@@ -588,6 +592,7 @@ class VllmEnv(LLMEnv):
             "vllm_llama2:13b": '/home/hdd/model/LLama-2-13b-chat-hf',
             "vllm_llama2:70b": '/home/hdd/model/LLama-2-70b-chat-hf',
             "vllm_yi:34b": '/home/hdd/model/Yi-34B-Chat',
+            "vllm_yi:34b_8bit": '/home/hdd/model/Yi-34B-Chat-8bits',
             "vllm_yi-1.5:34b": '/home/hdd/model/Yi-1.5-34B-Chat',
             "vllm_vicuna:33b": '/home/hdd/model/vicuna-33b-v1.3',
         }
@@ -631,12 +636,16 @@ class VllmEnv(LLMEnv):
         # return self.llm.run_store_task()
         return self.llm.llm_engine.run_store_task()
 
-    def complete(self, prompt, reuse_meta=None, info=""):
-
+    def complete(self,
+                 prompt=None,
+                 reuse_meta=None,
+                 info="",
+                 prompt_token_ids=None):
+        assert not prompt or not prompt_token_ids
         time_generate = -time.time()
         outputs = self.llm.generate(prompts=prompt,
+                                    prompt_token_ids=prompt_token_ids,
                                     sampling_params=self.sampling_params,
-                                    prompt_token_ids=None,
                                     reuse_meta=reuse_meta)
         time_generate += time.time()
 
@@ -645,16 +654,24 @@ class VllmEnv(LLMEnv):
         print_text(f'{prompt}\n', color='yellow')
         print_text(f'{response}\n', color='green')
 
+        output = outputs[0]  # vllm.outputs.RequestOutput
         metrics = outputs[0].metrics
+
+        prompt_len = len(output.prompt_token_ids)
+        generate_len = len(output.outputs[0].token_ids)
+
         generate_time, prefill_time, decode_time, wait_scheduled_time = parse_vllm_metrics(
             metrics)
 
         print_text(
             f"generate {time_generate} generate {generate_time} prefill {prefill_time} decode {decode_time} wait_scheduled_time {wait_scheduled_time}\n",
             color='red')
-        self.logger.add(f'{info}prefill_time', prefill_time)
-        self.logger.add(f'{info}decode_time', decode_time)
-        self.logger.add(f'{info}wait_scheduled_time', wait_scheduled_time)
+        if self.logger is not None:
+            self.logger.add(f'{info}prefill_time', prefill_time)
+            self.logger.add(f'{info}decode_time', decode_time)
+            self.logger.add(f'{info}wait_scheduled_time', wait_scheduled_time)
+            self.logger.add(f'{info}prompt_len', prompt_len)
+            self.logger.add(f'{info}generate_len', generate_len)
 
         return response
 
