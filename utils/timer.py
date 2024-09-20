@@ -26,11 +26,11 @@ class Timer:
         self.duration_dict = defaultdict(list)
         self.count_dict = defaultdict(int)
 
-    def summary(self):
+    def summary(self, skip=3):
         avg_dict = {}
         std_dict = {}
         for key in self.duration_dict:
-            data = self.duration_dict[key]
+            data = self.duration_dict[key][skip:]
             # print(data)
             avg_dict[key], std_dict[key] = statistics.mean(
                 data), statistics.stdev(data) if len(data) > 1 else 0
@@ -40,10 +40,10 @@ class Timer:
             for key in self.duration_dict)
         return s
 
-    def summary_dict(self):
+    def summary_dict(self, skip=3):
         avg_std_dist = {}
         for key in self.duration_dict:
-            data = self.duration_dict[key]
+            data = self.duration_dict[key][skip:]
             avg_std_dist[f'{key}_avg_std'] = '%.2fs %.2fs' % (statistics.mean(
                 data), statistics.stdev(data) if len(data) > 1 else 0)
         return avg_std_dist

@@ -11,48 +11,56 @@ from ollama._client import (
 from utils.llm_env import OllamaEnv
 from llama_index.core import (
     Settings, )
+from utils.timer import Timer
 
 
 class Cache:
 
     def __init__(self, capacity=10000):
-        # store the query result, key: query_id, value: nodes(vector) or rel_map(kg)
+        # store the query result, key: quer vy_id, value: nodes(vector) or rel_map(kg)
         self.cache = OrderedDict()
         self.hit = 0
         self.miss = 0
         self.size = 0
-        self.id = 0
         self.capacity = capacity
 
     def pop(self):
         k, v = self.cache.popitem(last=False)
+        self.size -= 1
         return k, v
 
-    def insert(self, id, nodes):
+    def insert(self, key, value):
         ret = None
         if self.size >= self.capacity:
             ret = self.pop()
-        self.cache[id] = nodes
+        self.cache[key] = value
         self.miss += 1
+        self.size += 1
         return ret
 
-    # lru update
-    def update(self, id):
-        # self.cache.move_to_end(id)
-        self.hit += 1
-        return self.cache.get(id, [])
+    def update(self, key):
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            self.hit += 1
+        return self.cache.get(key, None)
 
     def info(self):
-        pass
+        return {
+            'size': self.size,
+            'capacity': self.capacity,
+            'hit': self.hit,
+            'miss': self.miss
+        }
 
-    def get(self):
-        pass
+    def get(self, key):
+        return self.cache.get(key, None)
 
     def cache_miss(self):
         pass
 
     def cache_hit_rate(self):
-        return self.hit / (self.miss + self.hit) if self.hit > 0 else 0
+        total_requests = self.hit + self.miss
+        return self.hit / total_requests if total_requests > 0 else 0
 
 
 class EmbedCache:
@@ -67,35 +75,41 @@ class EmbedCache:
                               overwrite=True,
                               metric='COSINE',
                               verbose=False)
+        # Strong, Bounded, Eventually, Session
         self.cache.create(consistency_level="Session")
         self.verbose = verbose
-        #   "Strong"
-        #   Bounded
-        #   Eventually
-        #   "Session"
+        self.timer = Timer()
 
     def get_embedding(self, query):
-        time_cost = -time.time()
-        ret = self.embed_model.get_embedding(query)
-        time_cost += time.time()
-        if self.verbose:
-            print(f"EmbedCache embedding cost {time_cost:.3f}s.")
+        with self.timer.timing('embedding'):
+            ret = self.embed_model.get_embedding(query)
+
+        # time_cost = -time.time()
+        # ret = self.embed_model.get_embedding(query)
+        # time_cost += time.time()
+        # if self.verbose:
+        #     print(f"EmbedCache embedding cost {time_cost:.3f}s.")
         return ret
 
     def search(self, query_embedding, limit=3):
-        time_cost = -time.time()
-        ids, distances = self.cache.search([query_embedding], limit=limit)
-        time_cost += time.time()
-        if self.verbose:
-            print(f"EmbedCache search embedding cost {time_cost:.3f}s.")
+        with self.timer.timing('search'):
+            ids, distances = self.cache.search([query_embedding], limit=limit)
+        # time_cost = -time.time()
+        # ids, distances = self.cache.search([query_embedding], limit=limit)
+        # time_cost += time.time()
+        # if self.verbose:
+        #     print(f"EmbedCache search embedding cost {time_cost:.3f}s.")
         return (ids, distances)
 
     def insert(self, id, query_embedding):
-        time_cost = -time.time()
-        self.cache.insert([[id], [query_embedding]])
-        time_cost += time.time()
-        if self.verbose:
-            print(f"EmbedCache insert embedding cost {time_cost:.3f}s.")
+        with self.timer.timing('search'):
+            self.cache.insert([[id], [query_embedding]])
+
+        # time_cost = -time.time()
+        # self.cache.insert([[id], [query_embedding]])
+        # time_cost += time.time()
+        # if self.verbose:
+        #     print(f"EmbedCache insert embedding cost {time_cost:.3f}s.")
 
 
 class VectorCache(Cache):

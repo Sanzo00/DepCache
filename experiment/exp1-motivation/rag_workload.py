@@ -7,6 +7,7 @@ from utils.llm_env import OllamaEnv, EmbeddingEnv, VllmEnv
 from utils.rag_env import GraphLLMEnv, VectorLLMEnv
 from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
+import argparse
 
 
 def run(questions, answers, rag: RAG, name='rag', num=20):
@@ -30,8 +31,6 @@ def run(questions, answers, rag: RAG, name='rag', num=20):
     # hybrid_rag.save_results(f'./log/hybrid_rag-{datetime_string}.log')
 
 
-import argparse
-
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description="Rag Workload")
@@ -43,32 +42,44 @@ if __name__ == '__main__':
     parser.add_argument("--entity",
                         type=str,
                         help="extract entity model (for GraphRAG)",
-                        default='gemma:7b-instruct')
+                        default='gemma:2b-instruct')
     parser.add_argument("--embed",
                         type=str,
                         help="embedding model",
                         default='BAAI/bge-large-en-v1.5')
     parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
     parser.add_argument("--num", type=int, help="number question", default=20)
+    parser.add_argument("--vllm_memory",
+                        type=float,
+                        help="memory utilization of vllm",
+                        default=0.80)
+    parser.add_argument("--vector_topk",
+                        type=int,
+                        help="chunks number of vector retrieve",
+                        default=3)
 
     args = parser.parse_args()
     print(args)
 
     # entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
 
-    if 'vllm' in args.generate:
-        generate_llm = vll_yi_34b = VllmEnv(llm_model_name=args.generate,
-                                            tensor_parallel=2,
-                                            memory_utilization=0.8)
-    else:
-        generate_llm = OllamaEnv(llm_model_name=args.generate, port=11434)
-
     # if args.entity == args.generate or 'vllm' in args.generate:
-    if args.entity == args.generate:
-        entity_llm = generate_llm
+    if 'vllm' in args.entity:
+        entity_llm = VllmEnv(llm_model_name=args.entity,
+                             tensor_parallel=2,
+                             memory_utilization=args.vllm_memory)
     else:
-        # assert 'vllm' not in args.entity
-        entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
+        entity_llm = OllamaEnv(llm_model_name=args.entity)
+
+    if 'vllm' in args.generate:
+        if args.generate == args.entity:
+            generate_llm = entity_llm
+        else:
+            generate_llm = VllmEnv(llm_model_name=args.generate,
+                                   tensor_parallel=2,
+                                   memory_utilization=args.vllm_memory)
+    else:
+        generate_llm = OllamaEnv(llm_model_name=args.generate)
 
     embed_model = EmbeddingEnv(embed_name=args.embed,
                                embed_batch_size=20,
@@ -89,7 +100,7 @@ if __name__ == '__main__':
                          embed_model.dim,
                          store=True,
                          retriever=True,
-                         similarity_top_k=5)
+                         similarity_top_k=args.vector_topk)
 
     if args.dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()

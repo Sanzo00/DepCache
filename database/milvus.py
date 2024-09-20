@@ -220,15 +220,11 @@ class MilvusDB:
             False
         }
 
-        self.client.create_collection(
-            self.collection_name,
-            fields,
-            consistency_level=consistency_level
-            #   "Strong"
-            #   Bounded
-            #   Eventually
-            #   "Session"
-        )
+        self.client.create_collection(self.collection_name,
+                                      fields,
+                                      consistency_level=consistency_level
+                                      # Strong, Bounded, Eventually, Session
+                                      )
 
         index = {
             "index_type": "IVF_FLAT",
