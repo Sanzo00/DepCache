@@ -39,6 +39,45 @@ def get_rgb_docs(data_file):
     return rgb_docs
 
 
+def get_rgb_docs_str(name='en'):
+    data_file = os.path.join(RGB_DATAPATH, f"{name}.json")
+    assert file_exist(data_file), f"{data_file} not exist!"
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
+
+    text_list = []
+    for instance in instances:
+        # text_list += instance['positive']
+        # text_list += instance['negative']
+        text_list += concat_strings_in_list(instance['positive'])
+        text_list += concat_strings_in_list(instance['negative'])
+
+    alpha_count = sum([len(x) for x in text_list])
+    word_count = sum([len(x.split(' ')) for x in text_list])
+    print(
+        f'{name} text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    return text_list
+
+
+def concat_strings_in_list(input_list):
+    if not isinstance(input_list, list):
+        raise ValueError("The input must be a list.")
+
+    if all(isinstance(item, str) for item in input_list):
+        return input_list
+    elif all(isinstance(item, list) for item in input_list):
+        result = [' '.join(sublist) for sublist in input_list]
+        return result
+    else:
+        raise ValueError(
+            "The items in the list must either all be strings or all be lists."
+        )
+
+
 def get_rgb_questions_answer():
     rgb_data_path = os.path.join(RGB_DATAPATH, "en.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
@@ -122,6 +161,11 @@ if __name__ == '__main__':
         choices=['en', 'zh', 'en_int', 'zh_int', 'en_fact', 'zh_fact'])
     args = parser.parse_args()
 
+    # en text_list: 11641, alpha: 10603735, word_count: 1842295
+    # en_int text_list: 4139, alpha: 5037827, word_count: 868647
+    # get_rgb_docs_str(name='en')
+    # get_rgb_docs_str(name='en_int')
+
     instances = []
 
     home_dir = os.path.expanduser('~')
@@ -153,9 +197,10 @@ if __name__ == '__main__':
     ]
     all_docs = positive_docs + negative_docs
     print(
-        f'positive_num: {len(positive_docs)}, negative_num: {len(negative_docs)}, all_doc_num: {len(all_docs)}'
+        f'questions: {len(instances)}, positive_num: {len(positive_docs)}, negative_num: {len(negative_docs)}, all_doc_num: {len(all_docs)}'
     )
 
     alpha_count = [len(doc) for doc in all_docs]
     word_count = [len(doc.split(' ')) for doc in all_docs]
     print(f'alpha: {sum(alpha_count)}, word: {sum(word_count)}')
+    # print(all_docs[0])

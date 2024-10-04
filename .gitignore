@@ -20,6 +20,10 @@ nohup.out
 # Experiment files
 experiment/motivation
 experiment/**/*.pdf
+experiment/**/*.txt
+experiment/**/*.log
+experiment/**/*.png
+experiment/exp-hot_retrieve/*.json
 
 # Triplet files
 triplets/

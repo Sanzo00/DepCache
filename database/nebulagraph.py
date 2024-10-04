@@ -300,7 +300,7 @@ class NebulaDB:
 
     def get_rel_map(self, entities, depth=2, limit=30):
         rel_map: Optional[Dict] = self.store.get_rel_map(entities,
-                                                         depth=2,
+                                                         depth=depth,
                                                          limit=limit)
         return rel_map
 
@@ -398,10 +398,11 @@ class NebulaDB:
         return sequence
 
     def clean_kg_sequences(self, knowledge_sequence):
-        clean_knowledge_sequence = [
-            self.clean_sequence(seq) for seq in knowledge_sequence
-        ]
-        return clean_knowledge_sequence
+        exit(0)  # remove this function, any dependency?
+        # clean_knowledge_sequence = [
+        #     self.clean_sequence(seq) for seq in knowledge_sequence
+        # ]
+        # return clean_knowledge_sequence
 
     def clean_rel_map(self, rel_map):
         name_pattern = r'(?<=\{name: )([^{}]+)(?=\})'

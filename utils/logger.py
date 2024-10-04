@@ -6,11 +6,14 @@ import json
 
 class Logger:
 
-    def __init__(self, log_dir='logs', log_name='all_log.txt'):
+    def __init__(self, log_dir='./', log_name='log.txt'):
         # self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
         # os.makedirs(self.log_root, exist_ok=True)
         self.log_name = os.path.join(log_dir, log_name)
         self.info_dict = defaultdict(list)
+
+    def update(self, info):
+        self.info_dict.update(info)
 
     def add(self, key, value):
         self.info_dict[key].append(value)
@@ -19,7 +22,7 @@ class Logger:
         return self.info_dict.get(key, None)
 
     def all_info(self):
-        return self.info
+        return self.info_dict
 
     def log(self, *args, oneline=False):
         head = f'{dt.datetime.now().time()} '

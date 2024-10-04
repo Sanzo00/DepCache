@@ -1,5 +1,10 @@
 # import datetime
 # from utils.rag import RAG, GraphRAG, VectorRAG, HybridRAG
+import json
+import matplotlib.pyplot as plt
+import numpy as np
+from utils.base import get_date_now
+from collections import Counter
 from data.rgb_info import (
     get_rgb_questions_answer,
     # checkanswer
@@ -8,7 +13,7 @@ from data.rgb_info import (
 # multihop_checkanswer)
 from utils.llm_env import (
     OllamaEnv,
-    EmbeddingEnv,
+    # EmbeddingEnv,
     # VllmEnv
 )
 from utils.rag_env import (
@@ -45,9 +50,105 @@ QA_graph_prompt_template = PromptTemplate(
     prompt_type=PromptType.SUMMARY,
 )
 
+
+def plot_cdf(access_counts, output_file_name='cdf_access_counts.png'):
+    # Sort access counts in descending order
+    access_counts = np.array(sorted(access_counts, reverse=True))
+
+    # Calculate CDF
+    cdf = np.cumsum(access_counts) / np.sum(access_counts) * 100
+
+    # Generate x-axis ratio (0 to 100)
+    n = len(cdf)
+    x = np.arange(0, n) * 100 / n
+
+    target = 20
+    index = np.abs(x - target).argmin()
+
+    # Plot CDF curve
+    plt.figure(figsize=(4, 3))
+    plt.step(x, cdf, where='post', label='CDF', color='blue')
+    plt.xlabel('Ratio of entities (%)', fontsize=15)
+    plt.ylabel('CDF', fontsize=15)
+    plt.grid(True)
+    plt.title('rgb dataset', fontsize=15)
+
+    # Add red point at (20%, 80%) with label
+    plt.plot(x[index], cdf[index], 'ro')
+    plt.text(x[index],
+             cdf[index] + 0.02,
+             f'({x[index]:.0f}%,{cdf[index]:.0f}%)',
+             fontsize=12,
+             color='red',
+             ha='right')
+
+    # Plot orange line for uniform distribution
+    x_uniform = np.linspace(0, 100, 10)
+    y_uniform = np.linspace(0, 100, 10)
+    plt.plot(x_uniform,
+             y_uniform,
+             label='Uniform Distribution',
+             color='orange')
+
+    # Save the plot
+    plt.savefig(output_file_name, dpi=300, bbox_inches='tight')
+    print(f"Saved to {output_file_name}")
+
+
+def get_entity_frequency(dataset):
+    question = None
+    db_entities = None
+    if dataset == 'rgb':
+        questions, _ = get_rgb_questions_answer()
+        db_entities = graph_db.entities
+
+    counter = Counter()
+    results = []
+    for question in questions:
+        entities = graph_env.get_entities_without_synonmy(question)
+
+        print(f"question: {question}")
+        print(f"entities: {entities}")
+
+        if db_entities:
+            entities = set(entities) & db_entities
+            print(f'filter entities: {entities}')
+
+        counter.update(entities)
+
+        results.append({
+            'question': question,
+            'entities': list(entities),
+        })
+
+    save_json = f'{dataset}_entities_{get_date_now()}.json'
+    with open(save_json, 'w', encoding='utf-8') as output_file:
+        json.dump(results, output_file, ensure_ascii=False, indent=2)
+
+    entity_frequency = [count for _, count in counter.items()]
+    sorted_entity_frequency = sorted(entity_frequency, reverse=True)
+    print(sorted_entity_frequency)
+    return sorted_entity_frequency
+
+
+def get_entity_frequecy_from_json(json_file):
+    with open(json_file, 'r', encoding='utf-8') as file:
+        data = json.load(file)
+
+    counter = Counter()
+
+    for item in data:
+        counter.update(item['entities'])
+
+    entity_frequency = [count for _, count in counter.items()]
+    sorted_entity_frequency = sorted(entity_frequency, reverse=True)
+    print(sorted_entity_frequency)
+    return sorted_entity_frequency
+
+
 if __name__ == '__main__':
 
-    parser = argparse.ArgumentParser(description="Rag Workload")
+    parser = argparse.ArgumentParser(description="")
 
     parser.add_argument("--generate",
                         type=str,
@@ -78,58 +179,17 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print(args)
 
-    pruning = args.pruning
-
-    print(f'pruning: {pruning}')
-
     entity_llm = OllamaEnv(llm_model_name='gemma:2b-instruct')
-    # generate_llm = OllamaEnv(llm_model_name='llama2:7b')
-    llm_model_name = 'llama3:70b'
-    generate_llm = OllamaEnv(llm_model_name=llm_model_name,
-                             QA_graph_prompt_template=QA_graph_prompt_template)
-
-    print(generate_llm.QA_graph_prompt_template)
-
-    embed_model = EmbeddingEnv(embed_name=args.embed,
-                               embed_batch_size=20,
-                               device='cuda:1')
+    generate_llm = OllamaEnv(llm_model_name='llama2:7b')
 
     print("generate_llm", generate_llm)
     print("entity_llm", entity_llm)
 
     graph_db = NebulaDB(args.dataset)
-
     graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
 
-    questions, answers = get_rgb_questions_answer()
+    # entity_frequency = get_entity_frequency(dataset=args.dataset)
+    entity_frequency = get_entity_frequecy_from_json(
+        json_file='rgb_entities_2024-09-20_19-57-06.json')
 
-    from collections import Counter
-    counter = Counter()
-
-    results = []
-
-    for question in questions:
-        entities = graph_env.get_entities_without_synonmy(question)
-
-        hit_entities = set(entities) & graph_db.entities
-        print(f'hit entities: {hit_entities}')
-
-        counter.update(hit_entities)
-
-        results.append({
-            'question': question,
-            'entities': list(hit_entities),
-        })
-
-    entity_frequency = [(element, count) for element, count in counter.items()]
-    sorted_entity_frequency = sorted(entity_frequency,
-                                     key=lambda x: x[1],
-                                     reverse=True)
-
-    results.append({"entity_frequency": sorted_entity_frequency})
-
-    print(sorted_entity_frequency)
-
-    import json
-    with open('entities.log', 'w') as file:
-        json.dump(results, file, indent=2)
+    plot_cdf(entity_frequency, output_file_name='cdf_access_counts.png')
