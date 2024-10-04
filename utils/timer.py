@@ -5,9 +5,10 @@ import statistics
 
 class TimerCtx:
 
-    def __init__(self, timer, key):
+    def __init__(self, timer, key, verbose=False):
         self.timer = timer
         self.key = key
+        self.verbose = verbose
 
     def __enter__(self):
         self.timer.start_time_dict[self.key] = time.time()
@@ -17,14 +18,17 @@ class TimerCtx:
         d = time.time() - self.timer.start_time_dict[self.key]
         self.timer.duration_dict[self.key].append(d)
         self.timer.count_dict[self.key] += 1
+        if self.verbose:
+            print(f"{self.key} cost {d:.3f}s")
 
 
 class Timer:
 
-    def __init__(self):
+    def __init__(self, verbose=False):
         self.start_time_dict = {}
         self.duration_dict = defaultdict(list)
         self.count_dict = defaultdict(int)
+        self.verbose = verbose
 
     def summary(self, skip=3):
         avg_dict = {}
@@ -74,7 +78,7 @@ class Timer:
         self.count_dict[key] += 1
 
     def timing(self, key):
-        return TimerCtx(self, key)
+        return TimerCtx(self, key, self.verbose)
 
     def start(self, key):
         self.start_time_dict[key] = time.time()
