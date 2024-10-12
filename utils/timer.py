@@ -77,6 +77,12 @@ class Timer:
         self.duration_dict[key].append(value)
         self.count_dict[key] += 1
 
+    def get_times(self, key):
+        return self.duration_dict[key]
+
+    def get_last_time(self, key):
+        return self.duration_dict[key][-1]
+
     def timing(self, key):
         return TimerCtx(self, key, self.verbose)
 

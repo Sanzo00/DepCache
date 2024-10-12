@@ -1,17 +1,18 @@
 from database.milvus import MilvusDB
-from database.nebulagraph import NebulaDB
+# from database.nebulagraph import NebulaDB
 from utils.llm_env import EmbeddingEnv
 from collections import OrderedDict
 from llama_index.core.utils import print_text
 import time
-from ollama._client import (
-    Client,
-    # AsyncClient
-)
+# from ollama._client import (
+#     Client,
+#     # AsyncClient
+# )
 from utils.llm_env import OllamaEnv
-from llama_index.core import (
-    Settings, )
+# from llama_index.core import (
+#     Settings, )
 from utils.timer import Timer
+# from utils.rag_env import GraphLLMEnv
 
 
 class Cache:
@@ -23,6 +24,7 @@ class Cache:
         self.miss = 0
         self.size = 0
         self.capacity = capacity
+        self.timer = Timer()
 
     def pop(self):
         k, v = self.cache.popitem(last=False)
@@ -203,34 +205,53 @@ class VectorCache(Cache):
 
 class KGCache(Cache):
 
-    def __init__(self,
-                 kg_db_name,
-                 verbose=False,
-                 capacity=100,
-                 depth=2,
-                 limit=30,
-                 small_model='gemma:2b',
-                 small_model_host='http://localhost:11436'):
+    def __init__(
+        self,
+        #  kg_db_name,
+        #  verbose=False,
+        capacity=1000,
+        #  depth=2,
+        #  limit=30,
+        #  graph_env=None,
+        #  small_model='gemma:2b',
+        #  small_model_host='http://localhost:11436'
+    ):
+        # cache: (entity, kg_seqs)
         super().__init__(capacity=capacity)
-        self.db_name = kg_db_name
-        self.kg_db = NebulaDB(kg_db_name)
-        self.depth = depth
-        self.limit = limit
-        self.verbose = verbose
+        # self.db_name = kg_db_name
+        # self.kg_db : NebulaDB = NebulaDB(kg_db_name)
+        # self.depth = depth
+        # self.limit = limit
+        # self.verbose = verbose
+        # self.synonyms_map = {}
 
-        self.synonyms_map = {}
-        self.kg_seq_cache = {}
+        self.cache_entities = set()
+        self.entity_kgseqs = {}
 
         self.info()
+        # self.graph_env: GraphLLMEnv = graph_env
+        # self.small_model = small_model
+        # self.ollama_client = Client(host=small_model_host)
+        # self.keyword_llm = Settings.llm
 
-        self.small_model = small_model
-        self.ollama_client = Client(host=small_model_host)
+    def cache_hit(self, entities):
+        hit_entities = set(entities) & self.cache_entities
+        miss_entities = set(entities) - self.cache_entities
+        hit_entity_kgseqs = {
+            entity: self.entity_kgseqs[entity]
+            for entity in hit_entities
+        }
+        return miss_entities, hit_entity_kgseqs
 
-        self.keyword_llm = Settings.llm
+    def insert(self, entity_kgseqs):
+        if len(entity_kgseqs) > 0:
+            entities = entity_kgseqs.keys()
+            self.cache_entities.update(entities)
+            self.entity_kgseqs.update(entity_kgseqs)
 
     def info(self):
         print_text(
-            f'KGCache INFO: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, capacity {self.capacity}\nsynonyms_map: {self.synonyms_map}\n',
+            f'KGCache INFO: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, capacity {self.capacity}\n',
             color='red')
 
     def build_nodes(self, rel_maps):
@@ -244,6 +265,51 @@ class KGCache(Cache):
             print(f'rel_maps: {len(rel_maps)}')
             print(f'kg_seqs: {len(kg_seqs)}')
             print_text(f"\nnodes: {nodes}\n", color='blue')
+
+        return nodes
+
+    def get_entities(self, question):
+        with self.timer.timing('extract_entities'):
+            entities = self.graph_env.get_entities_without_synonmy(question)
+            # entities = self.graph_env.get_entities(question)
+        return entities
+
+    def graph_query(self, entities):
+        with self.timer.timing('graph_query'):
+            rel_map = self.db.get_rel_map(entities=entities,
+                                          depth=self.depth,
+                                          limit=self.limit)
+
+        with self.timer.timing('clean_rel_map'):
+            clean_rel_map = self.db.clean_rel_map(rel_map)
+        return clean_rel_map
+
+    def retrieve(self, question):
+
+        entities = self.get_entities(question)
+
+        if len(entities) == 0:
+            return []
+
+        graph_query_results = self.graph_query(entities)
+
+        knowledge_sequence = self.db.get_knowledge_sequence(
+            graph_query_results)
+
+        if len(knowledge_sequence) == 0:
+            return []
+
+        assert False
+        clean_rel_map = None
+        rel_map = None
+
+        with self.timer.timing('graph_postprocess'):
+
+            if self.pruning:
+                nodes = self.postprocess(question, knowledge_sequence,
+                                         clean_rel_map)
+            else:
+                nodes = self.db.build_nodes(knowledge_sequence, rel_map)
 
         return nodes
 
@@ -266,8 +332,8 @@ class KGCache(Cache):
 
         return (filter_entities, cache_results)
 
-    def get_entities(self, query):
-        return self.kg_db.get_entities(query)
+    # def get_entities(self, query):
+    #     return self.kg_db.get_entities(query)
 
     def cache_miss(self, entities):
         rel_map = self.kg_db.get_rel_map(entities=entities,
@@ -316,42 +382,6 @@ class KGCache(Cache):
         for word in words:
             self.synonyms_map[word] = word
 
-    # def generate_multi_synonyms(self, keywords, max_synonyms=5):
-    #     synonym_prompt = (
-    #         f"Generate synonyms or possible form of keywords up to {max_synonyms} in total, "
-    #         "considering possible cases of capitalization, pluralization, common expressions, etc.\n"
-    #         "Provide all synonyms of keywords in comma-separated format: 'SYNONYMS: <synonyms>'\n"
-    #         "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
-    #         "---------------------\n"
-    #         f"KEYWORDS: {keywords}\n"
-    #         "---------------------\n"
-    #         "SYNONYMS: ")
-
-    #     # "------------\n"
-    #     # "Example:\n"
-    #     # "KEYWORDS: Lebron James\n"
-    #     # "SYNONYMS: LeBron James, King James, LBJ, The Chosen One, The Akron Hammer\n"
-    #     # "------------\n"
-    #     # f"KEYWORDS: {keyword}\n")
-
-    #     # ret = self.small_llm(self.small_model, self.ollama_client, synonym_prompt)
-    #     ret = self.keyword_llm.complete(synonym_prompt).text
-
-    #     idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
-
-    #     response = ret[idx:].strip()
-
-    #     if '\n' in response:
-    #         response = response[:response.index('\n')]
-    #         print('n in response', response)
-
-    #     synonyms = set(map(str.capitalize,
-    #                        response.split(', '))) | set(keywords)
-
-    #     print(f'synonyms: {keywords} => {synonyms}')
-
-    #     return synonyms
-
     def generate_synonyms(self, keyword, max_synonyms=5):
         synonym_prompt = (
             f"A keyword is provided below. Generate up to {max_synonyms} synonyms for the keyword, "
@@ -377,7 +407,6 @@ class KGCache(Cache):
             print('n in response', response)
 
         synonyms = set(map(str.capitalize, response.split(', ')))
-        # synonyms.add(keyword)
 
         # if self.verbose:
         #     print(f'synonyms: {keyword} => {synonyms}')
@@ -445,6 +474,7 @@ class KnowledgeManagement:
             capacity=capacity,
             # keyword_model=keyword_model
         )
+        self.timer = Timer()
 
         # self.capacity = capacity
         # self.vector_cache_hit = 0
@@ -457,8 +487,7 @@ class KnowledgeManagement:
         self.vector_cache.info()
         self.kg_cache.info()
 
-    def query_analysis(self, query_str):
-
+    def vector_query_analysis(self, query_str):
         # vector analysis
         vector_embedding_time = -time.time()
         query_embedding = self.vector_cache.get_embedding(query_str)
@@ -476,19 +505,25 @@ class KnowledgeManagement:
                 query_str, query_embedding)
         vector_cache_miss_time += time.time()
 
-        # extract keyword
-        # kg_extract_keyword_time = -time.time()
-        # keywords = self.kg_cache.extract_keyword(query_str)
-        # kg_extract_keyword_time += time.time()
+        all_vector_time = vector_embedding_time + vector_search_time + vector_cache_miss_time
 
-        # kg_generate_synonmys_time = -time.time()
-        # synonmys = self.kg_cache.generate_multi_synonyms(keywords)
-        # kg_generate_synonmys_time += time.time()
+        print_text(
+            f'vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n',
+            color='green')
 
-        kg_extract_time = -time.time()
-        synonmys = self.kg_cache.get_entities(query_str)
-        synonmys = list(map(str.capitalize, synonmys))
-        kg_extract_time += time.time()
+        return vector_nodes
+
+    def graph_query_analysis(self, query_str):
+        with self.timer.timing('extract_entities'):
+            entities = self.kg_cache.get_entities(query_str)
+            print("entities", entities)
+
+        # kg_extract_time = -time.time()
+        # synonmys = self.kg_cache.get_entities(query_str)
+        # synonmys = list(map(str.capitalize, synonmys))
+        # kg_extract_time += time.time()
+        synonmys = None
+
         print_text(f'get_entities query: {query_str}\nsynonmys: {synonmys}\n',
                    color='red')
 
@@ -512,17 +547,17 @@ class KnowledgeManagement:
         kg_nodes = self.kg_cache.build_nodes(rel_maps)
         kg_build_node_time += time.time()
 
-        # if self.verbose:
-        all_vector_time = vector_embedding_time + vector_search_time + vector_cache_miss_time
+        # all_kg_time = kg_extract_time + kg_search_time + kg_cache_miss_time + kg_build_node_time
+        # print_text(
+        #     f'kg cost {all_kg_time:.3f}, keyword {kg_extract_time:.3f}, search {kg_search_time:.6f}, cache_miss {kg_cache_miss_time:.3f}, buld_node {kg_build_node_time:.3f}\n',
+        #     color='green')
 
-        print_text(
-            f'vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n',
-            color='green')
+        return kg_nodes
 
-        all_kg_time = kg_extract_time + kg_search_time + kg_cache_miss_time + kg_build_node_time
-        print_text(
-            f'kg cost {all_kg_time:.3f}, keyword {kg_extract_time:.3f}, search {kg_search_time:.6f}, cache_miss {kg_cache_miss_time:.3f}, buld_node {kg_build_node_time:.3f}\n',
-            color='green')
+    def query_analysis(self, query_str):
+
+        vector_nodes = self.vector_query_analysis(query_str)
+        kg_nodes = self.graph_query_analysis(query_str)
 
         return vector_nodes, kg_nodes
 

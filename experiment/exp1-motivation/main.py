@@ -5,7 +5,7 @@ import json
 # import random
 from database.nebulagraph import NebulaDB
 import numpy as np
-from data.parse_kelm import split_kelm
+from data.kelm_info import split_kelm
 
 home_dir = os.path.expanduser('~')
 

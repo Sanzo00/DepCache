@@ -25,6 +25,7 @@ from pymilvus import (
     # MilvusClient,
     # Connections,
 )
+
 from llama_index.core.schema import NodeWithScore, QueryBundle
 
 from llama_index.core.retrievers import (
@@ -35,33 +36,62 @@ from llama_index.core.retrievers import (
 fmt = "\n=== {:30} ===\n"
 
 
-class MilvusClientTool:
+class myMilvus(Milvus):
 
-    def __init__(
-        self,
-        server_ip='127.0.0.1',
-        server_port='19530',
-    ):
-        self.client = Milvus(server_ip, server_port)
+    def __init__(self, host='127.0.0.1', port='19530', **kwargs):
+        super().__init__(host=host, port=port, **kwargs)
 
     def show_all_collections(self):
-        print(fmt.format('all collections name'))
-        ret = self.client.list_collections()
-        print(ret)
+        ret = self.list_collections()
+        print(f'=== all collections name: {ret}')
 
-    def show_collections_stats(self):
-        print(fmt.format(f'stat of {self.collection_name}'))
-        ret = self.client.get_collection_stats(self.collection_name)
-        print(ret)
+    def show_collections_stats(self, collection_name):
+        ret = self.get_collection_stats(collection_name)
+        print(f'=== stat of {collection_name}: {ret}')
 
-    def show_collections_schema(self):
-        print(fmt.format(f'schema of {self.collection_name}'))
-        ret = self.client.describe_collection(self.collection_name)
-        print(ret)
+    def show_collections_schema(self, collection_name):
+        ret = self.describe_collection(collection_name)
+        print(f'=== schema of {collection_name}: {ret}')
 
-    def clear(self, collection_name):
-        print(fmt.format(f'clear collection {collection_name}'))
-        self.client.drop_collection(collection_name)
+    # def drop(self, collection_name):
+    #     ret = self.drop_collection(collection_name)
+    #     print(f'=== clear collection {collection_name}: {ret}')
+
+    # def exist(self, collection_name):
+    #     return self.has_collection(collection_name)
+
+    def get_vector_count(self, collection_name):
+        ret = self.get_collection_stats(collection_name)
+        return ret['row_count']
+
+
+# class MilvusClientTool:
+
+#     def __init__(
+#         self,
+#         server_ip='127.0.0.1',
+#         server_port='19530',
+#     ):
+#         self.client = Milvus(server_ip, server_port)
+
+#     def show_all_collections(self):
+#         print(fmt.format('all collections name'))
+#         ret = self.client.list_collections()
+#         print(ret)
+
+#     def show_collections_stats(self):
+#         print(fmt.format(f'stat of {self.collection_name}'))
+#         ret = self.client.get_collection_stats(self.collection_name)
+#         print(ret)
+
+#     def show_collections_schema(self):
+#         ret = self.client.describe_collection(self.collection_name)
+#         print(ret)
+#         print(fmt.format(f'schema of {self.collection_name}'))
+
+#     def clear(self, collection_name):
+#         self.client.drop_collection(collection_name)
+#         print(fmt.format(f'clear collection {collection_name}'))
 
 
 class MilvusDB:
@@ -85,7 +115,8 @@ class MilvusDB:
         self.server_port = server_port
         self.log_file = log_file
 
-        self.client = Milvus(server_ip, server_port)
+        # self.client = Milvus(server_ip, server_port)
+        self.client = myMilvus(server_ip, server_port)
         # self.client = MilvusClient()
 
         self.store = None
@@ -123,21 +154,37 @@ class MilvusDB:
                 vector_store=self.store)
         return self.index
 
-    def show_all_collections(self):
-        print(fmt.format('all collections name'))
-        ret = self.client.list_collections()
-        print(ret)
+    # def show_all_collections(self):
+    #     print(fmt.format('all collections name'))
+    #     ret = self.client.list_collections()
+    #     print(ret)
+    #     return ret
 
-    def show_collections_stats(self):
-        print(fmt.format(f'stat of {self.collection_name}'))
-        ret = self.client.get_collection_stats(self.collection_name)
-        # ret = self.client.num_entities(self.collection_name)
-        print(ret)
+    # def collection_exist(self):
+    #     return self.client.has_collection(self.collection_name)
 
-    def show_collections_schema(self):
-        print(fmt.format(f'schema of {self.collection_name}'))
-        ret = self.client.describe_collection(self.collection_name)
-        print(ret)
+    # def get_vector_count(self):
+    #     ret = self.client.get_collection_stats(self.collection_name)
+    #     return ret['row_count']
+
+    # def show_collections_stats(self):
+    #     self.client.show_
+    #     print(fmt.format(f'stat of {self.collection_name}'))
+    #     ret = self.client.get_collection_stats(self.collection_name)
+    #     # ret = self.client.num_entities(self.collection_name)
+    #     print(ret)
+    #     return ret
+
+    # def show_collections_schema(self):
+    #     print(fmt.format(f'schema of {self.collection_name}'))
+    #     ret = self.client.describe_collection(self.collection_name)
+    #     print(ret)
+    #     return ret
+
+    # def clear(self):
+    #     print(fmt.format(f'clear collection {self.collection_name}'))
+    #     ret = self.client.drop_collection(self.collection_name)
+    #     return ret
 
     # def insert(self, embedding):
     #     self.client.insert(self.collection_name, embedding)
@@ -151,6 +198,11 @@ class MilvusDB:
             print(f'insert cost {time_e - time_s}')
 
         self.db.load()
+
+    def load(self):
+        if not self.db:
+            self.db = Collection(self.collection_name)
+            self.db.load()
 
     def search(self, embedding, limit=3):
         # self.db.load()
@@ -184,11 +236,6 @@ class MilvusDB:
         #         print(f"hit: {hit}, random field: {hit.entity.get('distance')}, {hit.distance}")
 
         return pk, distance
-
-    def clear(self):
-        print(fmt.format(f'clear collection {self.collection_name}'))
-        ret = self.client.drop_collection(self.collection_name)
-        return ret
 
     def create(self, consistency_level="Session"):
 
@@ -342,7 +389,7 @@ def test_db(db_name):
 
 def test_retrieve_nodes(db_name):
     from utils.llm_env import OllamaEnv
-    OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
+    OllamaEnv(llm_model_name='llama2:7b', timeout=200)
 
     vector_db = MilvusDB(db_name, 1024, overwrite=False, store=True)
     vector_db.show_collections_stats()
@@ -374,12 +421,24 @@ if __name__ == '__main__':
     # test_db('cache')
 
     db_name = 'test'
+    db_name = 'rgb_entities'
+
     dim = 1024
 
     # create vector database
     # create_datebase(db_name='crag_small')
 
     vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
-    vector_db.show_collections_stats()
-    vector_db.show_all_collections()
-    test_retrieve_nodes(db_name)
+    client = myMilvus()
+
+    client.show_collections_stats(
+        collection_name=db_name)  # dict {'row_count': 150600}
+    count = client.get_vector_count(collection_name=db_name)
+    print(f'=== vector count: {count}')
+
+    client.show_all_collections()  # list
+
+    exist = client.has_collection(collection_name=db_name)
+    print(f'{db_name} exist {exist}')
+
+    # test_retrieve_nodes(db_name)

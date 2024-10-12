@@ -3,9 +3,8 @@
 # from itext2kg import iText2KG
 # from langchain_community.embeddings import HuggingFaceBgeEmbeddings
 # from pydantic import BaseModel, Field
-import re
 import json
-import time
+# import time
 import argparse
 from tqdm import tqdm
 from typing import List, Dict
@@ -15,6 +14,12 @@ from utils.logger import Logger
 from utils.timer import Timer
 from utils.base import get_date_now, create_dir
 # from pprint import pprint
+# from llama_index.core import (
+#     Document,
+#     Settings,
+# )
+from utils.llm_env import LLMEnv
+from utils.base import extract_json_str
 
 prompt_template_str = """
 #### Process
@@ -116,7 +121,7 @@ Your task is to perform Named Entity Recognition (NER) and knowledge graph tripl
 """
 
 
-def llm_extract(llm, context):
+def llm_extract(llm: LLMEnv, context):
     retry = 3
     while retry > 0:
         try:
@@ -143,7 +148,6 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
     timer = Timer()
 
     for i, text in enumerate(tqdm(texts, desc="Building KG")):
-        time.sleep(1)
 
         with timer.timing(f"doc_{start+i}_extract"):
             output = llm_extract(llm, context=text)
@@ -174,9 +178,6 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
                         continue
                     entity_label[name.capitalize()] = entity_type.capitalize()
 
-        logger.update(timer.duration_dict)
-        logger.save()
-
         triplets = [[
             phrase.capitalize() if isinstance(phrase, str) else phrase
             for phrase in triplet
@@ -185,19 +186,11 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
         logger.add(f'doc_{start+i}_text', text)
         logger.add(f'doc_{start+i}_entity', entity_label)
         logger.add(f'doc_{start+i}_triplet', triplets)
+        logger.update(timer.duration_dict)
+        logger.save()
 
     logger.update(timer.duration_dict)
     logger.save()
-
-
-def extract_json_str(text: str) -> str:
-    """Extract JSON string from text."""
-    # NOTE: this regex parsing is taken from langchain.output_parsers.pydantic
-    match = re.search(r"\{.*\}", text.strip(),
-                      re.MULTILINE | re.IGNORECASE | re.DOTALL)
-    if not match:
-        raise ValueError(f"Could not extract json string from output: {text}")
-    return match.group()
 
 
 if __name__ == '__main__':
@@ -238,12 +231,22 @@ if __name__ == '__main__':
         docs, _, _ = get_squad_info()
     elif args.data == 'musique':
         from data.musique_info import get_musique_docs
-        docs = get_musique_docs(name='train', version='ans', words=3000)
+        docs = get_musique_docs(name='train', version='ans', words=1024)
+        # from llama_index.core import Document
+        # docs = [Document(text=t) for t in docs]
+        # text = node.get_content(metadata_mode=MetadataMode.LLM)
+
     else:
         raise NotImplementedError
 
-    print(f"documents has {len(docs)} paragraphs")
-
     llm = OllamaEnv(args.llm, port=11434 + args.pid)
+
+    print(f"documents has {len(docs)} paragraphs")
+    # exit(0)
+
+    # transformations = Settings.transformations
+    # from llama_index.core.ingestion import run_transformations
+    # nodes = run_transformations(docs, transformations, show_progress=True)
+    # print("nodes: ", len(nodes))
 
     extract_triplets(llm, args.data, docs, args.pid, args.start, args.end)

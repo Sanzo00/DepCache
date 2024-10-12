@@ -7,17 +7,18 @@ from utils.llm_env import OllamaEnv
 from utils.pruning import (
     # semantic_pruning,
     semantic_pruning_triplets)
-from llama_index.core.node_parser import SentenceSplitter
-from llama_index.core import Document
+# from llama_index.core.node_parser import SentenceSplitter
+# from llama_index.core import Document
 from data.rgb_info import get_rgb_questions_answer
 import json
-from llama_index.core.schema import (
-    # BaseNode,
-    # MetadataMode,
-    NodeWithScore,
-    # QueryBundle,
-    TextNode,
-)
+# from llama_index.core.schema import (
+#     # BaseNode,
+#     # MetadataMode,
+#     NodeWithScore,
+#     # QueryBundle,
+#     TextNode,
+# )
+# from utils.base import get_date_now
 
 import datetime
 import time
@@ -36,15 +37,17 @@ import argparse
 
 class RAG:
 
-    def __init__(self, rag_env: RAGEnv, checkanswer=None):
+    def __init__(self, rag_env: RAGEnv, checkanswer=None, cache=False):
         self.is_save_results = False
         self.rag_env = rag_env
 
         self.checkanswer = checkanswer
         # self.run_info = RunInfo()
-        self.timer = Timer()
+        # self.timer = Timer()
+        self.timer = Timer(verbose=True)
         self.logger = Logger('logger', self.__class__.__name__)
         self.count = 0
+        self.cache = cache
 
         rag_env.set_timer(self.timer)
         rag_env.set_logger(self.logger)
@@ -79,6 +82,17 @@ class RAG:
                                              nodes=nodes,
                                              mode=self.__class__.__name__)
 
+        retrieve_sum = self.timer.get_last_time(
+            'retrieve_extract_entities') + self.timer.get_last_time(
+                'retrieve_clean_rel_map') + self.timer.get_last_time(
+                    'retrieve_graph_postprocess') + self.timer.get_last_time(
+                        'retrieve_graph_query')
+        self.timer.add('retrieve_sum', retrieve_sum)
+
+        # TODO: Sanzo: count generate time
+        # generate_sum = self.timer.get_last_time('retrieve_extract_entities') + self.timer.get_last_time('retrieve_clean_rel_map') + self.timer.get_last_time('retrieve_graph_postprocess') + self.timer.get_last_time('retrieve_graph_query')
+        # self.timer.add('retrieve_sum', retrieve_sum)
+
         self.logger.add('id', id)
         self.logger.add('question', question)
         self.logger.add('answer', answer)
@@ -97,14 +111,19 @@ class RAG:
         return response
 
     def save_results(self, save_file):
-        if self.is_save_results:
-            return None
-        self.is_save_results = True
+        # if self.is_save_results:
+        #     return None
+        # self.is_save_results = True
 
         all_info = self.logger.info_dict
         all_info.update(self.timer.duration_dict)
 
         results = []
+
+        print(f'count: {self.count}')
+        print(all_info.keys())
+        print([len(v) for v in all_info.values()])
+
         for i in range(self.count):
             data_dict = {k: v[i] for k, v in all_info.items()}
             results.append(data_dict)
@@ -118,8 +137,8 @@ class RAG:
         prefill_times = self.logger.get_times('prefill_time')
         decode_times = self.logger.get_times('decode_time')
 
-        print('prefill_time:', prefill_times)
-        print('decode_time:', decode_times)
+        # print('prefill_time:', prefill_times)
+        # print('decode_time:', decode_times)
 
         self.timer.add_duration_list('prefill', prefill_times)
         self.timer.add_duration_list('decode', decode_times)
@@ -137,8 +156,12 @@ class RAG:
 
         with open(save_file, 'w') as file:
             json.dump(results, file, indent=2)
-
         print(f"save rag result to {save_file}")
+
+        # save_file = f'{save_file}_{get_date_now()}'
+        # with open(save_file, 'w') as file:
+        #     json.dump(results, file, indent=2)
+        # print(f"save rag result to {save_file}")
 
         print(self.timer.summary())
 
@@ -179,15 +202,17 @@ class GraphRAG(RAG):
 
     def __init__(
         self,
-        #  graph_db: NebulaDB,
-        graph_db,
+        graph_db: NebulaDB,
         graph_env: GraphLLMEnv,
         limit=30,
         depth=2,
         pruning=None,
         checkanswer=None,
+        cache=False,
     ):
-        super().__init__(rag_env=graph_env, checkanswer=checkanswer)
+        super().__init__(rag_env=graph_env,
+                         checkanswer=checkanswer,
+                         cache=cache)
 
         self.graph_env: GraphLLMEnv = graph_env
         self.db: NebulaDB = graph_db
@@ -200,40 +225,54 @@ class GraphRAG(RAG):
         self.triplet2id = self.db.triplet2id
         self.triplet_embeddings = self.db.triplet_embeddings
 
+        from manage.cache import KGCache
+        if cache:
+            self.kg_cache = KGCache()
+
     def retrieve(self, question):
-        with self.timer.timing('extract_entities'):
-            entities = self.graph_env.get_entities_without_synonmy(question)
-            # entities = self.graph_env.get_entities(question)
+        # with self.timer.timing('retrieve_extract_entities'):
+        if 'llama3' in self.graph_env.entity_llm.llm_model_name:
+            # entities = self.graph_env.get_entities_without_synonmy_json(question)
+            entities = self.graph_env.extract_keyword_json(question)
+        else:
+            # entities = self.graph_env.get_entities_without_synonmy(question)
+            entities = self.graph_env.extract_keyword(question)
+        # entities = self.graph_env.get_entities(question)
+        # print(f'extract entities {len(entities)}')
+        self.logger.add('entities', entities)
 
-        if len(entities) == 0:
-            return []
+        query_results = {}
 
-        with self.timer.timing('graph_query'):
+        if self.cache:
+            entities, hit_entity_kgseqs = self.kg_cache.cache_hit(entities)
+            query_results.update(hit_entity_kgseqs)
+            print_text(f'cache miss entities {len(entities)}\n', color='red')
+
+        with self.timer.timing('retrieve_graph_query'):
             rel_map = self.db.get_rel_map(entities=entities,
                                           depth=self.depth,
                                           limit=self.limit)
 
-        with self.timer.timing('clean_rel_map'):
+        with self.timer.timing('retrieve_clean_rel_map'):
             clean_rel_map = self.db.clean_rel_map(rel_map)
-            knowledge_sequence = self.db.get_knowledge_sequence(clean_rel_map)
 
-        if len(knowledge_sequence) == 0:
-            return []
+        if self.cache:
+            self.kg_cache.insert(clean_rel_map)
 
-        with self.timer.timing('graph_postprocess'):
+        query_results.update(clean_rel_map)
 
+        knowledge_sequence = self.db.get_knowledge_sequence(query_results)
+
+        with self.timer.timing('retrieve_graph_postprocess'):
             if self.pruning:
-                nodes = self.postprocess(question, knowledge_sequence,
-                                         clean_rel_map)
+                nodes = self.postprocess(question, knowledge_sequence)
             else:
                 nodes = self.db.build_nodes(knowledge_sequence, rel_map)
-
         return nodes
 
-    def preprocess(self, question):
-        pass
-
-    def postprocess(self, question, knowledge_sequence, clean_rel_map):
+    def postprocess(self, question, knowledge_sequence):
+        if len(knowledge_sequence) == 0:
+            return []
         time_postprocess = -time.time()
         kg_triplets = self.db.kg_seqs_to_triplets(knowledge_sequence)
         kg_triplets = [' '.join(triplet) for triplet in kg_triplets]
@@ -278,30 +317,6 @@ class GraphRAG(RAG):
                                     pruning_knowledge_dict)
         return nodes
 
-        triplets, _ = self.db.two_hop_parse_multi_triplets(
-            pruning_knowledge_sequence)
-        # print(f'len(triplets): {len(triplets)}')
-        triplets = set(triplets)
-        # print(f'set len(triplets): {len(triplets)}')
-
-        triplets_txt = [f"{ent1} {rel} {ent2}" for ent1, rel, ent2 in triplets]
-        all_txt = ', '.join(triplets_txt)
-        print(f'all_text: \n{all_txt}')
-
-        documents = [Document(text=all_txt)]
-
-        parser = SentenceSplitter()
-        nodes = parser.get_nodes_from_documents(documents)
-
-        node = NodeWithScore(node=TextNode(
-            text=all_txt,
-            score=1.0,
-            # metadata=rel_node_info,
-            # excluded_embed_metadata_keys=metadata_keys,
-            # excluded_llm_metadata_keys=metadata_keys,
-        ))
-        return [node]
-
 
 class VectorRAG(RAG):
 
@@ -309,9 +324,12 @@ class VectorRAG(RAG):
         self,
         vector_db: MilvusDB,
         vector_env: VectorLLMEnv,
+        cache: False,
         checkanswer=None,
     ):
-        super().__init__(rag_env=vector_env, checkanswer=checkanswer)
+        super().__init__(rag_env=vector_env,
+                         checkanswer=checkanswer,
+                         cache=cache)
         self.vector_env = vector_env
         self.vector_db = vector_db
 

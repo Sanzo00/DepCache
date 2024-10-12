@@ -1,8 +1,9 @@
 import time
 import argparse
 from database.nebulagraph import NebulaDB
-import json
+# import json
 import multiprocessing
+from utils.base import read_json
 
 # import os
 # import sys
@@ -23,9 +24,12 @@ import multiprocessing
 #     file.close()
 #     sys.stdout = savedStdout  #标准输出重定向至文件
 
+# from tqdm import tqdm
+
 
 def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
     start_time = time.time()
+    # for i, triplet in tqdm(enumerate(triplets), f"insert triplets in {db_names}"):
     for i, triplet in enumerate(triplets):
         if i and i % 10000 == 0 and verbose:
             print(
@@ -50,6 +54,7 @@ def parallel_insert(triplets, db_name, nproc=5):
     print(f'\ninsert {n_triplets} triplets in {db_name}, nproc={nproc}')
 
     nebula_db = NebulaDB(db_name)
+    nebula_db.clear()
 
     for i in range(nproc):
         start = i * step
@@ -77,8 +82,12 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--db',
                         type=str,
-                        required=True,
+                        default=None,
                         help='database name, e.g. test.')
+    parser.add_argument('--data',
+                        type=str,
+                        required=True,
+                        help='dataset name.')
     parser.add_argument(
         '--proc',
         type=int,
@@ -87,20 +96,19 @@ if __name__ == '__main__':
         help='processor numbers, e.g. test.')
 
     args = parser.parse_args()
+    if not args.db:
+        args.db = args.data
+
     print(args)
 
-    nebula_space_name = args.db
-    proc = args.proc
+    filename = f'/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json'
+    loaded_triplets = read_json(filename)
+    loaded_triplets = [[str(x), str(y), str(z)] for x, y, z in loaded_triplets]
 
-    # filename = '/home/yuanh/rag-cache/data/KELM-corpus/quadruples-train.txt'
-    filename = '/home/yuanh/rag-cache/database/triplets/multihop.json'
-    with open(filename, 'r', encoding='utf-8') as f:
-        loaded_triplets = json.load(f)
-
-    for triple in loaded_triplets:
-        assert len(triple) == 3
-        for x in triple:
-            assert len(x) > 0
+    for triplet in loaded_triplets:
+        assert len(triplet) == 3
+        for x in triplet:
+            assert len(x) > 0, triplet
     print(f'load {len(loaded_triplets)} triplets from {filename}.')
 
-    parallel_insert(loaded_triplets, nebula_space_name, proc)
+    parallel_insert(loaded_triplets, args.db, args.proc)

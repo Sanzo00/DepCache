@@ -62,3 +62,5 @@ spacy==3.7.4
 -r third_party/vllm/requirements-cuda.txt
 
 llama-index-llms-vllm==0.1.8
+
+cupy-cuda12x==13.2.0

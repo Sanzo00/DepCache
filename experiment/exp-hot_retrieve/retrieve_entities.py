@@ -5,145 +5,323 @@ import matplotlib.pyplot as plt
 import numpy as np
 from utils.base import get_date_now
 from collections import Counter
+from data.multihop_info import get_multihop_questions_answer
+from llama_index.core.utils import print_text
 from data.rgb_info import (
     get_rgb_questions_answer,
+    # get_rgb_info,
     # checkanswer
 )
-# from data.multihop_info import (get_multihop_questions_answer,
-# multihop_checkanswer)
+# import time
+from tqdm import tqdm
+from database.milvus import myMilvus
+# import torch
+from data.squad_info import get_squad_info
+from data.musique_info import get_musique_info
+
+from utils.base import (file_exist, save_to_json, read_json)
 from utils.llm_env import (
     OllamaEnv,
-    # EmbeddingEnv,
+    EmbeddingEnv,
     # VllmEnv
 )
 from utils.rag_env import (
     GraphLLMEnv,
     # VectorLLMEnv
 )
-# from database.milvus import MilvusDB
-from database.nebulagraph import NebulaDB
-
+from database.milvus import MilvusDB
+from utils.timer import Timer
 import argparse
-
-from llama_index.core.prompts.base import PromptTemplate
-from llama_index.core.prompts.prompt_type import PromptType
-
-QA_graph_prompt = (
-    "You are an expert Q&A system that is trusted around the world. "
-    "Always answer the query using the provided context information, and not prior knowledge. "
-    "Some rules to follow:\n"
-    "1. Never directly reference the given context in your answer.\n"
-    "2. Avoid statements like 'Based on the context, ...' or 'The context information ...' or anything along those lines.\n"
-    "Context information is below.\n"
-    "---------------------\n"
-    "{context}\n"
-    "---------------------\n"
-    # "Given the context information and not prior knowledge, answer the query. Note that only answer questions and explain what context information you used to answer, without any other explanation.\n"
-    # "Given the context information and not prior knowledge, answer the query. Additionally, indicate how many pieces of contextual information were used in the answer and provide the specific content of that context in list form.\n"
-    "Given the context information and not prior knowledge, answer the query. Also, list the contextual information you used in your answer.\n"
-    "Query: {query}\n"
-    # "Given the context information answer the query.\n"
-    "Answer:")
-
-QA_graph_prompt_template = PromptTemplate(
-    QA_graph_prompt,
-    prompt_type=PromptType.SUMMARY,
+# from llama_index.core.prompts.base import PromptTemplate
+# from llama_index.core.prompts.prompt_type import PromptType
+from utils.prompt import (
+    llama3_keyword_prompt_template,
+    # llama3_keyword_synonyms_prompt_template
 )
 
 
-def plot_cdf(access_counts, output_file_name='cdf_access_counts.png'):
+def plot_cdf(access_counts, dataset, output_file_name='cdf_access_counts.png'):
+    ########################
+    # import numpy as np
+    # data = [1, 2, 2, 3, 4, 4, 4, 5, 6, 6, 7]
+    # counts = np.bincount(data)
+    # probabilities = counts / len(data)
+    # probabilities = sorted(probabilities, reverse=True)
+    # cdf = np.cumsum(probabilities)
+    # print('cdf', cdf)
+    ########################
+
     # Sort access counts in descending order
     access_counts = np.array(sorted(access_counts, reverse=True))
-
-    # Calculate CDF
     cdf = np.cumsum(access_counts) / np.sum(access_counts) * 100
+
+    # print(cdf[:10])
+    # print(np.cumsum(access_counts)[:10])
+    # print(np.sum(access_counts))
 
     # Generate x-axis ratio (0 to 100)
     n = len(cdf)
-    x = np.arange(0, n) * 100 / n
+    x = np.arange(0, n) / n * 100
+
+    plt.figure(figsize=(3, 1.5))
+    ax1 = plt.subplot(111)
+
+    ax1.set_yticks(np.linspace(0, 100, 5))
+    ax1.set_xticks(np.linspace(0, 100, 5))
+    ax1.set_ylim((0, 100))
+    ax1.set_xlim((0, 100))
+
+    # Plot uniform
+    plt.plot(np.linspace(0, 100, 10),
+             np.linspace(0, 100, 10),
+             label='Uniform Distribution',
+             color='orange')
+
+    # Plot CDF curve
+    # plt.step(x, cdf, where='post', label='Graph Retrieve', color='blue')
+    plt.plot(x, cdf, label='Graph Retrieve', color='blue', zorder=1)
 
     target = 20
     index = np.abs(x - target).argmin()
+    # plt.scatter(x[index], cdf[index], c='r', s=20)
 
-    # Plot CDF curve
-    plt.figure(figsize=(4, 3))
-    plt.step(x, cdf, where='post', label='CDF', color='blue')
-    plt.xlabel('Ratio of entities (%)', fontsize=15)
-    plt.ylabel('CDF', fontsize=15)
-    plt.grid(True)
-    plt.title('rgb dataset', fontsize=15)
-
-    # Add red point at (20%, 80%) with label
-    plt.plot(x[index], cdf[index], 'ro')
-    plt.text(x[index],
-             cdf[index] + 0.02,
+    text_x_pos = min(100, x[index] + 20)
+    text_y_pos = min(100, cdf[index] + 10)
+    print(text_x_pos, text_y_pos)
+    plt.text(text_x_pos,
+             text_y_pos,
              f'({x[index]:.0f}%,{cdf[index]:.0f}%)',
-             fontsize=12,
+             fontsize=11,
              color='red',
              ha='right')
 
-    # Plot orange line for uniform distribution
-    x_uniform = np.linspace(0, 100, 10)
-    y_uniform = np.linspace(0, 100, 10)
-    plt.plot(x_uniform,
-             y_uniform,
-             label='Uniform Distribution',
-             color='orange')
+    print(x[index], cdf[index])
+    plt.scatter(x[index], cdf[index], c='r', s=15, zorder=2)
+
+    ax1.set_xlabel('Ratio of entities (%)', fontsize=11)  # , labelpad=1
+    ax1.set_ylabel('CDF (%)', fontsize=11)  # , labelpad=1
+
+    # plt.title(f'{dataset} dataset', fontsize=11)
+    plt.grid(True)
+
+    plt.legend(loc='best', fontsize=8)
 
     # Save the plot
     plt.savefig(output_file_name, dpi=300, bbox_inches='tight')
     print(f"Saved to {output_file_name}")
 
 
-def get_entity_frequency(dataset):
-    question = None
-    db_entities = None
-    if dataset == 'rgb':
-        questions, _ = get_rgb_questions_answer()
-        db_entities = graph_db.entities
+def get_text_embeddings(texts, embed_model, step=400):
+    all_embeddings = []
+    n_text = len(texts)
+    for start in range(0, n_text, step):
+        input_texts = texts[start:min(start + step, n_text)]
+        embeddings = embed_model.get_embeddings(input_texts)
+        all_embeddings += embeddings
+    return all_embeddings
 
-    counter = Counter()
-    results = []
-    for question in questions:
-        entities = graph_env.get_entities_without_synonmy(question)
 
-        print(f"question: {question}")
-        print(f"entities: {entities}")
+def get_entities(filename):
+    with open(filename, 'r', encoding='utf-8') as file:
+        triplets = json.load(file)
+    l_entities = [str(x) for x, _, _ in triplets]
+    r_entities = [str(x) for _, _, x in triplets]
+    entities = set(l_entities + r_entities)
+    print(f"entities {len(entities)}, triplets {len(triplets)}")
+    return entities
 
-        if db_entities:
-            entities = set(entities) & db_entities
-            print(f'filter entities: {entities}')
 
-        counter.update(entities)
+# def search_for_paragraphs(index, search_term, num_results):
+#     search_vector = embed_model.get_embeddings(search_term)
+#     search_vector = np.array(search_vector).astype('float32')
+#     distances, indexes = index.search(search_vector, num_results)
+#     return distances, indexes
 
-        results.append({
+
+def get_question_entities(dataset, questions, entity_llm_model,
+                          generate_llm_model):
+    from utils.base import create_dir
+    create_dir('./log')
+    json_file = f'./log/{dataset}_{entity_llm_model}_question_entities.json'
+
+    if file_exist(json_file):
+        print(f"read json from {json_file}")
+        data = read_json(json_file)
+        return data
+
+    # TODO(sanzo): parameter
+    entity_llm = OllamaEnv(llm_model_name=entity_llm_model)
+    generate_llm = OllamaEnv(llm_model_name=generate_llm_model)
+
+    print("generate_llm", generate_llm)
+    print("entity_llm", entity_llm)
+
+    graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
+
+    data = []
+
+    for question in tqdm(questions, desc='Processing Questions'):
+        # for question in questions[:]:
+        if 'llama3' in entity_llm.llm_model_name:
+            q_entities = graph_env.get_entities_without_synonmy_json(
+                query_str=question,
+                keyword_prompt_template=llama3_keyword_prompt_template)
+        else:
+            q_entities = graph_env.get_entities_without_synonmy(question)
+
+        if len(q_entities) == 0:
+            continue
+
+        data.append({
             'question': question,
-            'entities': list(entities),
+            'entities': q_entities,
         })
+        print_text(f"question: {question}\n", color='red')
+        print_text(f"entities: {q_entities}\n", color='red')
 
-    save_json = f'{dataset}_entities_{get_date_now()}.json'
-    with open(save_json, 'w', encoding='utf-8') as output_file:
-        json.dump(results, output_file, ensure_ascii=False, indent=2)
-
-    entity_frequency = [count for _, count in counter.items()]
-    sorted_entity_frequency = sorted(entity_frequency, reverse=True)
-    print(sorted_entity_frequency)
-    return sorted_entity_frequency
+    file_name_with_time = f'./log/{dataset}_{entity_llm_model}_question_entities_{get_date_now()}.json'
+    save_to_json(file_path=file_name_with_time, data=data)
+    save_to_json(file_path=json_file, data=data)
+    return data
 
 
-def get_entity_frequecy_from_json(json_file):
-    with open(json_file, 'r', encoding='utf-8') as file:
-        data = json.load(file)
+class EntitiesDB:
 
+    def __init__(self,
+                 db_name='entities',
+                 embed_name="BAAI/bge-large-en-v1.5",
+                 entities=None,
+                 overwrite=True,
+                 verbose=False):
+        self.embed_model = EmbeddingEnv(embed_name=embed_name)
+        self.entities = entities
+        self.db_name = db_name
+
+        self.id2entity = {i: entity for i, entity in enumerate(self.entities)}
+
+        self.milvus_client = myMilvus()
+        self.timer = Timer(verbose=verbose)
+
+        create_new_db = True
+
+        if self.milvus_client.has_collection(db_name):
+            print(f"exist {self.milvus_client.has_collection(db_name)}")
+            print(f"count {self.milvus_client.get_vector_count(db_name)}")
+            print(f"entities {len(entities)}")
+
+        if entities and self.milvus_client.has_collection(
+                db_name) and self.milvus_client.get_vector_count(
+                    db_name) == len(entities):
+            create_new_db = False
+            print(f"{db_name} is existing!")
+
+        overwrite = overwrite or create_new_db
+
+        if overwrite:
+            assert entities, 'need specify the entities when create new vector database.'
+
+        self.db = MilvusDB(db_name,
+                           1024,
+                           overwrite=overwrite,
+                           metric='COSINE',
+                           verbose=False)
+        if overwrite:
+            # Strong, Bounded, Eventually, Session
+            self.db.create(consistency_level="Strong")
+            self.generate_embedding_and_insert()
+
+        self.db.load()
+
+    def generate_embedding_and_insert(self):
+        print(
+            f'start generate emebedding for {self.db_name} and insert to database...'
+        )
+        step = 150
+        # time.sleep(0.5)
+        n_entities = len(self.entities)
+        for i in tqdm(range(0, n_entities, step),
+                      f'insert vector to {self.db_name}'):
+            start_idx = i
+            end_idx = min(n_entities, i + step)
+            # print(start_idx, end_idx)
+            # print(start_idx, end_idx)
+            embeddings = self.get_embedding(self.entities[start_idx:end_idx])
+            ids = list(range(start_idx, end_idx))
+            self.insert(ids, embeddings)
+            assert len(ids) == len(embeddings)
+            # print(ids)
+            # if i % (step *  10) == 0:
+            #     print(f'{get_date_now()} insert {len(ids)} vectors')
+
+    def get_embedding(self, query):
+        with self.timer.timing('embedding_one_query'):
+            if isinstance(query, list):
+                ret = self.embed_model.get_embeddings(query)
+            else:
+                ret = self.embed_model.get_embedding(query)
+        return ret
+
+    def search(self, query_embedding, limit=3):
+        assert isinstance(query_embedding, list)
+        if not isinstance(query_embedding[0], list):
+            query_embedding = [query_embedding]
+
+        with self.timer.timing('search'):
+            ids, distances = self.db.search(query_embedding, limit=limit)
+        return (ids, distances)
+
+    def insert(self, id, query_embedding):
+        if not isinstance(id, list):
+            id = [id]
+            query_embedding = [query_embedding]
+
+        with self.timer.timing('search'):
+            self.db.insert([id, query_embedding])
+
+
+def get_entity_frequency_with_similary_entities(db_entities, question_entities,
+                                                entity_db: EntitiesDB):
+    assert isinstance(db_entities, set)
     counter = Counter()
+    for item in question_entities[:]:
+        q_entities = item['entities']
+        q_embeddings = entity_db.get_embedding(q_entities)
+        ids, distances = entity_db.search(q_embeddings)
+        similary_entities = [entity_db.id2entity[id] for id in ids]
+        entities = set(q_entities) | set(similary_entities)
+        ### test one entity
+        # for entity in q_entities:
+        #     q_embeddings = entity_db.get_embedding(entity)
+        #     ids, distances = entity_db.search(q_embeddings)
+        #     similary_entities = [entity_db.id2entity[id] for id in ids]
+        #     print(entity)
+        #     print(similary_entities)
+        #     print()
+        hit_entities = entities & db_entities
+        # print(hit_entities)
+        counter.update(hit_entities)
+    frequency = [count for _, count in counter.items()]
+    return frequency
 
-    for item in data:
-        counter.update(item['entities'])
 
-    entity_frequency = [count for _, count in counter.items()]
-    sorted_entity_frequency = sorted(entity_frequency, reverse=True)
-    print(sorted_entity_frequency)
-    return sorted_entity_frequency
+def get_entity_frequency_only_question(question_entities):
+    counter = Counter()
+    for item in question_entities:
+        q_entities = item['entities']
+        counter.update(q_entities)
+    frequency = [count for _, count in counter.items()]
+    return frequency
+
+
+def get_entity_frequency(db_entities, question_entities):
+    assert isinstance(db_entities, set)
+    counter = Counter()
+    for item in question_entities:
+        q_entities = item['entities']
+        hit_entities = set(q_entities) & db_entities
+        counter.update(hit_entities)
+    frequency = [count for _, count in counter.items()]
+    return frequency
 
 
 if __name__ == '__main__':
@@ -159,37 +337,61 @@ if __name__ == '__main__':
                         help="extract entity model (for GraphRAG)",
                         default='gemma:2b-instruct')
 
-    parser.add_argument("--embed",
-                        type=str,
-                        help="embedding model",
-                        default='BAAI/bge-large-en-v1.5')
     parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
     parser.add_argument("--num", type=int, help="number question", default=20)
-
-    parser.add_argument("--pruning", type=int, help="", default=30)
-    parser.add_argument("--vllm_memory",
-                        type=float,
-                        help="memory utilization of vllm",
-                        default=0.80)
-    parser.add_argument("--vector_topk",
-                        type=int,
-                        help="chunks number of vector retrieve",
-                        default=3)
 
     args = parser.parse_args()
     print(args)
 
-    entity_llm = OllamaEnv(llm_model_name='gemma:2b-instruct')
-    generate_llm = OllamaEnv(llm_model_name='llama2:7b')
+    if args.dataset == 'rgb':
+        questions, _ = get_rgb_questions_answer()
+    elif args.dataset == 'multihop':
+        questions, _ = get_multihop_questions_answer()
+    elif args.dataset == 'squad':
+        # _, questions, _ = get_squad_info(name='train')
+        # print(f"context {len(questions)}")
+        # import random
+        # sample_questions = random.sample(questions, int(len(questions) * 0.01))
+        # # sample_questions = random.sample(questions, int(len(questions) * 0.005))
+        # questions = [q for qs in sample_questions for q in qs]
+        # print(f"flat question {len(questions)}")
 
-    print("generate_llm", generate_llm)
-    print("entity_llm", entity_llm)
+        # _, questions, _ = get_squad_info(name='train', num=20)
+        _, questions, _ = get_squad_info(name='train')
+        questions = [q for qs in questions for q in qs]
+        print(f"flat question {len(questions)}")
+        # exit(0)
+    elif args.dataset == 'musique':
+        _, questions, _ = get_musique_info()
+    else:
+        raise NotImplementedError
 
-    graph_db = NebulaDB(args.dataset)
-    graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
+    all_entities = get_entities(
+        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
 
-    # entity_frequency = get_entity_frequency(dataset=args.dataset)
-    entity_frequency = get_entity_frequecy_from_json(
-        json_file='rgb_entities_2024-09-20_19-57-06.json')
+    # entity_llm_model = 'llama3.2:3b'
+    entity_llm_model = 'gemma:2b-instruct'
+    generate_llm_model = 'llama2:7b'
 
-    plot_cdf(entity_frequency, output_file_name='cdf_access_counts.png')
+    question_entities = get_question_entities(args.dataset, questions,
+                                              entity_llm_model,
+                                              generate_llm_model)
+    entity_frequency = get_entity_frequency(all_entities, question_entities)
+    # entity_frequency = get_entity_frequency_only_question(question_entities)
+
+    plot_cdf(entity_frequency,
+             dataset=args.dataset,
+             output_file_name=
+             f'./log/{args.dataset}_{entity_llm_model}_hot_retrieve.png')
+
+    plot_cdf(
+        entity_frequency,
+        dataset=args.dataset,
+        output_file_name=
+        f'./log/{args.dataset}_{entity_llm_model}_hot_retrieve_{get_date_now()}.png'
+    )
+
+    sorted_entities = sorted(list(all_entities))
+    n_entities = len(sorted_entities)
+    print(f"entities num {n_entities}")
+    # print(sorted_entities[:10])

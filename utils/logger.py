@@ -2,6 +2,7 @@ import os
 import datetime as dt
 from collections import defaultdict
 import json
+from utils.base import create_dir
 
 
 class Logger:
@@ -9,6 +10,7 @@ class Logger:
     def __init__(self, log_dir='./', log_name='log.txt'):
         # self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
         # os.makedirs(self.log_root, exist_ok=True)
+        create_dir(log_dir)
         self.log_name = os.path.join(log_dir, log_name)
         self.info_dict = defaultdict(list)
 
@@ -32,10 +34,12 @@ class Logger:
         with open(self.log_name, 'a+') as f:
             print(the_whole_line, end='', file=f, flush=True)
 
-    def save(self):
-        with open(self.log_name, 'w') as file:
+    def save(self, log_name=None):
+        if not log_name:
+            log_name = self.log_name
+        with open(log_name, 'w') as file:
             json.dump(self.info_dict, file, indent=2)
-        print("log save to", self.log_name)
+        print("log save to", log_name)
 
 
 if __name__ == '__main__':

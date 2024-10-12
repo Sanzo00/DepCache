@@ -1,7 +1,8 @@
 import os
-import re
-
+from typing import List, Dict
+import json
 import datetime
+import re
 
 
 def get_date_now():
@@ -77,6 +78,26 @@ def parse_str(filename, start, end=None):
     return ret
 
 
+def read_jsonl(file_path: str) -> List[Dict]:
+    assert file_exist(file_path)
+    with open(file_path, "r") as file:
+        instances = [json.loads(line.strip()) for line in file if line.strip()]
+    return instances
+
+
+def read_json(file_path: str):
+    assert file_exist(file_path), file_path
+    with open(file_path, 'r', encoding='utf-8') as file:
+        data = json.load(file)
+    return data
+
+
+def save_to_json(file_path: str, data):
+    with open(file_path, 'w', encoding='utf-8') as file:
+        json.dump(data, file, ensure_ascii=False, indent=2)
+    print(f"save {len(data)} items to {file_path}")
+
+
 class RunInfo:
 
     def __init__(self):
@@ -99,3 +120,13 @@ class RunInfo:
 
     def clear(self):
         self.run_info.clear()
+
+
+def extract_json_str(text: str) -> str:
+    """Extract JSON string from text."""
+    # NOTE: this regex parsing is taken from langchain.output_parsers.pydantic
+    match = re.search(r"\{.*\}", text.strip(),
+                      re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    if not match:
+        raise ValueError(f"Could not extract json string from output: {text}")
+    return match.group()
