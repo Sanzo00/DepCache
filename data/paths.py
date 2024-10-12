@@ -16,4 +16,6 @@ CRAG_TASK1_DATAPATH = "/home/hdd/dataset/rag-data/CRAG/crag_task_1_v2"
 WIKIBIO_DATAPATH = "/path/to/dataset3.csv"
 KELM_DATAPATH = "/home/hdd/dataset/kg-data/KELM-corpus"
 
+GOV_DATAPATH = "/home/hdd/dataset/rag-data/summary/usgovreport_data.json"
+
 # data_dir = os.path.join(home_dir, 'rag-cache/data/rgb')

@@ -10,12 +10,12 @@ from llama_index.core import (
     Settings, )
 # import json
 
-from llama_index.core.base.response.schema import (
-    # RESPONSE_TYPE,
-    # PydanticResponse,
-    Response,
-    # StreamingResponse,
-)
+# from llama_index.core.base.response.schema import (
+#     # RESPONSE_TYPE,
+#     # PydanticResponse,
+#     # Response,
+#     # StreamingResponse,
+# )
 from llama_index.core.schema import (
     # BaseNode,
     MetadataMode,
@@ -43,11 +43,11 @@ from utils.prompt import (
     # llama_synonym_expand_prompt,
     llama_keyword_extract_prompt_template,
     llama_synonym_expand_prompt_template,
-    command_keyword_extract_prompt_template,
-    command_synonym_expand_prompt_template,
+    # command_keyword_extract_prompt_template,
+    # command_synonym_expand_prompt_template,
     gemma_keyword_extract_prompt_template,
     gemma_synonym_expand_prompt_template,
-    generate_same_question_prompt_template,
+    generate_similary_question_prompt_template,
     # command_summarize_prompt,
     # command_summarize_prompt_template,
     llama_QA_prompt_template,
@@ -342,9 +342,9 @@ class LLMEnv:
         elif 'gemma' in llm_model_name or 'instruct' in llm_model_name:
             self.keyword_extract_prompt_template = gemma_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = gemma_synonym_expand_prompt_template
-        elif 'command' in llm_model_name:
-            self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
-            self.synonym_expand_prompt_template = command_synonym_expand_prompt_template
+        # elif 'command' in llm_model_name:
+        #     self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
+        #     self.synonym_expand_prompt_template = command_synonym_expand_prompt_template
         else:
             self.keyword_extract_prompt_template = llama_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = llama_synonym_expand_prompt_template
@@ -360,13 +360,23 @@ class LLMEnv:
         self.logger = logger
 
     def get_prompt(self, query, nodes, mode):
+        # TODO（sanzo）：embedding simiary match before process graph retrieve
+
         if len(nodes) == 0:
-            return Response("Empty Response")
-
-        text_chunks = [node.get_text() for node in nodes]
-
-        text_chunks[0] = text_chunks[0] + ', '
-        context = '\n\n'.join(text_chunks)
+            context = 'No relevant external documentation provided.'
+            print_text("No relevant external documentation provided.\n",
+                       color='red')
+            # return Response("Empty Response")
+        else:
+            text_chunks = [node.get_text() for node in nodes]
+            text_chunks[0] = text_chunks[0] + ', '
+            context = '\n\n'.join(text_chunks)
+        # print(text_chunks)
+        # print("len_text_chunks", len(text_chunks))
+        # if len(text_chunks) > 0:
+        # else:
+        #     context = 'No relevant external documentation provided.'
+        # print("context", context)
 
         if mode == "VectorRAG":
             prompt = self.QA_prompt_template.format(query=query,
@@ -388,7 +398,7 @@ class LLMEnv:
     def generate_same_question(self,
                                question="Why did the Lakers take Bronny?",
                                verbose=False):
-        prompt = generate_same_question_prompt_template.format(
+        prompt = generate_similary_question_prompt_template.format(
             question=question)
         response = self.complete(prompt).text
 
@@ -466,7 +476,7 @@ class OllamaEnv(LLMEnv):
             chunk_size=512,
             chunk_overlap=20,
             # device='cuda:0',
-            timeout=150,
+            timeout=200,
             port=11434,
             QA_graph_prompt_template=None,
             verbose=False):
@@ -664,14 +674,14 @@ class VllmEnv(LLMEnv):
             metrics)
 
         print_text(
-            f"generate {time_generate} generate {generate_time} prefill {prefill_time} decode {decode_time} wait_scheduled_time {wait_scheduled_time}\n",
+            f"generate {time_generate:.3f} generate {generate_time:.3f} prefill {prefill_time:.3f} decode {decode_time:.3f} wait_scheduled_time {wait_scheduled_time:.3f}\n",
             color='red')
         if self.logger is not None:
+            self.logger.add(f'{info}generate_len', generate_len)
             self.logger.add(f'{info}prefill_time', prefill_time)
             self.logger.add(f'{info}decode_time', decode_time)
             self.logger.add(f'{info}wait_scheduled_time', wait_scheduled_time)
             self.logger.add(f'{info}prompt_len', prompt_len)
-            self.logger.add(f'{info}generate_len', generate_len)
 
         return response
 

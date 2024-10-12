@@ -36,7 +36,7 @@ def get_squad_info(name='train', version='1.1', num=None):
             para_answers = [[answers['text'] for answers in qa['answers']]
                             for qa in qas]
             filter_answers = [list(set(answers)) for answers in para_answers]
-
+            assert isinstance(para['context'], str)
             context += [para['context']]
             questions += [para_questions]
             answers += [filter_answers]
@@ -60,3 +60,6 @@ if __name__ == '__main__':
 
     get_squad_info(name='train', version='2.0')
     get_squad_info(name='dev', version='2.0')
+
+    print(type(context), type(questions))
+    print(type(context[0]), type(questions[0]))

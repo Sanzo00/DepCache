@@ -2,9 +2,9 @@ import argparse
 import os
 
 from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
+# from database.milvus import MilvusDB
 from database.nebulagraph import NebulaClient
-from database.milvus import MilvusClientTool
+from database.milvus import myMilvus
 from utils.base import file_exist
 
 
@@ -55,7 +55,7 @@ if __name__ == '__main__':
     db_name = args.db
     print(f'db_name: {db_name}')
     nebula_client = NebulaClient()
-    milvus_client = MilvusClientTool()
+    milvus_client = myMilvus()
     nebula_client.show_space()
     milvus_client.show_all_collections()
 
@@ -65,7 +65,7 @@ if __name__ == '__main__':
 
     #### creat new database
     if args.create == 'vector' or args.create == 'all':
-        milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
+        # milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
         milvus_client.show_all_collections()
         print(f'create milvus_db {db_name}')
     if args.create == 'kg' or args.create == 'all':
@@ -79,8 +79,8 @@ if __name__ == '__main__':
         nebula_client.clear(db_name)
         print(f'clear nebula_db {db_name}')
     if args.clear == 'vector' or args.clear == 'all':
-        milvus_client.clear(db_name)
-        milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
+        milvus_client.drop_collection(db_name)
+        # milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
         print(f'clear milvus_db {db_name}')
     #######################
 
@@ -99,8 +99,8 @@ if __name__ == '__main__':
         nebula_db.count_edges()
         nebula_db.info()
     if args.info == 'vector' or args.info == 'all':
-        milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
-        milvus_db.show_collections_stats()
+        # milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
+        milvus_client.show_collections_stats(db_name)
     #######################
 
     #### save kg triplets

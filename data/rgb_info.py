@@ -25,8 +25,10 @@ def get_rgb_docs(data_file):
 
     text_list = []
     for instance in instances:
-        text_list += instance['positive']
-        text_list += instance['negative']
+        # text_list += instance['positive']
+        # text_list += instance['negative']
+        text_list += concat_strings_in_list(instance['positive'])
+        text_list += concat_strings_in_list(instance['negative'])
 
     alpha_count = sum([len(x) for x in text_list])
     word_count = sum([len(x.split(' ')) for x in text_list])

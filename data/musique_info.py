@@ -26,16 +26,17 @@ def get_musique_info(name='train', version='ans'):
 
     for data in data_json:
         # print(data.keys())
-        id = data['id']
+        # id = data['id']
+        # question_decomposition = data['question_decomposition']
+        # answerable = data['answerable']
         paragraphs = data['paragraphs']
         question = data['question']
-        question_decomposition = data['question_decomposition']
         answer = data['answer']
         answer_aliases = data['answer_aliases']
-        answerable = data['answerable']
 
         questions.append(question)
-        answers += [answer] + answer_aliases
+        answers.append([answer] + answer_aliases)
+        assert len(questions) == len(answers)
 
         for para in paragraphs:
             contexts.append(para['paragraph_text'])
@@ -67,7 +68,7 @@ def combine_strings_by_word_count(string_list, max_words=4096):
         word_count = len(s.split())
 
         if current_word_count + word_count > max_words:
-            combined_list.append('\n\n'.join(current_combined_str))
+            combined_list.append(' '.join(current_combined_str))
             current_combined_str = []
             current_word_count = 0
 
@@ -75,15 +76,15 @@ def combine_strings_by_word_count(string_list, max_words=4096):
         current_word_count += word_count
 
     if current_combined_str:
-        combined_list.append('\n\n'.join(current_combined_str))
+        combined_list.append(' '.join(current_combined_str))
 
     return combined_list
 
 
 def get_musique_docs(name='train', version='ans', words=2048):
     contexts, _, _ = get_musique_info(name=name, version=version)
+    # return contexts
     compress_context = combine_strings_by_word_count(contexts, max_words=words)
-    print(compress_context[0])
     return compress_context
 
 
