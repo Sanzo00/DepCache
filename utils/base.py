@@ -78,13 +78,6 @@ def parse_str(filename, start, end=None):
     return ret
 
 
-def read_jsonl(file_path: str) -> List[Dict]:
-    assert file_exist(file_path)
-    with open(file_path, "r") as file:
-        instances = [json.loads(line.strip()) for line in file if line.strip()]
-    return instances
-
-
 def read_json(file_path: str):
     assert file_exist(file_path), file_path
     with open(file_path, 'r', encoding='utf-8') as file:
@@ -96,6 +89,39 @@ def save_to_json(file_path: str, data):
     with open(file_path, 'w', encoding='utf-8') as file:
         json.dump(data, file, ensure_ascii=False, indent=2)
     print(f"save {len(data)} items to {file_path}")
+
+
+def read_jsonl(file_path: str) -> List[Dict]:
+    assert file_exist(file_path)
+    with open(file_path, "r") as file:
+        instances = [json.loads(line.strip()) for line in file if line.strip()]
+    return instances
+
+
+def save_to_jsonl(file_path: str, data):
+    with open(file_path, 'w', encoding='utf-8') as file:
+        for item in data:
+            # json.dump(data, file, ensure_ascii=False, indent=2)
+            file.write(json.dumps(item, ensure_ascii=False) + '\n')
+    print(f"save {len(data)} items to {file_path}")
+
+
+def escape_str(value: str) -> str:
+    if not value or len(value) == 0:
+        return value
+
+    patterns = {
+        '"': "",
+        '{': "",
+        '}': "",
+    }
+    for pattern in patterns:
+        if pattern in value:
+            value = value.replace(pattern, patterns[pattern])
+    if value[0] == " " or value[-1] == " ":
+        value = value.strip()
+    value = ' '.join(value.split())
+    return value
 
 
 class RunInfo:
