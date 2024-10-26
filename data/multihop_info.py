@@ -20,14 +20,37 @@ def get_multihop_docs(data_file) -> List[Document]:
 
 def get_multihop_questions_answer():
     data_file = os.path.join(MULTIHOP_DATAPATH, "dataset/process.json")
+    print(data_file)
+    questions = []
+    answers = []
+    # dict_keys(['query', 'answer', 'question_type', 'evidence_list', 'id'])
+    # question_type {'inference_query', 'temporal_query', 'comparison_query', 'null_query'}
+    with open(data_file, 'r', encoding='utf-8') as f:
+        for line in f:
+            data = json.loads(line)
+            questions.append(data['query'])
+            answers.append(data['answer'])
+            # assert isinstance(data['answer'], str)
+            # assert isinstance(data['query'], str)
+    return questions, answers
+
+
+def get_multihop_infer_questions_answer():
+    data_file = os.path.join(MULTIHOP_DATAPATH, "dataset/process.json")
+    print(data_file)
     questions = []
     answers = []
     # dict_keys(['query', 'answer', 'question_type', 'evidence_list', 'id'])
     with open(data_file, 'r', encoding='utf-8') as f:
         for line in f:
             data = json.loads(line)
+            if data['question_type'] != 'inference_query':
+                continue
             questions.append(data['query'])
             answers.append(data['answer'])
+
+            # assert isinstance(data['answer'], str)
+            # assert isinstance(data['query'], str)
     return questions, answers
 
 
@@ -92,8 +115,14 @@ if __name__ == '__main__':
 
     get_multihop_docs(data_file)
 
-    question_data_file = os.path.join(
-        home_dir, 'rag-cache/data/multihop/dataset/process.json')
+    questions, answers = get_multihop_questions_answer()
+    print(f"questions length:{len(questions)}")
 
-    question_list = get_multihop_questions_answer(question_data_file)
-    print(f"question_list length:{len(question_list)}")
+    print(f'questions: {len(questions)}')
+    print(questions[:1])
+
+    print(f'answers: {len(answers)}')
+    print(answers[:3])
+
+    questions, answers = get_multihop_infer_questions_answer()
+    print(f"questions length:{len(questions)}")

@@ -5,7 +5,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from utils.base import get_date_now
 from collections import Counter
-from data.multihop_info import get_multihop_questions_answer
+from data.multihop_info import (
+    # get_multihop_questions_answer,
+    get_multihop_infer_questions_answer)
 from llama_index.core.utils import print_text
 from data.rgb_info import (
     get_rgb_questions_answer,
@@ -138,53 +140,6 @@ def get_entities(filename):
 #     return distances, indexes
 
 
-def get_question_entities(dataset, questions, entity_llm_model,
-                          generate_llm_model):
-    from utils.base import create_dir
-    create_dir('./log')
-    json_file = f'./log/{dataset}_{entity_llm_model}_question_entities.json'
-
-    if file_exist(json_file):
-        print(f"read json from {json_file}")
-        data = read_json(json_file)
-        return data
-
-    # TODO(sanzo): parameter
-    entity_llm = OllamaEnv(llm_model_name=entity_llm_model)
-    generate_llm = OllamaEnv(llm_model_name=generate_llm_model)
-
-    print("generate_llm", generate_llm)
-    print("entity_llm", entity_llm)
-
-    graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
-
-    data = []
-
-    for question in tqdm(questions, desc='Processing Questions'):
-        # for question in questions[:]:
-        if 'llama3' in entity_llm.llm_model_name:
-            q_entities = graph_env.get_entities_without_synonmy_json(
-                query_str=question,
-                keyword_prompt_template=llama3_keyword_prompt_template)
-        else:
-            q_entities = graph_env.get_entities_without_synonmy(question)
-
-        if len(q_entities) == 0:
-            continue
-
-        data.append({
-            'question': question,
-            'entities': q_entities,
-        })
-        print_text(f"question: {question}\n", color='red')
-        print_text(f"entities: {q_entities}\n", color='red')
-
-    file_name_with_time = f'./log/{dataset}_{entity_llm_model}_question_entities_{get_date_now()}.json'
-    save_to_json(file_path=file_name_with_time, data=data)
-    save_to_json(file_path=json_file, data=data)
-    return data
-
-
 class EntitiesDB:
 
     def __init__(self,
@@ -279,6 +234,88 @@ class EntitiesDB:
             self.db.insert([id, query_embedding])
 
 
+def llm_extract_entities(questions, graph_env: GraphLLMEnv):
+    entity_llm = graph_env.entity_llm
+    data = []
+    for question in tqdm(questions, desc='Processing Questions'):
+        # for question in questions[:]:
+        if 'llama3' in entity_llm.llm_model_name:
+            q_entities = graph_env.get_entities_without_synonmy_json(
+                query_str=question,
+                keyword_prompt_template=llama3_keyword_prompt_template)
+        else:
+            q_entities = graph_env.get_entities_without_synonmy(question)
+
+        if len(q_entities) == 0:
+            continue
+
+        data.append({
+            'question': question,
+            'entities': q_entities,
+        })
+        print_text(f"question: {question}\n", color='red')
+        print_text(f"entities: {q_entities}\n", color='red')
+    return data
+
+
+def embedding_match_entities(questions, dataset, limit=5):
+    all_entities = get_entities(
+        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
+    all_entities = sorted(list(all_entities))
+    entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
+                                         entities=all_entities,
+                                         overwrite=False)
+    data = []
+    for question in tqdm(questions, desc='Processing Questions'):
+        q_embeddings = entities_db.get_embedding(question)
+        ids, distances = entities_db.search(q_embeddings, limit=limit)
+        similary_entities = [entities_db.id2entity[id] for id in ids]
+        # print(f"similary_entities: {similary_entities}")
+        q_entities = similary_entities
+        # self.logger.add('entities', entities)
+        data.append({
+            'question': question,
+            'entities': q_entities,
+        })
+        print_text(f"question: {question}\n", color='red')
+        print_text(f"entities: {q_entities}\n", color='red')
+    return data
+
+
+def get_question_entities(dataset,
+                          questions,
+                          method='embedding',
+                          entity_llm_model=None,
+                          generate_llm_model=None,
+                          limit=5):
+    from utils.base import create_dir
+    create_dir('./log')
+    if method == 'llm':
+        json_file = f'./log/{dataset}_{entity_llm_model}_question_entities.json'
+    else:
+        json_file = f'./log/{dataset}_embedding_{limit}_question_entities.json'
+
+    if file_exist(json_file):
+        print(f"read json from {json_file}")
+        data = read_json(json_file)
+        return data
+
+    if method == "llm":
+        entity_llm = OllamaEnv(llm_model_name=entity_llm_model)
+        generate_llm = OllamaEnv(llm_model_name=generate_llm_model)
+        graph_env = GraphLLMEnv(generate_llm=generate_llm,
+                                entity_llm=entity_llm)
+        data = llm_extract_entities(questions=questions, graph_env=graph_env)
+    elif method == 'embedding':
+        data = embedding_match_entities(questions=questions,
+                                        dataset=dataset,
+                                        limit=limit)
+    save_to_json(file_path=f'{json_file}_{get_date_now()}', data=data)
+    save_to_json(file_path=f'{json_file}', data=data)
+
+    return data
+
+
 def get_entity_frequency_with_similary_entities(db_entities, question_entities,
                                                 entity_db: EntitiesDB):
     assert isinstance(db_entities, set)
@@ -324,6 +361,21 @@ def get_entity_frequency(db_entities, question_entities):
     return frequency
 
 
+def plot_entity_frequency(dataset,
+                          question_entities,
+                          db_entities,
+                          method='embedding'):
+    entity_frequency = get_entity_frequency(db_entities, question_entities)
+    # entity_frequency = get_entity_frequency_only_question(question_entities)
+    plot_cdf(entity_frequency,
+             dataset=dataset,
+             output_file_name=f'./pdf/{dataset}_{method}_hot_retrieve.pdf')
+    plot_cdf(entity_frequency,
+             dataset=dataset,
+             output_file_name=
+             f'./pdf/{dataset}_{method}_hot_retrieve_{get_date_now()}.pdf')
+
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description="")
@@ -346,7 +398,8 @@ if __name__ == '__main__':
     if args.dataset == 'rgb':
         questions, _ = get_rgb_questions_answer()
     elif args.dataset == 'multihop':
-        questions, _ = get_multihop_questions_answer()
+        # questions, _ = get_multihop_questions_answer()
+        questions, _ = get_multihop_infer_questions_answer()
     elif args.dataset == 'squad':
         # _, questions, _ = get_squad_info(name='train')
         # print(f"context {len(questions)}")
@@ -370,28 +423,36 @@ if __name__ == '__main__':
         f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
 
     # entity_llm_model = 'llama3.2:3b'
-    entity_llm_model = 'gemma:2b-instruct'
-    generate_llm_model = 'llama2:7b'
+    # entity_llm_model = 'gemma:2b-instruct'
+    # generate_llm_model = 'llama2:7b'
 
-    question_entities = get_question_entities(args.dataset, questions,
-                                              entity_llm_model,
-                                              generate_llm_model)
-    entity_frequency = get_entity_frequency(all_entities, question_entities)
-    # entity_frequency = get_entity_frequency_only_question(question_entities)
-
-    plot_cdf(entity_frequency,
-             dataset=args.dataset,
-             output_file_name=
-             f'./log/{args.dataset}_{entity_llm_model}_hot_retrieve.png')
-
-    plot_cdf(
-        entity_frequency,
+    llm_extract_question_entities = get_question_entities(
         dataset=args.dataset,
-        output_file_name=
-        f'./log/{args.dataset}_{entity_llm_model}_hot_retrieve_{get_date_now()}.png'
-    )
+        questions=questions,
+        entity_llm_model=args.entity,
+        generate_llm_model=args.generate,
+        method='llm')
 
-    sorted_entities = sorted(list(all_entities))
-    n_entities = len(sorted_entities)
-    print(f"entities num {n_entities}")
+    plot_entity_frequency(dataset=args.dataset,
+                          question_entities=llm_extract_question_entities,
+                          db_entities=all_entities,
+                          method='llm')
+
+    limit = 30
+    embeding_match_question_entities = get_question_entities(
+        dataset=args.dataset,
+        questions=questions,
+        entity_llm_model=args.entity,
+        generate_llm_model=args.generate,
+        method='embedding',
+        limit=limit)
+
+    plot_entity_frequency(dataset=args.dataset,
+                          question_entities=embeding_match_question_entities,
+                          db_entities=all_entities,
+                          method=f'embedding_{limit}')
+
+    # sorted_entities = sorted(list(all_entities))
+    # n_entities = len(sorted_entities)
+    # print(f"entities num {n_entities}")
     # print(sorted_entities[:10])

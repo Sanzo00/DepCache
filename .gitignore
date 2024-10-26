@@ -13,9 +13,12 @@ storage_*/
 # Log files
 *.log
 log/
+logs/
 nebula.log
 milvus.log
 nohup.out
+*bak
+test/
 
 # Experiment files
 experiment/motivation

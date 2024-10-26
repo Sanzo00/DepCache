@@ -21,7 +21,7 @@ def plot_stack_bar(plot_params,
     # hatchs = my_params['hatchs']
 
     # fig,
-    ax = plt.subplots()
+    fig, ax = plt.subplots()
 
     # n = Y.shape[1]
     ind = Y[0]
@@ -41,7 +41,8 @@ def plot_stack_bar(plot_params,
 
     # ax.set_xticks(np.arange(n), xticks, rotation=0)
     print(xticks)
-    ax.set_xticks(xticks, [f'{x//1024}k' for x in xticks], rotation=0)
+    ax.set_xticks(xticks, [f'{x//1024}k' if x > 0 else '0' for x in xticks],
+                  rotation=0)
     ax.tick_params(axis='x', pad=5)
     max_y = max(np.sum(Y[1:, :], axis=0))
     ax.set_ylim(0, 1200)
@@ -71,7 +72,10 @@ def plot_stack_bar(plot_params,
     ax.spines['right'].set_linewidth(params['lines.linewidth'])
     ax.spines['top'].set_linewidth(params['lines.linewidth'])
 
-    figpath = 'plot.pdf' if not figpath else figpath
+    if figpath:
+        figpath = figpath.replace(':', '_')
+    else:
+        figpath = 'plot.pdf'
     plt.savefig(figpath,
                 dpi=1000,
                 bbox_inches='tight',
@@ -163,4 +167,4 @@ if __name__ == '__main__':
                    xlabel,
                    ylabel,
                    xticks,
-                   figpath=f'inference_time_{llm_model}.pdf')
+                   figpath=f'./pdf/inference_time_{llm_model}.pdf')

@@ -136,12 +136,12 @@ def get_webqsp_questions_answers(name='train',
 
 
 if __name__ == '__main__':
-    generate_data_json()
-    webqsp_info('train')
-    webqsp_info('validation')
-    webqsp_info('test')
+    # generate_data_json()
+    # webqsp_info('train')
+    # webqsp_info('validation')
+    # webqsp_info('test')
 
-    webqsp_triplets('validation')
+    # webqsp_triplets('validation')
 
     questions, answers = get_webqsp_questions_answers(name='validation')
 
@@ -150,3 +150,15 @@ if __name__ == '__main__':
     for i in range(3):
         print(f"\nQuestion {i+1}: {questions[i]}")
         print(f"Answer {i+1}: {answers[i]}")
+
+    file_path = f'{WEBQSP_DATAPATH}/validation.jsonl'
+    data = read_jsonl(file_path)
+
+    for item in data[0:3]:
+        print('question', item['question'])
+        print('answer', item['answer'])
+        print('choices', item['choices'])
+        print('q_entity', item['q_entity'])
+        print('a_entity', item['a_entity'])
+        print('triplets', item['triplets'][:3])
+        print()

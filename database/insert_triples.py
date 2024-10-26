@@ -42,7 +42,7 @@ def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
     )
 
 
-def parallel_insert(triplets, db_name, nproc=5):
+def parallel_insert(triplets, db_name, nproc=5, reuse=False):
     start_time = time.time()
     processes = []
     n_triplets = len(triplets)
@@ -54,7 +54,8 @@ def parallel_insert(triplets, db_name, nproc=5):
     print(f'\ninsert {n_triplets} triplets in {db_name}, nproc={nproc}')
 
     nebula_db = NebulaDB(db_name)
-    nebula_db.clear()
+    if not reuse:
+        nebula_db.clear()
 
     for i in range(nproc):
         start = i * step
@@ -84,6 +85,7 @@ if __name__ == '__main__':
                         type=str,
                         default=None,
                         help='database name, e.g. test.')
+    parser.add_argument('--reuse', action='store_true', help="reuse database")
     parser.add_argument('--data',
                         type=str,
                         required=True,
@@ -103,7 +105,8 @@ if __name__ == '__main__':
 
     filename = f'/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json'
     loaded_triplets = read_json(filename)
-    loaded_triplets = [[str(x), str(y), str(z)] for x, y, z in loaded_triplets]
+    loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in loaded_triplets]
+    loaded_triplets = list(set(loaded_triplets))
 
     for triplet in loaded_triplets:
         assert len(triplet) == 3
@@ -111,4 +114,4 @@ if __name__ == '__main__':
             assert len(x) > 0, triplet
     print(f'load {len(loaded_triplets)} triplets from {filename}.')
 
-    parallel_insert(loaded_triplets, args.db, args.proc)
+    parallel_insert(loaded_triplets, args.db, args.proc, args.reuse)

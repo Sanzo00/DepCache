@@ -356,7 +356,8 @@ class NebulaDB:
                        color='red')
             return []
 
-        _new_line_char = ", "
+        # _new_line_char = ", "
+        _new_line_char = "\n"
         context_string = (
             # f"The following are knowledge sequence in max depth"
             # f" {self._graph_traversal_depth} "
@@ -462,15 +463,74 @@ class NebulaDB:
         self.client.save_triplets(self.space_name, file_path)
 
     def get_all_entities(self):
-        all_triplets = self.get_triplets()
+        from utils import read_json, file_exist, save_to_json
+        entities_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json'
 
-        left_entities = [triplet[0] for triplet in all_triplets]
-        right_entities = [triplet[2] for triplet in all_triplets]
-        entities = set(left_entities + right_entities)
+        if file_exist(entities_file):
+            print(f"load entities from {entities_file}")
+            entities = read_json(entities_file)
+        else:
+            triplets_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_triplets.json'
 
-        print(f'triplets: {len(all_triplets)}, entities: {len(entities)}')
-        # print(list(entities)[:10])
-        return entities
+            if file_exist(triplets_file):
+                all_triplets = read_json(triplets_file)
+            else:
+                all_triplets = self.get_triplets()
+            left_entities = [triplet[0] for triplet in all_triplets]
+            right_entities = [triplet[2] for triplet in all_triplets]
+            entities = sorted(list(set(left_entities + right_entities)))
+
+            # assert len(entities - entities1) == 0 and len(entities1 - entities) == 0
+            save_to_json(entities_file, entities)
+
+            # print(f'triplets: {len(all_triplets)}, entities: {len(entities)}')
+        print(f'entities: {len(entities)}')
+
+        return set(entities)
+
+    def generate_entity_embedding(self):
+        file_path = f'/home/hdd/dataset/rag-data/{self.space_name}-entity-embedding.npz'
+
+        if file_exist(file_path):
+            print(f"load embedding from {file_path}")
+            loaded_data = np.load(file_path, allow_pickle=True)
+            entity2id = loaded_data['entity2id'].item()
+            entity_embeddings = loaded_data['entity_embeddings']
+            return entity2id, entity_embeddings
+
+        from utils import read_json
+        entities_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json'
+        all_entities = read_json(entities_file)
+        all_entities = sorted(list(all_entities))
+        entity2id = {entity: id for id, entity in enumerate(all_entities)}
+
+        embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
+                                   embed_batch_size=10)
+        all_embeddings = []
+
+        step = 400
+        n_triplets = len(all_entities)
+        for start in range(0, n_triplets, step):
+            input_texts = all_entities[start:min(start + step, n_triplets)]
+            embeddings = embed_model.get_embeddings(input_texts)
+            all_embeddings += embeddings
+
+            if start % 1000000 == 0:
+                print(f"save {len(all_embeddings)} embeddings")
+                all_embeddings_np = np.array(all_embeddings, dtype=float)
+                np.savez(file_path,
+                         entity2id=entity2id,
+                         triplet_embeddings=all_embeddings_np)
+
+        all_embeddings_np = np.array(all_embeddings, dtype=float)
+        np.savez(file_path,
+                 entity2id=entity2id,
+                 triplet_embeddings=all_embeddings_np)
+
+        print(
+            f'entities embeddings ({all_embeddings_np.shape}) saved to {file_path}'
+        )
+        return entity2id, all_embeddings_np
 
     def generate_embedding(self):
         file_path = f'/home/hdd/dataset/rag-data/{self.space_name}-triplet-embedding.npz'
@@ -480,6 +540,7 @@ class NebulaDB:
             loaded_data = np.load(file_path, allow_pickle=True)
             triplet2id = loaded_data['triplet2id'].item()
             triplet_embeddings = loaded_data['triplet_embeddings']
+            print(f'load {len(triplet_embeddings)} embeddings')
 
             return triplet2id, triplet_embeddings
 
@@ -613,15 +674,79 @@ class NebulaDB:
         return triplets, rel_to_entities
 
 
+# def generate_entity_embedding(space_name):
+#     file_path = f'/home/hdd/dataset/rag-data/{space_name}-entity-embedding.npz'
+#     if file_exist(file_path):
+#         print(f"load embedding from {file_path}")
+#         loaded_data = np.load(file_path, allow_pickle=True)
+#         entity2id = loaded_data['entity2id'].item()
+#         entity_embeddings = loaded_data['triplet_embeddings']
+#         print(f"load {len(entity_embeddings)} embeddings")
+#         print(type(entity_embeddings))
+#         assert False
+
+#         # all_embeddings_np = np.array(all_embeddings, dtype=float)
+#         np.savez(file_path,
+#                  entity2id=entity2id,
+#                  entity_embeddings=entity_embeddings)
+
+#         return entity2id, entity_embeddings
+
+#     from utils import read_json
+#     entities_file = f'/home/yuanh/rag-cache/data/triplets/{space_name}_entities.json'
+#     all_entities = read_json(entities_file)
+
+#     entity2id = {entity: id for id, entity in enumerate(all_entities)}
+
+#     embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
+#                                embed_batch_size=10)
+#     all_embeddings = []
+
+#     step = 700
+#     n_triplets = len(all_entities)
+#     for start in range(0, n_triplets, step):
+#         input_texts = all_entities[start:min(start + step, n_triplets)]
+#         embeddings = embed_model.get_embeddings(input_texts)
+#         all_embeddings += embeddings
+
+#     all_embeddings_np = np.array(all_embeddings, dtype=float)
+#     np.savez(file_path,
+#              entity2id=entity2id,
+#              triplet_embeddings=all_embeddings_np)
+
+#     print(
+#         f'entities embeddings ({all_embeddings_np.shape}) saved to {file_path}'
+#     )
+#     return entity2id, all_embeddings_np
+
 if __name__ == '__main__':
 
-    # space_name = 'test'
+    # space_name = 'wikidata5m2'
+    # generate_entity_embedding(space_name)
+    # exit(0)
+
+    space_name = 'rgb'
+    space_name = 'wikidata5m2'
     client = NebulaClient()
-    # client.show_space()
-    # client.info(space_name)
+    client.show_space()
+    client.info(space_name)
     # client.count_edges(space_name)
     # client.show_edges(space_name, 5)
+    db = NebulaDB(space_name)
+    # db.generate_entity_embedding()
 
+    ############################# test graph query
+    # time_cost = -time.time()
+    # rel_map = db.get_rel_map(['Elon Musk'], depth=1, limit=300)
+    # time_cost += time.time()
+    # print(f"graph query {time_cost:.3f}")
+    # clean_rel_map = db.clean_rel_map(rel_map)
+    # knowledge_sequence = db.get_knowledge_sequence(clean_rel_map)
+    # for i, kg in enumerate(knowledge_sequence):
+    #     print(i, kg)
+    #############################
+
+    # print(rel_map)
     # # create space
     # client = NebulaClient()
     # client.create_space('crag_small')
@@ -631,16 +756,3 @@ if __name__ == '__main__':
     # # drop space
     # client.drop_space('rgb')
     # client.clear('rgb')
-
-    # exit(0)
-
-    space_name = 'test'
-    space_name = 'kelm_1m'
-    space_name = 'rgb_llama2_70b'
-    space_name = 'rgb'
-    db = NebulaDB(space_name)
-    db.show_space()
-    # db.show_edges()
-    db.info()
-    db.count_edges()
-    ret = db.show_space()

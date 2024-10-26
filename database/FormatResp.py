@@ -69,7 +69,7 @@ def cast(val: ValueWrapper):
 
 
 def print_resp(resp: ResultSet):
-    assert resp.is_succeeded()
+    assert resp.is_succeeded(), resp
     output_table = prettytable.PrettyTable()
     output_table.field_names = resp.keys()
     for recode in resp:
