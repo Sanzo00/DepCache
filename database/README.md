@@ -107,3 +107,30 @@ python run-process.py --start 0 --end 100 --data kg --proc 5 --retry
 python run-process.py --start 0 --end 100 --data vector --proc 5 --retry
 ```
 
+## insert triplet in nebulagraph
+
+use `webqsp` dataset as an example.
+
+```bash
+
+# 0. setup
+# https://docs.nebula-graph.io/3.4.0/nebula-importer/use-importer/
+
+
+# 1. first create a new graph database
+python db-tool.py --dim 1024 --db webqsp  --create kg
+
+
+# 2. convert exist triplet to csv format
+python data/triplet_csv.py --data webqsp
+
+# 3. use nebula-importer to insert triplet
+./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml 
+
+
+
+
+```
+
+1. create a new graph db
+2. 

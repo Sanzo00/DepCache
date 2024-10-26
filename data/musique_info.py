@@ -14,21 +14,26 @@ def read_jsonl(file_path: str) -> List[Dict]:
     return instances
 
 
-def get_musique_info(name='train', version='ans'):
+def get_musique_info(name='train', version='ans', num=-1):
     print(name, version)
     data_file = os.path.join(MUSIQUE_DATAPATH,
                              f'musique_{version}_v1.0_{name}.jsonl')
     data_json = read_jsonl(data_file)
 
+    if num < len(data_json) and num > 0:
+        import random
+        random.seed(2000)
+        data_json = random.sample(data_json, num)
+
     questions = []
     contexts = []
     answers = []
-
     for data in data_json:
         # print(data.keys())
         # id = data['id']
         # question_decomposition = data['question_decomposition']
         # answerable = data['answerable']
+        # print(data.keys())
         paragraphs = data['paragraphs']
         question = data['question']
         answer = data['answer']

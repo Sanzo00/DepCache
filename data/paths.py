@@ -18,5 +18,5 @@ KELM_DATAPATH = "/home/hdd/dataset/kg-data/KELM-corpus"
 
 GOV_DATAPATH = "/home/hdd/dataset/rag-data/summary/usgovreport_data.json"
 WEBQSP_DATAPATH = "/home/hdd/dataset/kg-data/webqsp"
-
+DRAGONBALL_DATAPATH = "/home/hdd/dataset/rag-data/dragonball/"
 # data_dir = os.path.join(home_dir, 'rag-cache/data/rgb')

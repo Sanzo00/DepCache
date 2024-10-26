@@ -1,7 +1,7 @@
 import argparse
 import os
 
-from database.nebulagraph import NebulaDB
+# from database.nebulagraph import NebulaDB
 # from database.milvus import MilvusDB
 from database.nebulagraph import NebulaClient
 from database.milvus import myMilvus
@@ -95,9 +95,8 @@ if __name__ == '__main__':
 
     #### show database info
     if args.info == 'kg' or args.info == 'all':
-        nebula_db = NebulaDB(db_name)
-        nebula_db.count_edges()
-        nebula_db.info()
+        nebula_client.count_edges(db_name)
+        nebula_client.info(db_name)
     if args.info == 'vector' or args.info == 'all':
         # milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
         milvus_client.show_collections_stats(db_name)

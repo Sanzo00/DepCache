@@ -48,7 +48,7 @@ def get_text_embeddings(texts, step=400):
     global embed_model
     if not embed_model:
         embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
-                                   embed_batch_size=10)
+                                   embed_batch_size=step)
         print_text('create embed_model\n', color='red')
 
     all_embeddings = []
@@ -141,10 +141,11 @@ def semantic_pruning_triplets(question,
     return sorted_all_rel_scores[:topk]
 
 
-def semantic_pruning(question, knowledge_sequence, clean_rel_map, topk=30):
+# def semantic_pruning(question, knowledge_sequence, clean_rel_map, topk=30):
+def semantic_pruning(question, knowledge_sequence, topk=30):
     # print(knowledge_sequence)
     # print(clean_rel_map)
-    print(len(knowledge_sequence), len(clean_rel_map))
+    # print(len(knowledge_sequence), len(clean_rel_map))
 
     time_query = -time.time()
     question_embed = np.array(get_text_embedding(question)).reshape(1, -1)

@@ -1,10 +1,9 @@
 import argparse
 import json
 import os
-from utils.base import file_exist
+from utils import file_exist
 from llama_index.core import Document
 from data.paths import RGB_DATAPATH
-from llama_index.core.utils import print_text
 
 
 def get_rgb_instances(data_file):
@@ -93,48 +92,6 @@ def get_rgb_questions_answer():
             questions.append(json.loads(line)['query'])
             answers.append(json.loads(line)['answer'])
     return questions, answers
-
-
-def checkanswer(prediction, ground_truth, verbose=False):
-
-    prediction = prediction.lower()
-    if not isinstance(ground_truth, list):
-        ground_truth = [ground_truth]
-    labels = []
-    for instance in ground_truth:
-        flag = True
-        if isinstance(instance, list):
-            flag = False
-            instance = [i.lower() for i in instance]
-            for i in instance:
-                if i in prediction:
-                    flag = True
-                    break
-        else:
-            instance = instance.lower()
-            if instance not in prediction:
-                flag = False
-        labels.append(int(flag))
-
-    if verbose:
-        print_text(
-            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
-            color='yellow')
-
-    return labels
-
-
-def get_accuracy(labels, info=None):
-    tt = 0
-    for label in labels:
-        if 0 not in label and 1 in label:
-            tt += 1
-    acc = tt / len(labels)
-
-    if info:
-        print_text(f"{info} accuracy {acc}\n", color='green')
-
-    return acc
 
 
 def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):

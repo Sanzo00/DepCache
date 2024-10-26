@@ -4,7 +4,8 @@ from utils.rag import (
     GraphRAG,
     # VectorRAG, HybridRAG
 )
-from data.rgb_info import (get_rgb_questions_answer, checkanswer)
+from data.rgb_info import (get_rgb_questions_answer)
+from utils import checkanswer
 from data.multihop_info import (get_multihop_questions_answer,
                                 multihop_checkanswer)
 from utils.llm_env import (
@@ -12,19 +13,21 @@ from utils.llm_env import (
     #    EmbeddingEnv,
     VllmEnv)
 from utils.rag_env import (
-    GraphLLMEnv,
-    # VectorLLMEnv
-)
+    GraphLLMEnv, )
 # from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
 import argparse
+from tqdm import tqdm
 
 
 def run(questions, answers, rag: RAG, name='rag', num=20):
     # import random
     # random.seed(2000)
     # for id in random.sample(range(1, 300), num):
-    for id in range(300):
+    if num == -1:
+        num = len(questions)
+
+    for id in tqdm(range(num), "process questions"):
         rag.run_one(
             id,
             questions[id],
@@ -34,10 +37,11 @@ def run(questions, answers, rag: RAG, name='rag', num=20):
 
     current_datetime = datetime.datetime.now()
     datetime_string = current_datetime.strftime("%Y-%m-%d_%H-%M-%S")
-
-    rag.save_results(f'./{name}-{datetime_string}.log')
-    # vector_rag.save_results(f'./log/vector_rag-{datetime_string}.log')
-    # hybrid_rag.save_results(f'./log/hybrid_rag-{datetime_string}.log')
+    from utils import create_dir
+    create_dir('./log')
+    suffix = '_cache' if rag.cache else ''
+    rag.save_results(f'./log/{name}-{datetime_string}{suffix}.json')
+    rag.save_results(f'./log/{name}{suffix}.json')
 
 
 if __name__ == '__main__':
@@ -57,17 +61,12 @@ if __name__ == '__main__':
                         help="embedding model",
                         default='BAAI/bge-large-en-v1.5')
     parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
-    parser.add_argument("--num", type=int, help="number question", default=20)
+    parser.add_argument("--num", type=int, help="number question", default=-1)
 
     parser.add_argument("--vllm_memory",
                         type=float,
                         help="memory utilization of vllm",
                         default=0.80)
-    parser.add_argument("--vector_topk",
-                        type=int,
-                        help="chunks number of vector retrieve",
-                        default=3)
-
     parser.add_argument('--cache', action='store_true', help='')
 
     args = parser.parse_args()
@@ -111,6 +110,6 @@ if __name__ == '__main__':
                          limit=-1,
                          pruning=30,
                          checkanswer=rag_checkanswer,
-                         cache=True)
+                         cache=args.cache)
 
-    run(questions, answers, graph_rag, f'graph_rag_{args.dataset}', num=4)
+    run(questions, answers, graph_rag, f'{args.dataset}', num=args.num)

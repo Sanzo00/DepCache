@@ -135,6 +135,21 @@ class EmbeddingEnv:
         similarity = round(dot_product / (norm1 * norm2), 6)
         return similarity
 
+    # def parallel_generate_embedding(self,
+    #                                 entities,
+    #                                 step,
+    #                                 devices=["cuda:0", "cuda:2"]):
+    #     nproc = len(devices)
+    #     job_len = len(entities) // nproc
+    #     jobs = [
+    #         entities[i:i + job_len] for i in range(0, len(entities), job_len)
+    #     ]
+
+    #     # multi processing
+    #     for i, job in enumerate(range(jobs)):
+    #         save_path = './embedding_{i}.json'
+    #         process_one_job(job, step, save_path)
+
 
 class EmbedCache:
 
@@ -369,7 +384,7 @@ class LLMEnv:
             # return Response("Empty Response")
         else:
             text_chunks = [node.get_text() for node in nodes]
-            text_chunks[0] = text_chunks[0] + ', '
+            # text_chunks[0] = text_chunks[0] + ', '
             context = '\n\n'.join(text_chunks)
         # print(text_chunks)
         # print("len_text_chunks", len(text_chunks))
@@ -476,7 +491,7 @@ class OllamaEnv(LLMEnv):
             chunk_size=512,
             chunk_overlap=20,
             # device='cuda:0',
-            timeout=200,
+            timeout=300,
             port=11434,
             QA_graph_prompt_template=None,
             verbose=False):
@@ -727,8 +742,8 @@ class VllmEnv(LLMEnv):
         else:
             raise NotImplementedError(f'{mode} not support!')
 
-        print_text(f"{prompt}\n", color='yellow')
-        print_text(f"{response}\n", color='green')
+        # print_text(f"{prompt}\n", color='yellow')
+        # print_text(f"{response}\n", color='green')
 
         self.id += 1
         return response

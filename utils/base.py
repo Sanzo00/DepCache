@@ -3,6 +3,9 @@ from typing import List, Dict
 import json
 import datetime
 import re
+# from utils import print_text
+from llama_index.core.utils import print_text
+import random
 
 
 def get_date_now():
@@ -85,9 +88,9 @@ def read_json(file_path: str):
     return data
 
 
-def save_to_json(file_path: str, data):
+def save_to_json(file_path: str, data, indent=2):
     with open(file_path, 'w', encoding='utf-8') as file:
-        json.dump(data, file, ensure_ascii=False, indent=2)
+        json.dump(data, file, ensure_ascii=False, indent=indent)
     print(f"save {len(data)} items to {file_path}")
 
 
@@ -156,3 +159,77 @@ def extract_json_str(text: str) -> str:
     if not match:
         raise ValueError(f"Could not extract json string from output: {text}")
     return match.group()
+
+
+def checkanswer(prediction, ground_truth, verbose=False):
+    """
+    检查预测答案是否与标准答案匹配。
+
+    :param str prediction: 
+        预测答案，输入字符串将被转换为小写以进行比较。
+
+    :param ground_truth: 
+        默认为列表，如果输入为str，将手动转为列表，其中列表中的元素表示为候选答案。
+        如果是嵌套列表表示这个问题同时包括多个答案，需要同时回答正确。
+
+    :return: 
+        二进制标签列表，1 表示匹配成功，0 表示匹配失败。
+    :rtype: List[int]
+
+    :示例:
+
+    >>> prediction = "The cat sits on the mat"
+    >>> ground_truth = [["cat", "CAT"]]
+    >>> checkanswer("cat", ground_truth)
+    [1]
+
+    >>> checkanswer("cat and mat", [["cat"], ["MAT", "mat"]])
+    [1, 1]
+    """
+    prediction = prediction.lower()
+    if not isinstance(ground_truth, list):
+        ground_truth = [ground_truth]
+    labels = []
+    for instance in ground_truth:
+        flag = True
+        if isinstance(instance, list):
+            flag = False
+            instance = [i.lower() for i in instance]
+            for i in instance:
+                if i in prediction:
+                    flag = True
+                    break
+        else:
+            instance = instance.lower()
+            if instance not in prediction:
+                flag = False
+        labels.append(int(flag))
+
+    if verbose:
+        print_text(
+            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
+            color='yellow')
+
+    return labels
+
+
+def get_accuracy(labels, info=None):
+    tt = 0
+    for label in labels:
+        if 0 not in label and 1 in label:
+            tt += 1
+    acc = tt / len(labels)
+
+    if info:
+        print_text(f"{info} accuracy {acc}\n", color='green')
+
+    return acc
+
+
+def generate_sample_idx(range_length, num):
+    idx = list(range(range_length))
+    if num >= range_length:
+        return idx
+    random.seed(2000)
+    sampled_idx = random.sample(idx, num)
+    return sampled_idx
