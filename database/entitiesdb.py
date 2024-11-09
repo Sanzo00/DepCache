@@ -9,7 +9,7 @@ class EntitiesDB:
     def __init__(self,
                  db_name,
                  entities,
-                 embed_name="BAAI/bge-large-en-v1.5",
+                 embed_name="BAAI/bge-small-en-v1.5",
                  overwrite=True,
                  step=100,
                  device='cuda:0',
@@ -43,7 +43,7 @@ class EntitiesDB:
             assert entities, 'need specify the entities when create new vector database.'
 
         self.db = MilvusDB(db_name,
-                           1024,
+                           384,
                            overwrite=overwrite,
                            metric='COSINE',
                            verbose=False)
