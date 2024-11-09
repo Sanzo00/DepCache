@@ -76,14 +76,14 @@ def format_llama_instruct_prompt(contexts, question):
 def graphrag(args, num=10):
 
     questions, answers = get_rgb_questions_answer()
-    graph_db = NebulaDB("rgb")
+    graph_db = NebulaDB("rgb2")
 
     questions, answers = questions[:num], answers[:num]
 
     entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
                                          entities=graph_db.entities,
                                          overwrite=False)
-
+    datas = []
     for i, (question, answer) in enumerate(zip(questions, answers)):
         knowledge_sequences = retrieve(question,
                                        graph_db,
@@ -94,18 +94,28 @@ def graphrag(args, num=10):
         knowledge_sequences = [
             '\n'.join(kg_seqs) + '\n' for kg_seqs in knowledge_sequences
         ]
-
+        contexts = []
         logger.info("knowledge_sequences")
         for i, kg_seqs in enumerate(knowledge_sequences):
+            kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace('-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
+            contexts.append(kg_seqs)
             print(f'kg {i} has {len(kg_seqs)} seqs')
             print(kg_seqs)
             print()
 
-        contexts = '\n'.join(knowledge_sequences)
+        # contexts = '\n'.join(contexts)
+        data = {
+            "id" :i,
+            "context":contexts,
+            "question":question,
+            "answer":answer
+        }
+        datas.append(data)
 
-        prompt = format_llama_instruct_prompt(contexts, question)
+        # prompt = format_llama_instruct_prompt(contexts, question)
 
-        print_text(prompt, color='yellow')
+        # print_text(prompt, color='yellow')
+    return datas
 
 
 if __name__ == "__main__":

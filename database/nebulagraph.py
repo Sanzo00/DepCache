@@ -464,13 +464,13 @@ class NebulaDB:
 
     def get_all_entities(self):
         from utils import read_json, file_exist, save_to_json
-        entities_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json'
+        entities_file = f'/home/yujy/rag-cache/data/triplets/{self.space_name}_entities.json'
 
         if file_exist(entities_file):
             print(f"load entities from {entities_file}")
             entities = read_json(entities_file)
         else:
-            triplets_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_triplets.json'
+            triplets_file = f'/home/yujy/rag-cache/data/triplets/{self.space_name}_triplets.json'
 
             if file_exist(triplets_file):
                 all_triplets = read_json(triplets_file)
@@ -499,7 +499,7 @@ class NebulaDB:
             return entity2id, entity_embeddings
 
         from utils import read_json
-        entities_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json'
+        entities_file = f'/home/yujy/rag-cache/data/triplets/{self.space_name}_entities.json'
         all_entities = read_json(entities_file)
         all_entities = sorted(list(all_entities))
         entity2id = {entity: id for id, entity in enumerate(all_entities)}
