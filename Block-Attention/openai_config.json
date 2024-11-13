@@ -1,0 +1,5 @@
+{
+    "base_url": "https://api.aigc798.com/v1/",
+    "api_key": "sk-FRnzOkYPDvIRWAg8bpLOvpOvqwvLvHNrlUUUx0X0IAtKxpcL",
+    "model":"gpt-4o-mini"
+}

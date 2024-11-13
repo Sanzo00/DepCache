@@ -57,15 +57,12 @@ def retrieve(question,
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
 
 
-
 # data.append({
 #     "id" :i,
 #     "context":knowledge_sequences,
 #     "question":question,
 #     "answer":answer
 # })
-
-
 
 ##################################
 # <|begin_of_text|><|start_header_id|>system<|end_header_id|>
@@ -81,8 +78,8 @@ def retrieve(question,
 # Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
 ##################################
 
-def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
+def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     # from utils.llm_env import OllamaEnv
     log_file = f'{dataset}_ent{ent_num}_limit{limit}.json'
@@ -92,19 +89,18 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         print(f"load from {log_file}")
         return data
 
-    preamble="<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
+    preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
 
-    query="<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant). Answer directly without explanation.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
-
+    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant). Answer directly without explanation.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
 
     if dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()
     else:
         raise NotImplementedError
-    
+
     if db is None:
         db = dataset
-    
+
     graph_db = NebulaDB(db)
 
     questions, answers = questions[:5], answers[:5]
@@ -119,7 +115,8 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
                                        entities_db,
                                        entnum=ent_num,
                                        limit=limit)
-        knowledge_sequences = [[seq + '\n' for seq in kg_seqs] for kg_seqs in knowledge_sequences]
+        knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
+                               for kg_seqs in knowledge_sequences]
 
         # contexts = []
         # logger.info("knowledge_sequences")
@@ -132,7 +129,8 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
         # prompt, generated = items[i]["prompt"], items[i]["generated"]
 
-        knowledge_sequences_str = ''.join([''.join(kg_seqs) for kg_seqs in knowledge_sequences])
+        knowledge_sequences_str = ''.join(
+            [''.join(kg_seqs) for kg_seqs in knowledge_sequences])
         prompt = preamble + knowledge_sequences_str + query
 
         print_text(f'{prompt}\n', color='yellow')
@@ -140,10 +138,10 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         data.append({
             "id": i,
             "preamble": preamble,
-            "context":knowledge_sequences,
-            "question":question,
-            "answer":answer,
-            "generated":'hello world',
+            "context": knowledge_sequences,
+            "question": question,
+            "answer": answer,
+            "generated": 'hello world',
             "prompt": prompt,
         })
 
@@ -151,7 +149,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         # print_text(prompt, color='yellow')
 
     save_to_json(file_path=log_file, data=data)
-    
+
     return data
 
 
