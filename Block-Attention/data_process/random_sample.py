@@ -3,8 +3,8 @@ import json
 import random
 from dataclasses import dataclass
 
-
 from typing import Any, Dict, List, Union, Optional
+
 
 @dataclass
 class Args:
@@ -30,4 +30,3 @@ if __name__ == '__main__':
     ds = load_jsonline(fp=args.input)
     ds = random.sample(population=ds, k=args.num_samples)
     write_jsonline(fp=args.output, obj=ds)
-

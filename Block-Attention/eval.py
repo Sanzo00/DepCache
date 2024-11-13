@@ -21,14 +21,15 @@ SFTDataInstanceInputs = TypedDict("SFTDataInstanceInputs", {
     "labels": List[int]
 })
 
-SFTDataInstance = TypedDict("SFTDataInstance", {
-    "prompt": str,
-    "question": str,
-    "answers": List[str],
-    "generated": str,
-    "inputs": SFTDataInstanceInputs,
-    "documents": List[Document]
-})
+SFTDataInstance = TypedDict(
+    "SFTDataInstance", {
+        "prompt": str,
+        "question": str,
+        "answers": List[str],
+        "generated": str,
+        "inputs": SFTDataInstanceInputs,
+        "documents": List[Document]
+    })
 
 
 def load_jsonline(fp: str) -> List[Any]:
@@ -39,7 +40,6 @@ def load_jsonline(fp: str) -> List[Any]:
 @dataclass
 class EvalArgs:
     input: str
-
 
 
 def normalize_answer(s: str) -> str:
@@ -64,7 +64,6 @@ def normalize_answer(s: str) -> str:
     return white_space_fix(remove_articles(remove_punc(lower(s))))
 
 
-
 def best_subspan_em(prediction: str, ground_truths: List[str]) -> float:
     normalized_prediction = normalize_answer(prediction)
 
@@ -75,17 +74,20 @@ def best_subspan_em(prediction: str, ground_truths: List[str]) -> float:
     return 0.0
 
 
-METRICS = [(best_subspan_em, "best_subspan_em"),]
-
+METRICS = [
+    (best_subspan_em, "best_subspan_em"),
+]
 
 
 def get_metrics_for_example(example: SFTDataInstance):
     gold_answers = example["answers"]
-    model_answer = example["generated"].split("<|im_end|>")[0].split("<|eot_id|>")[0]
+    model_answer = example["generated"].split("<|im_end|>")[0].split(
+        "<|eot_id|>")[0]
 
     example_metrics = {}
     for (metric, metric_name) in METRICS:
-        example_metrics[metric_name] = metric(prediction=model_answer, ground_truths=gold_answers)
+        example_metrics[metric_name] = metric(prediction=model_answer,
+                                              ground_truths=gold_answers)
     return example_metrics, example
 
 
@@ -105,9 +107,8 @@ def main(args: EvalArgs):
     print("All Examples: ", len(all_examples))
 
     for _, metric in METRICS:
-        average = statistics.mean(em[metric]  for em, _ in all_examples)
+        average = statistics.mean(em[metric] for em, _ in all_examples)
         print(f"{metric}: {average}")
-
 
 
 if __name__ == '__main__':

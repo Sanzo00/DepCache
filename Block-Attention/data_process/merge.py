@@ -3,8 +3,8 @@ import json
 import random
 from dataclasses import dataclass
 
-
 from typing import Any, Dict, List, Union, Optional
+
 
 @dataclass
 class Args:
@@ -38,7 +38,7 @@ if __name__ == '__main__':
             # print('generated', obj[i]['generated'], len(obj[i]['generated']))
             if len(obj[i]['generated']) == 0:
                 obj[i]['generated'] = 'hello worlld'
-            assert len(obj[i]['generated']) > 0 
+            assert len(obj[i]['generated']) > 0
 
         ds.extend(obj)
     random.shuffle(ds)
