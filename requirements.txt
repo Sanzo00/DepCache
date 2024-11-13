@@ -64,3 +64,7 @@ spacy==3.7.4
 llama-index-llms-vllm==0.1.8
 
 cupy-cuda12x==13.2.0
+
+# for block-attention
+deepspeed==0.15.4
+fire==0.7.0

@@ -39,8 +39,9 @@ First of all, create the save folder for datasets under `Block-Attention` root f
 # mkdir -p datahub/nq
 # mkdir -p datahub/hqa
 
-ln -s /home/hdd/dataset/block-attn/datahub datahub
-ln -s /home/hdd/dataset/block-attn/cache cache
+ln -s /home/hdd2/dataset/block-attn/datahub datahub
+ln -s /home/hdd2/dataset/block-attn/cache cache
+ln -s /home/hdd2/dataset/block-attn/model model
 ```
 
 - 2WikiMultiHop
