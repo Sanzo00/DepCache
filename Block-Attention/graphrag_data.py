@@ -7,6 +7,8 @@ from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
 
+from chatgpt import ChatGPT
+
 # logger = logging.getLogger(__name__)
 # random.seed(0)
 
@@ -91,7 +93,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
 
-    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant). Answer directly without explanation.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
+    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant). Answer directly without explanation.Answer directly without explanation.The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
 
     if dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()
@@ -131,7 +133,12 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
         knowledge_sequences_str = ''.join(
             [''.join(kg_seqs) for kg_seqs in knowledge_sequences])
+        
+        query = query.format(question=question)
         prompt = preamble + knowledge_sequences_str + query
+
+        gpt = ChatGPT()
+        generate = gpt.chat(prompt)
 
         print_text(f'{prompt}\n', color='yellow')
 
@@ -142,7 +149,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
             "query": query,
             "question": question,
             "answer": answer,
-            "generated": 'hello world',
+            "generated": generate,
             "prompt": prompt,
         })
 
