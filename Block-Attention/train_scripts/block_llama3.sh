@@ -1,15 +1,15 @@
-PROJECT_DIR="The path of Block-Attention"
+PROJECT_DIR="$HOME/Block-Attention"
 
 DS_CONFIG="${PROJECT_DIR}/configs/deepspeed_stage2.json"
 
 
-MODEL_NAME="meta-llama/Meta-Llama-3-8B"
-TRAIN_FP=""
-EVAL_FP=""
-SAVE_DIR=""
+MODEL_NAME="/home/hdd/model/Meta-Llama-3-8B"
+TRAIN_FP="cache/tqa_2wiki_p20k"
+EVAL_FP="cache/tqa_eval/dataset"
+SAVE_DIR="model/"
 
 
-deepspeed --num_gpus 8 trainer.py \
+deepspeed --num_gpus 2 trainer.py \
   --model_name $MODEL_NAME \
   --train_fp $TRAIN_FP \
   --eval_fp $EVAL_FP \

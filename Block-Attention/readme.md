@@ -34,10 +34,13 @@ COMMING SOON ...
 First of all, create the save folder for datasets under `Block-Attention` root folder.
 
 ```bash
-mkdir -p datahub/tqa
-#mkdir -p datahub/2wiki
-mkdir -p datahub/nq
-mkdir -p datahub/hqa
+# mkdir -p datahub/tqa
+# #mkdir -p datahub/2wiki
+# mkdir -p datahub/nq
+# mkdir -p datahub/hqa
+
+ln -s /home/hdd/dataset/block-attn/datahub datahub
+ln -s /home/hdd/dataset/block-attn/cache cache
 ```
 
 - 2WikiMultiHop
