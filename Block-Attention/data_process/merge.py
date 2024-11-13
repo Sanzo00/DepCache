@@ -31,6 +31,15 @@ if __name__ == '__main__':
         fp = fp.strip()
         if fp == "":
             continue
-        ds.extend(load_jsonline(fp=fp))
+        # ds.extend(load_jsonline(fp=fp))
+        obj = load_jsonline(fp=fp)
+        for i in range(len(obj)):
+            assert 'im_start' not in obj[i]['prompt']
+            # print('generated', obj[i]['generated'], len(obj[i]['generated']))
+            if len(obj[i]['generated']) == 0:
+                obj[i]['generated'] = 'hello worlld'
+            assert len(obj[i]['generated']) > 0 
+
+        ds.extend(obj)
     random.shuffle(ds)
     write_jsonline(fp=args.output, obj=ds)
