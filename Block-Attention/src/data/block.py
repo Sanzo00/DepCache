@@ -12,6 +12,7 @@ from torch.utils.data import Dataset
 from transformers import AutoTokenizer, PreTrainedTokenizer
 
 from typing import Dict, List, Optional, Literal, TypedDict
+from llama_index.core.utils import print_text
 
 # @dataclass
 # class SFTDataInstance:
@@ -125,6 +126,7 @@ class BlockAttentionDataset(Dataset):
         return len(self.dataset.raw_dataset)
 
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
+        print_text(f"load data {idx}\n", color='green')
         self.gc_counter += 1
         if self.gc_counter % 256 == 0:
             torch.cuda.empty_cache()

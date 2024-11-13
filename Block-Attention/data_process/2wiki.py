@@ -146,7 +146,7 @@ if __name__ == '__main__':
     )
 
     llama3_tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path="meta-llama/Meta-Llama-3-8B",
+        pretrained_model_name_or_path="/home/hdd/model/Meta-Llama-3-8B",
         use_fast=False
     )
     if llama3_tokenizer.chat_template is None:
