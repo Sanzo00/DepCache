@@ -68,22 +68,19 @@ if __name__ == '__main__':
     model_args: ModelArgs
     data_args: DataArgs
 
-    output_dir_with_timestamp = os.path.join(train_args.output_dir, get_date_now())
+    output_dir_with_timestamp = os.path.join(train_args.output_dir,
+                                             get_date_now())
     # print('output_dir_with_timestamp', output_dir_with_timestamp)
     train_args.output_dir = output_dir_with_timestamp
     train_args.logging_dir = output_dir_with_timestamp
     train_args.run_name = output_dir_with_timestamp
 
-
     print_text(f"##### train_args:\n {train_args}\n\n", color='green')
     print_text(f"##### model_args:\n {model_args}\n", color='green')
     print_text(f"##### data_args:\n {data_args}\n", color='green')
 
-
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=model_args.model_name,
-        use_fast=False
-    )
+        pretrained_model_name_or_path=model_args.model_name, use_fast=False)
     print_text("load tokenizer is done!\n", color='green')
 
     model = AutoModelForCausalLM.from_pretrained(
@@ -91,39 +88,58 @@ if __name__ == '__main__':
         trust_remote_code=False,
         use_cache=False,
         torch_dtype=torch.bfloat16,
-        attn_implementation="flash_attention_2" if data_args.train_method == "sft" else "sdpa",
+        attn_implementation="flash_attention_2"
+        if data_args.train_method == "sft" else "sdpa",
         # device_map="auto"
     )
     print_text("load model is done!\n", color='green')
 
     # exit(0)
-    
 
     with train_args.main_process_first(desc="Load dataset: ", local=True):
         if data_args.train_method == "sft":
-            train_dataset: Dataset = get_dataset_sft(fp=data_args.train_fp, max_length=data_args.max_length)
-            eval_dataset: Dataset = get_dataset_sft(fp=data_args.eval_fp, max_length=data_args.max_length)
-        else:
+            train_dataset: Dataset = get_dataset_sft(
+                fp=data_args.train_fp, max_length=data_args.max_length)
+            eval_dataset: Dataset = get_dataset_sft(
+                fp=data_args.eval_fp, max_length=data_args.max_length)
+        elif data_args.train_method == 'block':
             train_dataset: Dataset = get_dataset_block(
-                fp=data_args.train_fp, max_length=data_args.max_length, tokenizer=tokenizer,
-                train_prompt=data_args.train_prompt
-            )
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
             eval_dataset: Dataset = get_dataset_block(
-                fp=data_args.train_fp, max_length=data_args.max_length, tokenizer=tokenizer,
-                train_prompt=data_args.train_prompt
-            )
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
+        elif data_args.train_method == 'dep':
+            train_dataset: Dataset = get_dataset_dep(
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
+            eval_dataset: Dataset = get_dataset_dep(
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
+        else:
+            raise NotImplementedError
 
     model.train()
     trainer = Trainer(
         model=model,
         args=train_args,
-        data_collator=DataCollatorForSeq2Seq(
-            tokenizer=tokenizer, padding=True, max_length=data_args.max_length, pad_to_multiple_of=8,
-            label_pad_token_id=-100, return_tensors="pt"
-        ) if data_args.train_method == "sft" else data_collator,
+        data_collator=DataCollatorForSeq2Seq(tokenizer=tokenizer,
+                                             padding=True,
+                                             max_length=data_args.max_length,
+                                             pad_to_multiple_of=8,
+                                             label_pad_token_id=-100,
+                                             return_tensors="pt")
+        if data_args.train_method == "sft" else data_collator,
         train_dataset=train_dataset,
         eval_dataset=eval_dataset,
-        tokenizer=tokenizer
-    )
+        tokenizer=tokenizer)
     print_text("start training...\n", color='green')
     trainer.train()
