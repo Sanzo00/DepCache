@@ -1,42 +1,50 @@
 import os
 import sys
 
-sys.path.append(".")
-
 import torch
 from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import Dataset
 
 from transformers.modeling_outputs import CausalLMOutputWithPast
-from transformers import (
-    Trainer, AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModelForCausalLM, TrainingArguments,
-    DataCollatorForSeq2Seq, HfArgumentParser, TrainerState, TrainerControl, TrainerCallback, AutoConfig, LlamaConfig
-)
+from transformers import (Trainer, AutoTokenizer, PreTrainedTokenizer,
+                          PreTrainedModel, AutoModelForCausalLM,
+                          TrainingArguments, DataCollatorForSeq2Seq,
+                          HfArgumentParser, TrainerState, TrainerControl,
+                          TrainerCallback, AutoConfig, LlamaConfig)
 
 from typing import Any, Dict, List, TypedDict, Union, Tuple, Optional
 
 from src.data.sft import get_dataset as get_dataset_sft
 from src.data.block import get_dataset as get_dataset_block
+from src.data.dep import get_dataset as get_dataset_dep
+
 from src.args import ModelArgs, DataArgs
 from llama_index.core.utils import print_text
 from utils.base import get_date_now
 import os
 # os.environ["CUDA_VISIBLE_DEVICES"] = "1,2,3"
+sys.path.append(".")
+
 
 def _collator(features: List[Dict[str, Any]]) -> Dict[str, Any]:
     max_length = max([f["input_ids"].size(-1) for f in features])
     for f in features:
         pad_length = max_length - f["input_ids"].size(-1)
         if pad_length != 0:
-            f["input_ids"] = F.pad(
-                input=f["input_ids"], pad=[0, pad_length], mode="constant", value=tokenizer.pad_token_id
-            )
-            f["labels"] = F.pad(input=f["labels"], pad=[0, pad_length], mode="constant", value=-100)
-            f["attention_mask"] = F.pad(
-                input=f["attention_mask"], pad=[0, pad_length, 0, pad_length], mode="constant",
-                value=torch.finfo(f["attention_mask"]).min
-            )
+            f["input_ids"] = F.pad(input=f["input_ids"],
+                                   pad=[0, pad_length],
+                                   mode="constant",
+                                   value=tokenizer.pad_token_id)
+            f["labels"] = F.pad(input=f["labels"],
+                                pad=[0, pad_length],
+                                mode="constant",
+                                value=-100)
+            f["attention_mask"] = F.pad(input=f["attention_mask"],
+                                        pad=[0, pad_length, 0, pad_length],
+                                        mode="constant",
+                                        value=torch.finfo(
+                                            f["attention_mask"]).min)
     batch = {}
     for k in {"input_ids", "attention_mask", "labels"}:
         tensors = [f[k] for f in features]
@@ -44,12 +52,14 @@ def _collator(features: List[Dict[str, Any]]) -> Dict[str, Any]:
     return batch
 
 
-def data_collator(features: List[Dict[str, Any]], return_tensors: Optional[bool] = False) -> Dict[str, Any]:
+def data_collator(features: List[Dict[str, Any]],
+                  return_tensors: Optional[bool] = False) -> Dict[str, Any]:
     for k in features[0]:
         print(f"{k}: ", features[0][k].size())
     if len(features) == 1:
         return features[0]
     return _collator(features=features)
+
 
 if __name__ == '__main__':
     parser = HfArgumentParser([TrainingArguments, ModelArgs, DataArgs])

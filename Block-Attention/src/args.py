@@ -14,5 +14,3 @@ class DataArgs:
 @dataclass
 class ModelArgs:
     model_name: str
-
-
