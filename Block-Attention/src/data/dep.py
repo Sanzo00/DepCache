@@ -34,7 +34,7 @@ SFTDataInstance = TypedDict("SFTDataInstance", {
 })
 
 
-def make_block_attention_for_llama3(ins: SFTDataInstance, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
+def make_dep_attention_for_llama3(ins: SFTDataInstance, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
     content = ins["prompt"] + ins["generated"]
     blocks: List[str] = [
         "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.\n\n"
@@ -163,7 +163,22 @@ def trie_input_ids(input_ids_list: List[List[int]]) -> nx.DiGraph:
         insert_edges_num += len(input_ids)
         trie.insert(input_ids)
     print('insert trie', insert_edges_num, 'nodes')
-    return trie
+
+
+    trie_graph = trie.graph
+    trie_graph_node_num = trie_graph.number_of_nodes()
+    trie_graph_edge_num = trie_graph.number_of_edges()
+
+    trie_graph.remove_node(-1)
+    assert trie_graph.number_of_nodes() == trie_graph_node_num - 1
+    assert trie_graph.number_of_edges() == trie_graph_edge_num - 1
+
+    # lex_topo_sorted_node_idxs = list(nx.lexicographical_topological_sort(digraph))
+    lex_dfs_sorted_node_idxs = list(nx.dfs_preorder_nodes(trie_graph))
+    print(lex_dfs_sorted_node_idxs)
+
+    return trie_graph
+
 
 
 class DepAttentionRawDataset:
@@ -201,17 +216,22 @@ class DepAttentionRawDataset:
                 [self.tokenizer.encode(seq, add_special_tokens=False) for seq in subgraph] for subgraph in context
             ]
 
+            context_dfs_input_ids = []
+
 
             for subgraph_input_ids in context_input_ids:
                 print('subgraph', len(subgraph_input_ids))
-                print("trie nodes", len(trie_input_ids(subgraph_input_ids)))
+                dfs_order_input_ids = trie_input_ids(subgraph_input_ids)
+                print("trie nodes", len(dfs_order_input_ids))
+
+                context_dfs_input_ids.extend(dfs_order_input_ids)
 
                 sum_seq = 0
                 for i, seq in enumerate(subgraph_input_ids):
                     print('seq', len(seq))
                     sum_seq += len(seq)
-
                 print('sum_seq', sum_seq)
+                print('dfs_order', len(context_dfs_input_ids))
 
             exit(0)
 
@@ -231,8 +251,11 @@ class DepAttentionRawDataset:
 
 
 
-            input_ids = sys_input_ids + q_input_ids + g_input_ids
-            labels = [-100] * len(sys_input_ids + q_input_ids) + g_input_ids
+            # input_ids = sys_input_ids + q_input_ids + g_input_ids
+            # labels = [-100] * len(sys_input_ids + q_input_ids) + g_input_ids
+            prompt_inupt_ids = sys_input_ids + context_dfs_input_ids + q_input_ids
+            input_ids = prompt_inupt_ids + g_input_ids
+            labels = [-100] * len(prompt_inupt_ids) + g_input_ids
 
             items.append(
                 {
@@ -265,7 +288,7 @@ class DepAttentionDataset(Dataset):
             gc.collect()
 
         inputs: SFTDataInstanceInputs = self.dataset.raw_dataset[idx]['inputs']
-        attention_mask = make_block_attention_for_llama3(
+        attention_mask = make_dep_attention_for_llama3(
             ins=self.dataset.raw_dataset[idx], tokenizer=self.dataset.tokenizer
         )
         return {
