@@ -82,7 +82,7 @@ def retrieve(question,
 def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     # from utils.llm_env import OllamaEnv
-    log_file = f'{dataset}_ent{ent_num}_limit{limit}.json'
+    log_file = f'./log/{dataset}_ent{ent_num}_limit{limit}.json'
     from utils import file_exist, read_json, save_to_json
     if file_exist(log_file):
         data = read_json(file_path=log_file)
@@ -139,6 +139,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
             "id": i,
             "preamble": preamble,
             "context": knowledge_sequences,
+            "query": query,
             "question": question,
             "answer": answer,
             "generated": 'hello world',
