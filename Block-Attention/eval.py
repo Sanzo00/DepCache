@@ -6,13 +6,13 @@ import regex
 import string
 import statistics
 
-from torch.ao.quantization.fx.utils import all_node_args_except_first
+from torch.ao.quantization.fx.utils import all_node_args_except_first  # noqa
 from tqdm import tqdm
 from dataclasses import dataclass
 
-from typing import Any, Dict, List, TypedDict
+from typing import Any, Dict, List, TypedDict  # noqa
 
-from urllib3.contrib.securetransport import orig_util_SSLContext
+from urllib3.contrib.securetransport import orig_util_SSLContext  # noqa
 
 Document = TypedDict("Document", {"title": str, "text": str, "score": float})
 

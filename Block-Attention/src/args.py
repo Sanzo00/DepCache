@@ -1,5 +1,5 @@
-from dataclasses import dataclass, field, fields
-from typing import Any, Dict, List, Optional, Literal
+from dataclasses import dataclass, field, fields  # noqa
+from typing import Any, Dict, List, Optional, Literal  # noqa
 
 
 @dataclass

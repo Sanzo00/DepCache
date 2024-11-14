@@ -3,7 +3,7 @@ import json
 import random
 from dataclasses import dataclass
 
-from typing import Any, Dict, List, Union, Optional
+from typing import Any, Dict, List, Union, Optional  # noqa
 
 
 @dataclass

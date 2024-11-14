@@ -2,18 +2,24 @@ import os
 import sys
 
 import torch
-from torch import nn
+from torch import nn  # noqa
 from torch.nn import functional as F
 from torch.utils.data import Dataset
 
-from transformers.modeling_outputs import CausalLMOutputWithPast
-from transformers import (Trainer, AutoTokenizer, PreTrainedTokenizer,
-                          PreTrainedModel, AutoModelForCausalLM,
-                          TrainingArguments, DataCollatorForSeq2Seq,
-                          HfArgumentParser, TrainerState, TrainerControl,
-                          TrainerCallback, AutoConfig, LlamaConfig)
+# from transformers.modeling_outputs import CausalLMOutputWithPast
+from transformers import (
+    Trainer,
+    AutoTokenizer,
+    PreTrainedTokenizer,
+    # PreTrainedModel,
+    AutoModelForCausalLM,
+    TrainingArguments,
+    DataCollatorForSeq2Seq,
+    HfArgumentParser,
+    #   TrainerState, TrainerControl, TrainerCallback, AutoConfig, LlamaConfig
+)
 
-from typing import Any, Dict, List, TypedDict, Union, Tuple, Optional
+from typing import Any, Dict, List, TypedDict, Union, Tuple, Optional  # noqa
 
 from src.data.sft import get_dataset as get_dataset_sft
 from src.data.block import get_dataset as get_dataset_block
@@ -22,7 +28,7 @@ from src.data.dep import get_dataset as get_dataset_dep
 from src.args import ModelArgs, DataArgs
 from llama_index.core.utils import print_text
 from utils.base import get_date_now
-import os
+# import os
 # os.environ["CUDA_VISIBLE_DEVICES"] = "1,2,3"
 sys.path.append(".")
 
