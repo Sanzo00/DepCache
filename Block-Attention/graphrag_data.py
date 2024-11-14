@@ -1,7 +1,7 @@
 # from llama_index.core.utils import print_text
 import argparse
 import logging
-import random
+import random  # noqa
 from data.rgb_info import get_rgb_questions_answer
 from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
@@ -69,7 +69,7 @@ def retrieve(question,
 
 # You are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.
 # - Title: Tengiz Zamtaradze
-# Tengiz Zamtaradze( born Tbilisi, 2 January 1998) is a Georgian rugby union player.He plays as Hooker for Lelo Saracens in the Didi 10.Played 2017 and 2018 U20 World Rugby Championships.He was called into the Georgia U20 squad for 2017 World Rugby Under 20 Championship.
+# Tengiz Zamtaradze( born Tbilisi, 2 January 1998) is a Georgian rugby union player.He plays as Hooker for Lelo Saracens in the Did 10.Played 2017 and 2018 U20 World Rugby Championships.He was called into the Georgia U20 squad for 2017 World Rugby Under 20 Championship.
 # - Title: Jens Christian Berg
 # Jens Christian Berg( 23 September 1775 – 4 June 1852) was a Norwegian lawyer and historian.
 # <|eot_id|><|start_header_id|>user<|end_header_id|>

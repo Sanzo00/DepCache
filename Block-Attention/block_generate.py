@@ -12,9 +12,14 @@ from transformers.cache_utils import DynamicCache
 from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import LlamaRotaryEmbedding, LlamaConfig, LlamaForCausalLM
 
-from transformers import (AutoTokenizer, PreTrainedTokenizer,
-                          AutoModelForCausalLM, PreTrainedModel,
-                          GenerationConfig, set_seed, AutoConfig)
+from transformers import (
+    AutoTokenizer,
+    PreTrainedTokenizer,
+    AutoModelForCausalLM,
+    #   PreTrainedModel,
+    GenerationConfig,
+    set_seed,
+    AutoConfig)
 
 SFTDataInstanceInputs = TypedDict("SFTDataInstanceInputs", {
     "input_ids": List[int],
@@ -277,4 +282,4 @@ def main():
 
 if __name__ == '__main__':
     main()
-    from transformers.training_args import TrainingArguments
+    # from transformers.training_args import TrainingArguments

@@ -1,4 +1,4 @@
-import re
+import re  # noqa
 import os
 import json
 import argparse
@@ -7,8 +7,8 @@ import torch
 import random
 
 from tqdm import tqdm
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Union, TypedDict
+from dataclasses import dataclass, field  # noqa
+from typing import Any, Dict, List, Union, TypedDict  # noqa
 
 from transformers import AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModel
 

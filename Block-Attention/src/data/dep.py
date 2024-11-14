@@ -1,115 +1,116 @@
 import gc
-import json
-import sys
-from tqdm import tqdm
-from dataclasses import dataclass
+import json  # noqa
+import sys  # noqa
+from tqdm import tqdm  # noqa
+from dataclasses import dataclass  # noqa
 
 import torch
-from torch import nn
-from torch.nn import functional as F
+from torch import nn  # noqa
+from torch.nn import functional as F  # noqa
 from torch.utils.data import Dataset
 
-from transformers import AutoTokenizer, PreTrainedTokenizer
+from transformers import AutoTokenizer, PreTrainedTokenizer  # noqa
 
-from typing import Dict, List, Optional, Literal, TypedDict
+from typing import Dict, List, Optional, Literal, TypedDict  # noqa
 from llama_index.core.utils import print_text
-
-# @dataclass
-# class SFTDataInstance:
-#     prompt: str
-#     answers: List[str]
-#     generated: str
-#     inputs:
-
-SFTDataInstanceInputs = TypedDict("SFTDataInstanceInputs", {
-    "input_ids": List[int],
-    "labels": List[int]
-})
-
-SFTDataInstance = TypedDict("SFTDataInstance", {
-    "prompt": str,
-    "answers": List[str],
-    "generated": str,
-    "inputs": SFTDataInstanceInputs
-})
+import networkx as nx
+# import torch
+# from typing import Union, List
 
 
-def make_dep_attention_for_llama3(ins: SFTDataInstance, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
-    content = ins["prompt"] + ins["generated"]
-    blocks: List[str] = [
-        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.\n\n"
-    ]
-    assert content.startswith(blocks[0]), blocks[0]
-    content = content[len(blocks[0]):]
-
-    pos = content.find("<|eot_id|>") + len("<|eot_id|>")
-    documents = content[:pos]
-    instruction_ans_response = content[pos:]
-
-    pos = documents.find("\n- Title:")
-    while pos != -1:
-        doc = documents[:pos + 1]
-        blocks.append(doc)
-        documents = documents[pos + 1:]
-        pos = documents.find("\n- Title:")
-    assert documents.startswith("- Title:") and documents.endswith("<|eot_id|>"), documents
-    blocks.append(documents[:-len("<|eot_id|>")])
-    blocks.append("<|eot_id|>" + instruction_ans_response)
-
-    assert blocks[-1].startswith(
-        "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n"
-        "Please write a high-quantify answer for the given question using only the provided search documents"
-    ), blocks[-1]
-    blocks = [b for b in blocks if b != ""]
-
-    block_input_ids = []
-    block_num_tokens = []
-
-    for b in blocks:
-        ids = tokenizer.encode(b, add_special_tokens=False)
-        block_input_ids.extend(ids)
-        block_num_tokens.append(len(ids))
-
+def make_dep_attention_for_llama3(
+        ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
+    block_input_ids = ins['input_ids']
+    block_num_tokens = ins['block_num_tokens']
+    block_node_orders = ins['block_node_orders']
+    dep_edges = ins['dep_edges']
+    assert len(block_num_tokens) >= 4
+    # preamble, [graphs], query, generated
+    assert len(dep_edges) + 3 == len(block_num_tokens)
     block_input_ids = torch.tensor(data=block_input_ids, dtype=torch.int64)
-    # truth_input_ids = torch.tensor(data=ins["inputs"]["input_ids"], dtype=torch.int64)
-    # assert torch.all(input=torch.eq(input=block_input_ids, other=truth_input_ids,))
-
     total_tokens = block_input_ids.size(-1)
-    attention_mask = torch.zeros(size=[total_tokens, total_tokens], dtype=torch.bool)
-    helper_mask = torch.tril(input=torch.ones(size=[total_tokens, total_tokens], dtype=torch.bool), diagonal=0)
+    assert total_tokens == sum(block_num_tokens)
 
-    offset = 0
-    for num_tokens in block_num_tokens[:-1]:
-        attention_mask[offset: offset + num_tokens, offset: offset + num_tokens] = helper_mask[:num_tokens, :num_tokens]
-        offset += num_tokens
-    num_tokens = block_num_tokens[-1]
-    attention_mask[-num_tokens:] = helper_mask[total_tokens - num_tokens: total_tokens, :total_tokens]
+    block_masks = []
+    preamble_num_tokens = block_num_tokens[0]
+    # preamble的下三角矩阵
+    block_masks.append(
+        torch.tril(torch.ones((preamble_num_tokens, preamble_num_tokens),
+                              dtype=torch.bool),
+                   diagonal=0))
+
+    # 根据图的结构计算每个sugraph的下三角矩阵
+    for num_tokens, dep_edge, node_order in zip(block_num_tokens[1:-2],
+                                                dep_edges, block_node_orders):
+        # 检查graph节点的合法性
+        u_nodes = [u for u, _ in dep_edge]
+        v_nodes = [v for _, v in dep_edge]
+        assert min(u_nodes + v_nodes) == 0 and max(u_nodes +
+                                                   v_nodes) == num_tokens - 1
+        # 初始每个节点拥有与自己attention
+        subgraph_mask = torch.eye(num_tokens, dtype=torch.bool)
+        # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
+        node_pos = {x: i for i, x in enumerate(node_order)}
+        # dep_edge是graph的反向闭包
+        for i, j in dep_edge:
+            # 按照节点下标来将对应位置标记为1
+            ii, jj = node_pos[i], node_pos[j]
+            subgraph_mask[ii, jj] = 1
+        block_masks.append(subgraph_mask)
+
+    # (query + generated) mask
+    last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
+    block_masks.append(
+        torch.tril(torch.ones((last_num_tokens, last_num_tokens),
+                              dtype=torch.bool),
+                   diagonal=0))
+
+    attention_mask = torch.block_diag(*block_masks)
+    assert attention_mask.size(1) == total_tokens
+    attention_mask[-last_num_tokens:, :total_tokens - last_num_tokens] = 1
 
     attention_mask = attention_mask.to(dtype=torch.bfloat16)
     attention_mask = 1.0 - attention_mask
     attention_mask = attention_mask.masked_fill_(
-        mask=attention_mask.to(dtype=torch.bool), value=torch.finfo(torch.bfloat16).min
-    )
+        mask=attention_mask.to(dtype=torch.bool),
+        value=torch.finfo(torch.bfloat16).min)
     return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
 
-
-
-
-import networkx as nx
-import torch
-from typing import Union, List
-
 class Trie:
+
     def __init__(self, idx=-1):
         self.graph = nx.DiGraph()
         self.root = 'root'
-        self.node_idx = {'root':idx}
+        self.node_idx = {'root': idx}
         self.idx = idx + 1
         self.graph.add_node(idx, input_id=idx)
         self.leaf = []
+        self.dfs_order_cache = None
+        self.topo_order_cache = None
+
+    @classmethod
+    def build(cls, input_ids_list: List[List[int]]):
+        trie = cls(idx=-1)
+        for input_ids in input_ids_list:
+            trie.insert(input_ids)
+        return trie
+
+    def remove_root(self):
+        if self.root:
+            old_node_nums = self.graph.number_of_nodes()
+            old_edge_nums = self.graph.number_of_edges()
+            self.graph.remove_node(self.node_idx[self.root])
+            assert self.graph.number_of_edges(
+            ) == old_edge_nums - 1, f'old_edge_num {old_edge_nums}, new_edge_num {self.graph.number_of_edges()}'
+            assert self.graph.number_of_nodes(
+            ) == old_node_nums - 1, f'old_node_num {old_node_nums}, new_node_num {self.graph.number_of_nodes()}'
+            self.root = None
+        else:
+            print('alrealdy remove the root node.')
 
     def insert(self, input_ids: List[int]):
+        assert self.root, 'root has been remove, please rebuild the trie!'
         curr_node = self.root
         curr_node_idx = self.node_idx[curr_node]
         for input_id in input_ids:
@@ -125,67 +126,58 @@ class Trie:
         self.graph.nodes[curr_node_idx]["is_word"] = True
         self.leaf.append(curr_node_idx)
 
-    def search(self, input_ids: torch.Tensor):
-        current_node = self.root
-        for idx in input_ids.tolist():
-            next_node = f"{current_node}_{idx}"
-            if not self.graph.has_node(next_node):
-                return False
-            current_node = next_node
-        return self.graph.nodes[current_node].get("is_word", False)
-
-    def starts_with(self, prefix: torch.Tensor):
-        current_node = self.root
-        for idx in prefix.tolist():
-            next_node = f"{current_node}_{idx}"
-            if not self.graph.has_node(next_node):
-                return False
-            current_node = next_node
-        return True
-    
-    def get_max_value(self):
-        max_value = None
-        for node, data in self.graph.nodes(data=True):
-            if "idx" in data:
-                if max_value is None or data["idx"] > max_value:
-                    max_value = data["idx"]
-        assert max_value == self.idx
-        return max_value, self.graph.number_of_nodes()
-    
     def __len__(self):
-        return self.graph.number_of_nodes() - 1
+        if self.root:
+            self.remove_root()
+        return self.graph.number_of_nodes()
 
+    def dfs_order(self):
+        if self.dfs_order_cache is None:
+            if self.root:
+                self.remove_root()
+            self.dfs_order_cache = list(nx.dfs_preorder_nodes(self.graph))
+        return self.dfs_order_cache
 
-def trie_input_ids(input_ids_list: List[List[int]]) -> nx.DiGraph:
-    trie = Trie(idx=-1)
-    insert_edges_num = 0
-    for input_ids in input_ids_list:
-        insert_edges_num += len(input_ids)
-        trie.insert(input_ids)
-    print('insert trie', insert_edges_num, 'nodes')
+    def topo_order(self):
+        if self.topo_order_cache is None:
+            if self.root:
+                self.remove_root()
+            self.topo_order_cache = list(
+                nx.lexicographical_topological_sort(self.graph))
+        return self.topo_order_cache
 
+    def dfs_order_input_ids(self):
+        dfs_nodes = self.dfs_order()
+        dfs_input_ids = [
+            self.graph.nodes[node_id]['input_id'] for node_id in dfs_nodes
+        ]
+        return dfs_input_ids
 
-    trie_graph = trie.graph
-    trie_graph_node_num = trie_graph.number_of_nodes()
-    trie_graph_edge_num = trie_graph.number_of_edges()
+    def topo_order_input_ids(self):
+        topo_nodes = self.topo_order()
+        topo_input_ids = [
+            self.graph.nodes[node_id]['input_id'] for node_id in topo_nodes
+        ]
+        return topo_input_ids
 
-    trie_graph.remove_node(-1)
-    assert trie_graph.number_of_nodes() == trie_graph_node_num - 1
-    assert trie_graph.number_of_edges() == trie_graph_edge_num - 1
-
-    # lex_topo_sorted_node_idxs = list(nx.lexicographical_topological_sort(digraph))
-    lex_dfs_sorted_node_idxs = list(nx.dfs_preorder_nodes(trie_graph))
-    print(lex_dfs_sorted_node_idxs)
-
-    return trie_graph
-
+    def dep_edge(self):
+        if self.root:
+            self.remove_root()
+        reverse_subgraph = self.graph.reverse()
+        topo_order = self.topo_order()
+        ancestor_graph = nx.transitive_closure_dag(reverse_subgraph,
+                                                   topo_order=list(
+                                                       reversed(topo_order)))
+        return [e for e in ancestor_graph.edges]
 
 
 class DepAttentionRawDataset:
-    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer, max_length: int):
+
+    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer,
+                 max_length: int):
         self.fp = fp
         self.tokenizer = tokenizer
-        self.raw_dataset: List[SFTDataInstance] = []
+        self.raw_dataset = []
         self.max_length = max_length
 
     def load_dataset(self):
@@ -194,83 +186,82 @@ class DepAttentionRawDataset:
         from utils import read_json
         data = read_json(self.fp)
 
-
-        # with open(self.fp, "r", encoding="utf-8") as f:
-        #     items: List[SFTDataInstance] = [json.loads(i) for i in f]
-
-        items: List[SFTDataInstance] = []
+        items = []
 
         for item in data:
-            # prompt = item['prompt']
+            prompt = item['prompt']  # noqa
             preamble = item['preamble']
             query = item['query']
             context = item['context']
-            question = item['question']
+            # question = item['question']
             answer = item['answer']
             generated = item['generated']
 
-            sys_input_ids = self.tokenizer.encode(preamble, add_special_tokens=False)
+            block_num_tokens = []
+            dep_edges = []
+            block_node_orders = []
+            sys_input_ids = self.tokenizer.encode(preamble,
+                                                  add_special_tokens=False)
+            block_num_tokens.append(len(sys_input_ids))
 
-            # TODO(sanzo): use trie to construct the input_ids
-            context_input_ids = [
-                [self.tokenizer.encode(seq, add_special_tokens=False) for seq in subgraph] for subgraph in context
-            ]
-
+            # 计算每个子图的每个kg sequence的token
+            context_input_ids = [[
+                self.tokenizer.encode(seq, add_special_tokens=False)
+                for seq in subgraph
+            ] for subgraph in context]
+            # 将每个子图的dfs序列作为新的token序列
             context_dfs_input_ids = []
-
-
             for subgraph_input_ids in context_input_ids:
-                print('subgraph', len(subgraph_input_ids))
-                dfs_order_input_ids = trie_input_ids(subgraph_input_ids)
-                print("trie nodes", len(dfs_order_input_ids))
-
+                # 将子图的kg sequence的token序列，插入到一个字典树上
+                subgraph_trie = Trie.build(subgraph_input_ids)
+                dfs_order_input_ids = subgraph_trie.dfs_order_input_ids()
+                subgraph_input_ids_num = sum(
+                    len(x) for x in subgraph_input_ids)
+                assert subgraph_input_ids_num >= len(dfs_order_input_ids)
                 context_dfs_input_ids.extend(dfs_order_input_ids)
+                block_num_tokens.append(len(dfs_order_input_ids))
+                # 计算子图的反向传递闭包，用于后续计算每个子图的attention mask
+                dep_edges.append(subgraph_trie.dep_edge())
+                # 记录每个子图dfs序列，用于后续计算子图的attention mask
+                block_node_orders.append(subgraph_trie.dfs_order())
 
-                sum_seq = 0
-                for i, seq in enumerate(subgraph_input_ids):
-                    print('seq', len(seq))
-                    sum_seq += len(seq)
-                print('sum_seq', sum_seq)
-                print('dfs_order', len(context_dfs_input_ids))
+            query_input_ids = self.tokenizer.encode(query,
+                                                    add_special_tokens=False)
+            block_num_tokens.append(len(query_input_ids))
 
-            exit(0)
+            ans_input_ids = self.tokenizer.encode(generated,
+                                                  add_special_tokens=False)
+            block_num_tokens.append(len(ans_input_ids))
 
+            # input_ids = sys_input_ids + query_input_ids + ans_input_ids
+            # labels = [-100] * len(sys_input_ids + query_input_ids) + ans_input_ids
+            prompt_inupt_ids = sys_input_ids + context_dfs_input_ids + query_input_ids
+            input_ids = prompt_inupt_ids + ans_input_ids
+            labels = [-100] * len(prompt_inupt_ids) + ans_input_ids
 
-            # def trie_input_ids(input_ids_list: List[List[int]]) -> nx.DiGraph:
-            #     trie = Trie(idx=-1)
-            #     insert_edges_num = 0
-            #     for input_ids in input_ids_list:
-            #         insert_edges_num += len(input_ids)
-            #         trie.insert(input_ids)
-            #     print('insert trie', insert_edges_num, 'nodes')
-            #     return trie
+            # 计算新的token序列对应的文本
+            dep_prompt = self.tokenizer.decode(prompt_inupt_ids)
+            # print_text(f'{prompt}\n', color='green')
+            # print_text(f'{dep_prompt}\n', color='yellow')
 
+            assert sum(block_num_tokens) == len(input_ids)
+            items.append({
+                "prompt": dep_prompt,
+                "answers": answer,
+                "generated": generated,
+                "input_ids": input_ids,
+                "labels": labels,
+                "block_num_tokens": block_num_tokens,
+                "dep_edges": dep_edges,
+                "block_node_orders": block_node_orders,
+            })
 
-            q_input_ids = self.tokenizer.encode(query, add_special_tokens=False)
-            g_input_ids = self.tokenizer.encode(generated, add_special_tokens=False)
-
-
-
-            # input_ids = sys_input_ids + q_input_ids + g_input_ids
-            # labels = [-100] * len(sys_input_ids + q_input_ids) + g_input_ids
-            prompt_inupt_ids = sys_input_ids + context_dfs_input_ids + q_input_ids
-            input_ids = prompt_inupt_ids + g_input_ids
-            labels = [-100] * len(prompt_inupt_ids) + g_input_ids
-
-            items.append(
-                {
-                    "prompt": "",
-                    "answers": answer,
-                    "generated": generated,
-                    "inputs": {"input_ids": input_ids, "labels": labels}
-                }
-            )
-
-
-        self.raw_dataset.extend([i for i in items if len(i['inputs']['input_ids']) < self.max_length])
+        self.raw_dataset.extend(
+            [i for i in items if len(i['input_ids']) < self.max_length])
 
 
 class DepAttentionDataset(Dataset):
+
     def __init__(self, dataset: DepAttentionRawDataset, train_prompt: bool):
         super().__init__()
         self.dataset = dataset
@@ -286,24 +277,54 @@ class DepAttentionDataset(Dataset):
         if self.gc_counter % 256 == 0:
             torch.cuda.empty_cache()
             gc.collect()
-
-        inputs: SFTDataInstanceInputs = self.dataset.raw_dataset[idx]['inputs']
+        item = self.dataset.raw_dataset[idx]
         attention_mask = make_dep_attention_for_llama3(
-            ins=self.dataset.raw_dataset[idx], tokenizer=self.dataset.tokenizer
-        )
+            ins=self.dataset.raw_dataset[idx],
+            tokenizer=self.dataset.tokenizer)
         return {
-            "attention_mask": attention_mask,
-            "input_ids": torch.tensor(data=[inputs["input_ids"]], dtype=torch.int64),
-            "labels": torch.tensor(
-                data=[inputs["labels"] if not self.train_prompt else inputs["input_ids"]], dtype=torch.int64
-            )
+            "attention_mask":
+            attention_mask,
+            "input_ids":
+            torch.tensor(data=[item["input_ids"]], dtype=torch.int64),
+            "labels":
+            torch.tensor(data=[
+                item["labels"] if not self.train_prompt else item["input_ids"]
+            ],
+                         dtype=torch.int64)
         }
 
 
-def get_dataset(fp: str, tokenizer: PreTrainedTokenizer, max_length: int,train_prompt: bool) -> DepAttentionDataset:
-    dataset= DepAttentionRawDataset(fp=fp, tokenizer=tokenizer, max_length=max_length)
+def get_dataset(fp: str, tokenizer: PreTrainedTokenizer, max_length: int,
+                train_prompt: bool) -> DepAttentionDataset:
+    dataset = DepAttentionRawDataset(fp=fp,
+                                     tokenizer=tokenizer,
+                                     max_length=max_length)
     dataset.load_dataset()
     return DepAttentionDataset(dataset=dataset, train_prompt=train_prompt)
 
 
+if __name__ == '__main__':
 
+    input_ids_list = [[1, 2, 3], [1, 2, 4], [1, 2, 3, 5]]
+    trie = Trie.build(input_ids_list)
+    dfs_order = trie.dfs_order()
+    dfs_order_input_id = trie.dfs_order_input_ids()
+    topo_order = trie.topo_order()
+    topo_order_input_id = trie.topo_order_input_ids()
+
+    dep_edges = trie.dep_edge()
+
+    print('dfs_order', dfs_order)
+    print('dfs_order_input_id', dfs_order_input_id)
+
+    print('topo_order', topo_order)
+    print('topo_order_input_id', topo_order_input_id)
+    print('dep_edges', dep_edges)
+
+    node_pos = {x: i for i, x in enumerate(dfs_order)}
+    new_dep_edges = []
+    for i, j in dep_edges:
+        ii, jj = node_pos[i], node_pos[j]
+        new_dep_edges.append((ii, jj))
+        # print(ii, jj)
+    print('dep_edges', new_dep_edges)

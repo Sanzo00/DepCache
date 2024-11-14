@@ -1,4 +1,4 @@
-import re
+# import re
 import os
 import json
 import argparse
@@ -6,10 +6,10 @@ import argparse
 import torch
 import random
 import pandas as pd
-
+from dataclasses import dataclass
 from tqdm import tqdm
-from dataclasses import dataclass, field
-from typing import Any, Dict, List, Union, TypedDict
+# from dataclasses import dataclass, field
+from typing import Any, Dict, List, TypedDict
 
 from transformers import AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModel
 

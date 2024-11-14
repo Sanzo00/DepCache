@@ -1,6 +1,6 @@
 import json
-from tqdm import tqdm
-from typing import Any, Dict, List, Union, TypedDict
+from tqdm import tqdm  # noqa
+from typing import Any, Dict, List, Union, TypedDict  # noqa
 
 import torch
 from torch.utils.data import Dataset
