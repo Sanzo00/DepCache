@@ -8,6 +8,8 @@ from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
 
 from chatgpt import ChatGPT
+from sklearn.model_selection import train_test_split
+
 
 # logger = logging.getLogger(__name__)
 # random.seed(0)
@@ -151,14 +153,27 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
             "answer": answer,
             "generated": generate,
             "prompt": prompt,
+            "label":"none"
         })
 
         # prompt = format_llama_instruct_prompt(contexts, question)
         # print_text(prompt, color='yellow')
 
-    save_to_json(file_path=log_file, data=data)
+    train_data, test_data = split_train_test(data)
+    save_to_json(file_path=f'train.json', data=train_data)
+    save_to_json(file_path=f'test.json', data=test_data)
 
     return data
+
+
+def split_train_test(data):
+    random.shuffle(data)
+    train_data, test_data = train_test_split(data, test_size=0.4, random_state=42)
+
+    print("train samples:", len(train_data))
+    print("test samples:", len(test_data))
+
+    return train_data, test_data
 
 
 if __name__ == "__main__":
