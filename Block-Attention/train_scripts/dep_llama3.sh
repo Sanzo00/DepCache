@@ -4,10 +4,9 @@ DS_CONFIG="${PROJECT_DIR}/configs/deepspeed_stage2.json"
 
 
 MODEL_NAME="/home/hdd/model/Meta-Llama-3-8B"
-TRAIN_FP="./log/rgb_ent10_limit10.json"
-EVAL_FP="./log/rgb_ent10_limit10.json"
+TRAIN_FP="./cache/rgb/train.json"
+EVAL_FP="./cache/rgb/train.json"
 SAVE_DIR="model/"
-
 
 
 deepspeed --num_gpus 1 trainer.py \

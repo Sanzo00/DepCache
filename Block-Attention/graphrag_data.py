@@ -11,15 +11,6 @@ from chatgpt import ChatGPT
 from sklearn.model_selection import train_test_split
 
 
-# logger = logging.getLogger(__name__)
-# random.seed(0)
-
-# logger = logging.getLogger(__name__)
-
-# # 输出日志示例
-# logger.info("Loading model and tokenizer...")
-
-
 def retrieve(question,
              db: NebulaDB,
              entities_db: EntitiesDB,
@@ -43,6 +34,7 @@ def retrieve(question,
     all_rel_map = {}
     for entity in entities:
         rel_map = db.get_rel_map(entities=[entity], depth=depth, limit=limit)
+        # print('graph query', entity, '\n', rel_map, '\n')
         all_rel_map.update(rel_map)
     clean_rel_map = db.clean_rel_map(all_rel_map)
 
@@ -60,13 +52,6 @@ def retrieve(question,
 
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
 
-
-# data.append({
-#     "id" :i,
-#     "context":knowledge_sequences,
-#     "question":question,
-#     "answer":answer
-# })
 
 ##################################
 # <|begin_of_text|><|start_header_id|>system<|end_header_id|>
@@ -86,7 +71,9 @@ def retrieve(question,
 def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     # from utils.llm_env import OllamaEnv
-    log_file = f'./log/{dataset}_ent{ent_num}_limit{limit}.json'
+    from utils import create_dir
+    create_dir('./cache/{dataset}')
+    log_file = f'./cache/{dataset}/{dataset}_ent{ent_num}_limit{limit}.json'
     from utils import file_exist, read_json, save_to_json
     if file_exist(log_file):
         data = read_json(file_path=log_file)
@@ -95,24 +82,23 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
 
-    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation.The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
+    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
 
     if dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()
     else:
-        raise NotImplementedError
-
-    if db is None:
-        db = dataset
+        raise NotImplementedError(f"dataset {dataset}")
 
     graph_db = NebulaDB(db)
 
-    questions, answers = questions[:5], answers[:5]
+    # questions, answers = questions[:5], answers[:5]
 
     entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
                                          entities=graph_db.entities,
                                          overwrite=False)
     data = []
+    all_labels = []
+    gpt = ChatGPT()
     for i, (question, answer) in enumerate(zip(questions, answers)):
         knowledge_sequences = retrieve(question,
                                        graph_db,
@@ -122,8 +108,6 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
                                for kg_seqs in knowledge_sequences]
 
-        # contexts = []
-        # logger.info("knowledge_sequences")
         for i, kg_seqs in enumerate(knowledge_sequences):
             # kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace('-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
             # contexts.append(kg_seqs)
@@ -135,14 +119,20 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
         knowledge_sequences_str = ''.join(
             [''.join(kg_seqs) for kg_seqs in knowledge_sequences])
-        
-        query = query.format(question=question)
-        prompt = preamble + knowledge_sequences_str + query
 
-        gpt = ChatGPT()
+        query_ = query.format(question=question)
+        prompt = preamble + knowledge_sequences_str + query_
+
         generate = gpt.chat(prompt)
 
+        from utils import get_accuracy, checkanswer
+        label = checkanswer(generate, answer)
+        all_labels.append(label)
+
         print_text(f'{prompt}\n', color='yellow')
+        print_text(f'{generate}\n', color='green')
+        print_text(f'answer_{i}: {answer}\n', color='blue')
+        print_text(f'label_{i}: {label}\n', color='blue')
 
         data.append({
             "id": i,
@@ -153,26 +143,29 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
             "answer": answer,
             "generated": generate,
             "prompt": prompt,
-            "label":"none"
+            "label": label,
         })
-
         # prompt = format_llama_instruct_prompt(contexts, question)
         # print_text(prompt, color='yellow')
+    accuracy = get_accuracy(all_labels)
+    print_text(f"accuracy: {accuracy}\n")
 
-    train_data, test_data = split_train_test(data)
-    save_to_json(file_path=f'train.json', data=train_data)
-    save_to_json(file_path=f'test.json', data=test_data)
+    save_to_json(file_path=log_file, data=data)
 
     return data
 
 
-def split_train_test(data):
-    random.shuffle(data)
-    train_data, test_data = train_test_split(data, test_size=0.4, random_state=42)
-
+def split_train_test(data, data_path):
+    print(f"data has {len(data)} items.")
+    from utils import create_dir, save_to_json
+    create_dir(data_path)
+    train_data, test_data = train_test_split(data,
+                                             test_size=0.4,
+                                             random_state=2000)
     print("train samples:", len(train_data))
     print("test samples:", len(test_data))
-
+    save_to_json(file_path=f'{data_path}/train.json', data=train_data)
+    save_to_json(file_path=f'{data_path}/test.json', data=test_data)
     return train_data, test_data
 
 
@@ -186,6 +179,8 @@ if __name__ == "__main__":
         "%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s")
 
     parser.add_argument("--model", type=str, default="llama2:13b")
+    parser.add_argument("--dataset", type=str, default="rgb")
+    parser.add_argument("--db", type=str, default=None)
     parser.add_argument("--ent",
                         type=int,
                         default=10,
@@ -196,7 +191,10 @@ if __name__ == "__main__":
                         help='number of triples retrieved for each entity')
     args = parser.parse_args()
 
+    if args.db is None:
+        args.db = args.dataset
+
     print(args)
 
-    # graphrag(args)
-    graphrag(dataset='rgb', db='rgb2', ent_num=10, limit=10)
+    data = graphrag(dataset=args.dataset, db=args.db, ent_num=10, limit=10)
+    train_data, test_data = split_train_test(data, data_path='./cache/rgb')

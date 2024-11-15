@@ -83,7 +83,7 @@ def graphrag(args, num=10):
     entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
                                          entities=graph_db.entities,
                                          overwrite=False)
-    datas = []
+    data = []
     for i, (question, answer) in enumerate(zip(questions, answers)):
         knowledge_sequences = retrieve(question,
                                        graph_db,
@@ -97,25 +97,25 @@ def graphrag(args, num=10):
         contexts = []
         logger.info("knowledge_sequences")
         for i, kg_seqs in enumerate(knowledge_sequences):
-            kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace('-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
+            kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace(
+                '-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
             contexts.append(kg_seqs)
             print(f'kg {i} has {len(kg_seqs)} seqs')
             print(kg_seqs)
             print()
 
         # contexts = '\n'.join(contexts)
-        data = {
-            "id" :i,
-            "context":contexts,
-            "question":question,
-            "answer":answer
-        }
-        datas.append(data)
+        data.append({
+            "id": i,
+            "context": contexts,
+            "question": question,
+            "answer": answer
+        })
 
         # prompt = format_llama_instruct_prompt(contexts, question)
 
         # print_text(prompt, color='yellow')
-    return datas
+    return data
 
 
 if __name__ == "__main__":
