@@ -133,12 +133,14 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         print_text(f'{generate}\n', color='green')
         print_text(f'answer_{i}: {answer}\n', color='blue')
         print_text(f'label_{i}: {label}\n', color='blue')
+        print_text(f'question_{i}: {question}\n', color='blue')
+        print_text(f'query_{i}: {query_}\n', color='blue')
 
         data.append({
             "id": i,
             "preamble": preamble,
             "context": knowledge_sequences,
-            "query": query,
+            "query": query_,
             "question": question,
             "answer": answer,
             "generated": generate,

@@ -242,11 +242,13 @@ class DepAttentionRawDataset:
             # 计算新的token序列对应的文本
             dep_prompt = self.tokenizer.decode(prompt_inupt_ids)
             # print_text(f'{prompt}\n', color='green')
-            # print_text(f'{dep_prompt}\n', color='yellow')
+            print_text(f'{dep_prompt}\n', color='yellow')
 
             assert sum(block_num_tokens) == len(input_ids)
             items.append({
+                "id": item['id'],
                 "prompt": dep_prompt,
+                "old_prompt": prompt,
                 "answers": answer,
                 "generated": generated,
                 "input_ids": input_ids,
