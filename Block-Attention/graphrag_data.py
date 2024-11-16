@@ -108,10 +108,10 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
                                for kg_seqs in knowledge_sequences]
 
-        for i, kg_seqs in enumerate(knowledge_sequences):
+        for kg_idx, kg_seqs in enumerate(knowledge_sequences):
             # kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace('-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
             # contexts.append(kg_seqs)
-            print(f'kg {i} has {len(kg_seqs)} seqs')
+            print(f'kg {kg_idx} has {len(kg_seqs)} seqs')
             # print(kg_seqs)
             # print()
 
@@ -162,8 +162,10 @@ def split_train_test(data, data_path):
     train_data, test_data = train_test_split(data,
                                              test_size=0.4,
                                              random_state=2000)
-    print("train samples:", len(train_data))
-    print("test samples:", len(test_data))
+    print(f"train samples: {len(train_data)}",
+          [item['id'] for item in train_data])
+    print(f"test samples: {len(test_data)}",
+          [item['id'] for item in test_data])
     save_to_json(file_path=f'{data_path}/train.json', data=train_data)
     save_to_json(file_path=f'{data_path}/test.json', data=test_data)
     return train_data, test_data
