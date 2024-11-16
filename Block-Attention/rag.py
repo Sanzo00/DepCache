@@ -30,8 +30,8 @@ def load_llm(model_name):
     model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
         pretrained_model_name_or_path=model_name,
         torch_dtype=torch.bfloat16,
-        device_map="cuda:0",
-        attn_implementation="sdpa")
+        # device_map=f"cuda:{device}",
+        attn_implementation="sdpa").cuda()
     # attn_implementation="flash_attention_2")
     model.eval()
 
@@ -110,6 +110,7 @@ if __name__ == "__main__":
     parser.add_argument("--model",
                         type=str,
                         default="/home/hdd/model/Meta-Llama-3-8B")
+    parser.add_argument('--device', type=int, default=0)
     parser.add_argument("--dataset", type=str, default="rgb")
     # parser.add_argument("--db", type=str, default=None)
     parser.add_argument("--ent",
@@ -122,19 +123,18 @@ if __name__ == "__main__":
                         help='number of triples retrieved for each entity')
     args = parser.parse_args()
 
-    if args.db is None:
-        args.db = args.dataset
-
     print(args)
+    torch.cuda.set_device(args.device)
+
     model, tokenizer = load_llm(args.model)
     model_name = args.model.split('/')[-1]
 
     from utils import file_exist, read_json, save_to_json
-    data_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent_num}_limit{args.limit}.json'
+    data_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent}_limit{args.limit}.json'
     assert file_exist(data_file)
     data = read_json(file_path=data_file)
     print(f"load from {data_file}")
 
-    log_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent_num}_limit{args.limit}_{model_name}.json'
+    log_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent}_limit{args.limit}_{model_name}.json'
 
     data = graphrag(data, log_file, model=model, tokenizer=tokenizer)
