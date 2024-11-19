@@ -14,3 +14,4 @@ class DataArgs:
 @dataclass
 class ModelArgs:
     model_name: str
+    model_log_name: str

@@ -16,21 +16,20 @@ deepspeed --num_gpus 4 trainer.py \
   --train_method "block" \
   --train_prompt \
   --dataloader_num_workers 1 \
-  --dataloader_prefetch_factor 2 \
+  --dataloader_prefetch_factor 32 \
   --do_train \
   --do_eval \
   --per_device_train_batch_size 1 \
   --per_device_eval_batch_size 1 \
-  --gradient_accumulation_steps 4 \
+  --gradient_accumulation_steps 8 \
   --learning_rate 2e-5 \
   --max_grad_norm 1.0 \
   --weight_decay 0.0 \
   --lr_scheduler_type "constant_with_warmup" \
   --evaluation_strategy "steps" \
   --optim "adamw_torch" \
-  --eval_steps 10 \
-  --save_steps 10 \
-  --warmup_steps 10 \
+  --eval_steps 50 \
+  --warmup_steps 20 \
   --num_train_epochs 1 \
   --bf16 \
   --gradient_checkpointing \

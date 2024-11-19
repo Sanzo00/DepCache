@@ -1,6 +1,12 @@
 # https://github.com/chen700564/RGB/tree/master/data
 RGB_DATAPATH = "/home/hdd/dataset/rag-data/rgb"
 
+# TQA_TRAIN_DATAPATH = "/home/hdd/dataset/block-attn/datahub/tqa/train.json"
+# TQA_TEST_DATAPATH = "/home/hdd/dataset/block-attn/datahub/tqa/test.json"
+
+TQA_TRAIN_DATAPATH = "/home/hdd2/dataset/block-attn/cache/tqa_train/dataset"
+TQA_TEST_DATAPATH = "/home/hdd2/dataset/block-attn/cache/tqa_eval/dataset"
+
 MULTIHOP_DATAPATH = "/home/hdd/dataset/rag-data/multihop"
 
 WIKIPEDIA_DATAPATH = "/home/hdd/dataset/rag-data/wikipedia-22-12"
