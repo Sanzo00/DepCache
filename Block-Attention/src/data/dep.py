@@ -20,6 +20,8 @@ import networkx as nx
 
 def make_dep_attention_for_llama3(
         ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
+    prompt = ins['prompt']
+    print_text(f'{prompt}\n', color='yellow')
     block_input_ids = ins['input_ids']
     block_num_tokens = ins['block_num_tokens']
     block_node_orders = ins['block_node_orders']
@@ -60,6 +62,12 @@ def make_dep_attention_for_llama3(
 
     # (query + generated) mask
     last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
+
+    query_generated_tokens = block_input_ids[-last_num_tokens:]
+    query_generated_tokens_str = tokenizer.decode(token_ids=query_generated_tokens)
+    print("query_and_generated:")
+    print_text(f"{query_generated_tokens_str}\n", color='green')
+
     block_masks.append(
         torch.tril(torch.ones((last_num_tokens, last_num_tokens),
                               dtype=torch.bool),
@@ -197,6 +205,9 @@ class DepAttentionRawDataset:
             answer = item['answer']
             generated = item['generated']
 
+            if not generated.endswith('<|eot_id|>'):
+                generated += '<|eot_id|>'
+                
             block_num_tokens = []
             dep_edges = []
             block_node_orders = []
@@ -242,7 +253,7 @@ class DepAttentionRawDataset:
             # 计算新的token序列对应的文本
             dep_prompt = self.tokenizer.decode(prompt_inupt_ids)
             # print_text(f'{prompt}\n', color='green')
-            print_text(f'{dep_prompt}\n', color='yellow')
+            # print_text(f'{dep_prompt}\n', color='yellow')
 
             assert sum(block_num_tokens) == len(input_ids)
             items.append({
@@ -276,6 +287,7 @@ class DepAttentionDataset(Dataset):
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
         print_text(f"load data {idx}\n", color='green')
         self.gc_counter += 1
+        # if self.gc_counter % 2 == 0:
         if self.gc_counter % 256 == 0:
             torch.cuda.empty_cache()
             gc.collect()

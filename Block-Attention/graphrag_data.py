@@ -67,25 +67,38 @@ def retrieve(question,
 # Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
 ##################################
 
+from utils import get_accuracy, checkanswer
 
 def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     # from utils.llm_env import OllamaEnv
     from utils import create_dir
-    create_dir('./cache/{dataset}')
+    create_dir(f'./cache/{dataset}')
     log_file = f'./cache/{dataset}/{dataset}_ent{ent_num}_limit{limit}.json'
     from utils import file_exist, read_json, save_to_json
+    
+    data = []
+    all_labels = []
+    
     if file_exist(log_file):
         data = read_json(file_path=log_file)
+        all_labels = [item['label'] for item in data]
         print(f"load from {log_file}")
-        return data
 
     preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
 
     query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
 
+    proccessed_question = set([item['question'] for item in data])
+    print(f"already process {len(proccessed_question)} question")
+
     if dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()
+    elif dataset == 'tqa':
+        from data.tqa_info import get_tqa_train_instances
+        questions, answers,_ = get_tqa_train_instances(num_samples=1000)
+        # questions = questions[:10]
+        # answers = answers[:10]
     else:
         raise NotImplementedError(f"dataset {dataset}")
 
@@ -96,10 +109,12 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
     entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
                                          entities=graph_db.entities,
                                          overwrite=False)
-    data = []
-    all_labels = []
+    # data = []
     gpt = ChatGPT()
     for i, (question, answer) in enumerate(zip(questions, answers)):
+        if question in proccessed_question:
+            continue
+        proccessed_question.add(question)
         knowledge_sequences = retrieve(question,
                                        graph_db,
                                        entities_db,
@@ -125,7 +140,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
         generate = gpt.chat(prompt)
 
-        from utils import get_accuracy, checkanswer
+        answer = [answer]
         label = checkanswer(generate, answer)
         all_labels.append(label)
 
@@ -133,6 +148,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         print_text(f'{generate}\n', color='green')
         print_text(f'answer_{i}: {answer}\n', color='blue')
         print_text(f'label_{i}: {label}\n', color='blue')
+        print_text(f'accuracy_{i}: {get_accuracy(all_labels)}\n', color='blue')
         print_text(f'question_{i}: {question}\n', color='blue')
         print_text(f'query_{i}: {query_}\n', color='blue')
 
@@ -144,15 +160,14 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
             "question": question,
             "answer": answer,
             "generated": generate,
-            "prompt": prompt,
             "label": label,
+            "prompt": prompt,
         })
         # prompt = format_llama_instruct_prompt(contexts, question)
         # print_text(prompt, color='yellow')
+        save_to_json(file_path=log_file, data=data)
     accuracy = get_accuracy(all_labels)
     print_text(f"accuracy: {accuracy}\n")
-
-    save_to_json(file_path=log_file, data=data)
 
     return data
 
@@ -168,6 +183,7 @@ def split_train_test(data, data_path):
           [item['id'] for item in train_data])
     print(f"test samples: {len(test_data)}",
           [item['id'] for item in test_data])
+    save_to_json(file_path=f'{data_path}/all.json', data=data)
     save_to_json(file_path=f'{data_path}/train.json', data=train_data)
     save_to_json(file_path=f'{data_path}/test.json', data=test_data)
     return train_data, test_data
@@ -201,4 +217,4 @@ if __name__ == "__main__":
     print(args)
 
     data = graphrag(dataset=args.dataset, db=args.db, ent_num=10, limit=10)
-    train_data, test_data = split_train_test(data, data_path='./cache/rgb')
+    train_data, test_data = split_train_test(data, data_path=f'./cache/{args.dataset}')

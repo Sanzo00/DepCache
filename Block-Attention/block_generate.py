@@ -145,8 +145,9 @@ def build_block_past_key_values(
         prompt: str, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM,
         emb: LlamaRotaryEmbedding) -> Tuple[List[DynamicCache], torch.Tensor]:
     blocks: List[str] = [
-        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's questions.\n\n"
+        "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.\n\n"
     ]
+    print(prompt)
     assert prompt.startswith(blocks[0])
     content = prompt[len(blocks[0]):]
 
@@ -228,7 +229,9 @@ def parse_args() -> Args:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str)
     parser.add_argument("--input_file", type=str)
+    parser.add_argument('--device', type=int, default=0)
     args = parser.parse_args()
+    torch.cuda.set_device(args.device)
     return Args(model_name=args.model_name, input_file=args.input_file)
 
 
@@ -242,8 +245,10 @@ def main():
     model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
         pretrained_model_name_or_path=args.model_name,
         torch_dtype=torch.bfloat16,
-        device_map="cuda:0",
-        attn_implementation="flash_attention_2")
+        # device_map="cuda:1",
+        # attn_implementation="flash_attention_2"
+        attn_implementation="sdpa"
+        ).cuda()
     config: LlamaConfig = AutoConfig.from_pretrained(
         pretrained_model_name_or_path=args.model_name)
     emb: LlamaRotaryEmbedding = LlamaRotaryEmbedding(
@@ -261,7 +266,7 @@ def main():
                                          repetition_penalty=1.0,
                                          num_beams=1,
                                          eos_token_id=tokenizer.eos_token_id,
-                                         max_new_tokens=200,
+                                         max_new_tokens=50,
                                          stop_strings=[
                                              '<|im_end|>', "<|eot_id|>",
                                              "<|end_of_text|>", "<|endoftext|>"
@@ -277,6 +282,8 @@ def main():
         print(i["prompt"])
         print("Generated: ")
         print(generated)
+        print("Answer: ")
+        print(i['answers'])
         input()
 
 
