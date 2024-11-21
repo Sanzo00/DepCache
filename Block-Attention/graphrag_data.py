@@ -6,6 +6,7 @@ from data.rgb_info import get_rgb_questions_answer
 from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
+from utils import get_accuracy, checkanswer
 
 from chatgpt import ChatGPT
 from sklearn.model_selection import train_test_split
@@ -67,19 +68,19 @@ def retrieve(question,
 # Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
 ##################################
 
-from utils import get_accuracy, checkanswer
 
-def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
+def graphrag(dataset='rgb', db=None, ent_num=10, limit=10, unknown=False):
 
     # from utils.llm_env import OllamaEnv
     from utils import create_dir
     create_dir(f'./cache/{dataset}')
     log_file = f'./cache/{dataset}/{dataset}_ent{ent_num}_limit{limit}.json'
     from utils import file_exist, read_json, save_to_json
-    
+    save_log_file = log_file
+
     data = []
     all_labels = []
-    
+
     if file_exist(log_file):
         data = read_json(file_path=log_file)
         all_labels = [item['label'] for item in data]
@@ -96,9 +97,12 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         questions, answers = get_rgb_questions_answer()
     elif dataset == 'tqa':
         from data.tqa_info import get_tqa_train_instances
-        questions, answers,_ = get_tqa_train_instances(num_samples=1000)
-        # questions = questions[:10]
-        # answers = answers[:10]
+        questions, answers, _ = get_tqa_train_instances(num_samples=6000)
+
+        # 手动指定处理的文档范围，用于并行生成（TODO：后续可以改成一个参数）
+        # questions = questions[5200:5400]
+        # answers = answers[5200:5400]
+        # save_log_file += '_5200-5400'
     else:
         raise NotImplementedError(f"dataset {dataset}")
 
@@ -106,12 +110,17 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
 
     # questions, answers = questions[:5], answers[:5]
 
-    entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
+    entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
                                          entities=graph_db.entities,
                                          overwrite=False)
     # data = []
     gpt = ChatGPT()
-    for i, (question, answer) in enumerate(zip(questions, answers)):
+
+    from tqdm import tqdm
+
+    for i, (question, answer) in enumerate(
+            tqdm(zip(questions, answers), total=len(questions))):
+        # for i, (question, answer) in enumerate(zip(questions, answers)):
         if question in proccessed_question:
             continue
         proccessed_question.add(question)
@@ -144,7 +153,7 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         label = checkanswer(generate, answer)
         all_labels.append(label)
 
-        print_text(f'{prompt}\n', color='yellow')
+        # print_text(f'{prompt}\n', color='yellow')
         print_text(f'{generate}\n', color='green')
         print_text(f'answer_{i}: {answer}\n', color='blue')
         print_text(f'label_{i}: {label}\n', color='blue')
@@ -165,9 +174,25 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10):
         })
         # prompt = format_llama_instruct_prompt(contexts, question)
         # print_text(prompt, color='yellow')
-        save_to_json(file_path=log_file, data=data)
+        save_to_json(file_path=save_log_file, data=data)
     accuracy = get_accuracy(all_labels)
     print_text(f"accuracy: {accuracy}\n")
+
+    unknown_count = 0
+    for i, item in enumerate(data):
+        # print(len(item['label']))
+        # if len(item['label']) > 1:
+        if 'Insufficient Information' in item['generated']:
+            print(i, item['generated'])
+            unknown_count += 1
+    print(f'total unknown answer is {unknown_count}')
+
+    if not unknown:
+        data = [
+            item for item in data
+            if 'Insufficient Information' not in item['generated']
+        ]
+        print(f'after filter the unknown answer last {len(data)} question.')
 
     return data
 
@@ -180,9 +205,9 @@ def split_train_test(data, data_path):
                                              test_size=0.4,
                                              random_state=2000)
     print(f"train samples: {len(train_data)}",
-          [item['id'] for item in train_data])
+          [item['id'] for item in train_data][:10])
     print(f"test samples: {len(test_data)}",
-          [item['id'] for item in test_data])
+          [item['id'] for item in test_data][:10])
     save_to_json(file_path=f'{data_path}/all.json', data=data)
     save_to_json(file_path=f'{data_path}/train.json', data=train_data)
     save_to_json(file_path=f'{data_path}/test.json', data=test_data)
@@ -217,4 +242,5 @@ if __name__ == "__main__":
     print(args)
 
     data = graphrag(dataset=args.dataset, db=args.db, ent_num=10, limit=10)
-    train_data, test_data = split_train_test(data, data_path=f'./cache/{args.dataset}')
+    train_data, test_data = split_train_test(
+        data, data_path=f'./cache/{args.dataset}')

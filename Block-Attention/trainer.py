@@ -9,6 +9,7 @@ from torch.utils.data import Dataset
 # from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers import (
     Trainer,
+    TrainerCallback,
     AutoTokenizer,
     PreTrainedTokenizer,
     # PreTrainedModel,
@@ -50,7 +51,7 @@ def _collator(features: List[Dict[str, Any]]) -> Dict[str, Any]:
                                         pad=[0, pad_length, 0, pad_length],
                                         mode="constant",
                                         value=torch.finfo(
-                                            f["attention_mask"]).min)
+                                            f["attention_mask"].dtype).min)
     batch = {}
     for k in {"input_ids", "attention_mask", "labels"}:
         tensors = [f[k] for f in features]
@@ -67,6 +68,16 @@ def data_collator(features: List[Dict[str, Any]],
     return _collator(features=features)
 
 
+class CustomCallback(TrainerCallback):
+
+    def on_step_end(self, args, state, control, **kwargs):
+        print(f"Step {state.global_step} output:")
+        output = kwargs['outputs']
+        logits = output.logits if hasattr(output, 'logits') else None
+        if logits is not None:
+            print(logits)
+
+
 if __name__ == '__main__':
     parser = HfArgumentParser([TrainingArguments, ModelArgs, DataArgs])
     train_args, model_args, data_args = parser.parse_args_into_dataclasses()
@@ -74,8 +85,8 @@ if __name__ == '__main__':
     model_args: ModelArgs
     data_args: DataArgs
 
-    output_dir_with_timestamp = os.path.join(train_args.output_dir,
-                                             get_date_now())
+    output_dir_with_timestamp = os.path.join(
+        train_args.output_dir, f'{model_args.model_log_name}-{get_date_now()}')
     # print('output_dir_with_timestamp', output_dir_with_timestamp)
     train_args.output_dir = output_dir_with_timestamp
     train_args.logging_dir = output_dir_with_timestamp
@@ -146,6 +157,8 @@ if __name__ == '__main__':
         if data_args.train_method == "sft" else data_collator,
         train_dataset=train_dataset,
         eval_dataset=eval_dataset,
-        tokenizer=tokenizer)
+        tokenizer=tokenizer,
+        # callbacks=[CustomCallback()]
+    )
     print_text("start training...\n", color='green')
     trainer.train()

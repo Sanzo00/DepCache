@@ -19,10 +19,10 @@ EVAL_FP="./cache/tqa/all.json"
 SAVE_DIR="model/"
 
 
-# --eval_steps 5 \
-#   --logging_steps=1 \
-#   --save_steps 15 \
-#   --save_total_limit 3 \
+  # --eval_steps 5 \
+  # --logging_steps=1 \
+  # --save_steps 15 \
+  # --save_total_limit 3 \
 
 deepspeed --num_gpus 4 trainer.py \
   --model_name $MODEL_NAME \
@@ -44,7 +44,8 @@ deepspeed --num_gpus 4 trainer.py \
   --lr_scheduler_type "constant_with_warmup" \
   --evaluation_strategy "steps" \
   --optim "adamw_torch" \
-  --warmup_steps 15 \
+  --eval_steps 200 \
+  --warmup_steps 20 \
   --logging_steps=1 \
   --num_train_epochs 1 \
   --bf16 \

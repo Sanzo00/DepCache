@@ -247,8 +247,7 @@ def main():
         torch_dtype=torch.bfloat16,
         # device_map="cuda:1",
         # attn_implementation="flash_attention_2"
-        attn_implementation="sdpa"
-        ).cuda()
+        attn_implementation="sdpa").cuda()
     config: LlamaConfig = AutoConfig.from_pretrained(
         pretrained_model_name_or_path=args.model_name)
     emb: LlamaRotaryEmbedding = LlamaRotaryEmbedding(

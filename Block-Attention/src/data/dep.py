@@ -64,7 +64,8 @@ def make_dep_attention_for_llama3(
     last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
 
     query_generated_tokens = block_input_ids[-last_num_tokens:]
-    query_generated_tokens_str = tokenizer.decode(token_ids=query_generated_tokens)
+    query_generated_tokens_str = tokenizer.decode(
+        token_ids=query_generated_tokens)
     print("query_and_generated:")
     print_text(f"{query_generated_tokens_str}\n", color='green')
 
@@ -207,7 +208,7 @@ class DepAttentionRawDataset:
 
             if not generated.endswith('<|eot_id|>'):
                 generated += '<|eot_id|>'
-                
+
             block_num_tokens = []
             dep_edges = []
             block_node_orders = []
