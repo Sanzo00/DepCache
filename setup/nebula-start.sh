@@ -481,7 +481,9 @@ function main {
 
     
     CURRENT_PATH="$pwd"
-    WOKRING_PATH="$HOME/.nebula-up"
+    # WOKRING_PATH="$HOME/.nebula-up"
+    WOKRING_PATH="/home/hdd/dataset/.nebula-up"
+    
     mkdir -p $WOKRING_PATH && cd $WOKRING_PATH
     PLATFORM=$(get_platform)
     # CN_NETWORK=false

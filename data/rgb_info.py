@@ -40,6 +40,31 @@ def get_rgb_docs(data_file):
     return rgb_docs
 
 
+def get_rgbintegration_docs(data_file):
+    assert file_exist(data_file), f"{data_file} not exist!"
+    instances = []
+    with open(data_file, 'r') as f:
+        for line in f:
+            instances.append(json.loads(line))
+
+    text_list = []
+    for instance in instances:
+        # text_list += instance['positive']
+        # text_list += instance['negative']
+        text_list += concat_strings_in_list(instance['positive'])
+        # text_list += concat_strings_in_list(instance['negative'])
+
+    alpha_count = sum([len(x) for x in text_list])
+    word_count = sum([len(x.split(' ')) for x in text_list])
+    print(
+        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+    )
+
+    # build document for llamaindex
+    rgb_docs = [Document(text=t) for t in text_list]
+    return rgb_docs
+
+
 def get_rgb_docs_str(name='en'):
     data_file = os.path.join(RGB_DATAPATH, f"{name}.json")
     assert file_exist(data_file), f"{data_file} not exist!"

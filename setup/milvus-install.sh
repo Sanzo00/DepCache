@@ -17,7 +17,7 @@
 # limitations under the License.
 
 run_embed() {
-    cat << EOF > embedEtcd.yaml
+    cat << EOF > /home/hdd/dataset/milvus/embedEtcd.yaml
 listen-client-urls: http://0.0.0.0:2379
 advertise-client-urls: http://0.0.0.0:2379
 EOF
@@ -29,8 +29,8 @@ EOF
         -e ETCD_DATA_DIR=/var/lib/milvus/etcd \
         -e ETCD_CONFIG_PATH=/milvus/configs/embedEtcd.yaml \
         -e COMMON_STORAGETYPE=local \
-        -v $(pwd)/volumes/milvus:/var/lib/milvus \
-        -v $(pwd)/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml \
+        -v /home/hdd/dataset/milvus/volumes/milvus:/var/lib/milvus \
+        -v /home/hdd/dataset/milvus/embedEtcd.yaml:/milvus/configs/embedEtcd.yaml \
         -p 19530:19530 \
         -p 9091:9091 \
         -p 2379:2379 \
