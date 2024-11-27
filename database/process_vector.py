@@ -9,7 +9,7 @@ from llama_index.core import (
     VectorStoreIndex,
     Document,
 )
-from data.rgb_info import get_rgb_docs
+from data.rgb_info import get_rgb_docs,get_rgbintegration_docs
 from data.multihop_info import get_multihop_docs
 from utils.llm_env import EmbeddingEnv
 
@@ -77,10 +77,10 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print(args)
 
-    # llm = OllamaEnv('llama2:7b',
-    #                 chunk_size=512,
-    #                 chunk_overlap=20,
-    #                 )
+    llm = OllamaEnv('llama2:7b',
+                    chunk_size=512,
+                    chunk_overlap=20,
+                    )
 
     embed_model = EmbeddingEnv(
                  embed_name="BAAI/bge-large-en-v1.5",
@@ -94,6 +94,8 @@ if __name__ == '__main__':
     if args.dataset == 'rgb':
         rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
         docs = get_rgb_docs(data_file=rgb_data_path)
+    elif args.dataset == 'rgbintegration':
+        docs = get_rgbintegration_docs(data_file='/home/chency/NeutronRAG/external_corpus/simplequestion_rag/RGB/data/en_int.json')
     elif args.dataset == 'multihop':
         data_file = os.path.join(home_dir, 'rag-cache/data/multihop/dataset/corpus.json')
         docs = get_multihop_docs(data_file=data_file)
