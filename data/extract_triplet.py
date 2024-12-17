@@ -272,7 +272,7 @@ class OpenAIExtractor:
 
     def __init__(
         self,
-        config_path="/home/yuanh/rag-cache/Block-Attention/openai_config.json"
+        config_path="/home/yuanh/rag-cache/depattn/openai_config.json"
     ):
 
         # initial OpenAI configuration

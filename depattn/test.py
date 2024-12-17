@@ -10,8 +10,8 @@ from tqdm import tqdm
 
 MODEL_DIRS = [
     "/home/hdd/model/Meta-Llama-3-8B-Instruct",
-    "/home/yujy/rag-cache/Block-Attention/model/2024-11-15_18-46-09/checkpoint-40",
-    "/home/yujy/rag-cache/Block-Attention/model/2024-11-15_22-03-48/checkpoint-40",
+    "/home/yujy/rag-cache/depattn/model/2024-11-15_18-46-09/checkpoint-40",
+    "/home/yujy/rag-cache/depattn/model/2024-11-15_22-03-48/checkpoint-40",
     "/home/hdd/model/Meta-Llama-3-8B",
 ]
 

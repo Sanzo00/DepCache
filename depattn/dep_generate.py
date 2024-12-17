@@ -289,9 +289,9 @@ def build_block_past_key_values(
                                                         dep_edge=dep_edge,
                                                         node_order=node_order)
 
-        print_text(
-            f'block_{b_idx}: {torch.sum(attention_mask_inv).item()} {num_block * (num_block + 1) // 2}\n',
-            color='green')
+        # print_text(
+        #     f'block_{b_idx}: {torch.sum(attention_mask_inv).item()} {num_block * (num_block + 1) // 2}\n',
+        #     color='green')
         attention_mask = generate_attention_mask(
             attention_mask=attention_mask_inv)
 
@@ -334,6 +334,177 @@ def build_block_past_key_values(
     assert input_ids.size(1) == total_tokens - block_num_tokens[-1]
     return caches, input_ids
 
+@torch.no_grad()
+def build_block_past_key_values_new(
+        item, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM,
+        emb: LlamaRotaryEmbedding) -> Tuple[List[DynamicCache], torch.Tensor]:
+
+    input_ids_list = item['input_ids']
+    block_num_tokens = item['block_num_tokens']
+    block_node_orders = item['block_node_orders']
+    dep_edges = item['dep_edges']
+
+    # preamble, [graphs], query, generated
+    assert len(block_num_tokens) >= 4
+    assert len(dep_edges) == len(block_num_tokens[1:-2])
+    assert len(block_node_orders) == len(block_num_tokens[1:-2])
+
+    # block_input_ids = torch.tensor(data=block_input_ids, dtype=torch.int64)
+    # total_tokens = block_input_ids.size(-1)
+    total_tokens = len(input_ids_list)
+    assert total_tokens == sum(block_num_tokens)
+    block_token_offset = [0] + block_num_tokens
+    block_token_offset = np.cumsum(block_token_offset).tolist()
+    assert total_tokens == block_token_offset[-1]
+    # block_token_offset = block_token_offset[:-1] # last block is generate, ignore it
+    # block_num_tokens = block_num_tokens[:-1]
+
+    # print(block_token_offset)
+    caches: List[DynamicCache] = []
+    input_ids = None
+
+#先把系统提示词的KV Cache算出来，为了让之后的context都关注
+    preamble_token_num = block_num_tokens[0]
+    preamble_input_id = torch.tensor(input_ids_list[:preamble_token_num], dtype=torch.int64, device=model.device).unsqueeze(0)
+    preamble_attention_mask_inv = generate_full_attention(num_tokens=preamble_token_num)
+    preamble_attention_mask = generate_attention_mask(
+            attention_mask=preamble_attention_mask_inv)
+    preamble_output: CausalLMOutputWithPast = model(input_ids=preamble_input_id,
+                                               attention_mask=preamble_attention_mask,
+                                               use_cache=True,
+                                               past_key_values=DynamicCache(),
+                                               return_dict=True)
+
+    preamble_past_key_values = preamble_output.past_key_values
+    caches.append(preamble_past_key_values)
+    input_ids = preamble_input_id   
+
+
+ 
+
+
+    for b_idx, num_block in enumerate(
+            block_num_tokens[1:-2],1):  # ignore query and generate block
+        start_idx = block_token_offset[b_idx]
+        end_idx = block_token_offset[b_idx + 1]
+        assert end_idx - start_idx == num_block
+        block_input_ids = torch.tensor(
+            data=[input_ids_list[start_idx:end_idx]],
+            dtype=torch.int64,
+            device=model.device)
+        
+        input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
+
+        dep_edge = dep_edges[b_idx - 1]
+        node_order = block_node_orders[b_idx - 1]
+        attention_mask_inv = generate_dep_attention(num_tokens=num_block,
+                                                    dep_edge=dep_edge,
+                                                    node_order=node_order)
+        # combined_mask_inv = torch.zeros((preamble_token_num + num_block, preamble_token_num + num_block), dtype=torch.bool)
+        # combined_mask_inv[:preamble_token_num, :preamble_token_num] = preamble_attention_mask_inv
+        # combined_mask_inv[preamble_token_num:, preamble_token_num:] = attention_mask_inv
+        # combined_mask_inv[preamble_token_num:,:preamble_token_num] = 1
+        num_rows_attention_mask_inv = attention_mask_inv.size(0)
+        num_cols_attention_mask_inv = attention_mask_inv.size(1)
+        print(attention_mask_inv.shape)
+        num_rows_preamble = preamble_attention_mask_inv.size(0)
+        num_cols_preamble = preamble_attention_mask_inv.size(1)
+        extended_preamble_attention_mask_inv = torch.ones(
+            (num_rows_attention_mask_inv, num_cols_preamble), dtype=torch.bool, device=preamble_attention_mask_inv.device)
+        print(extended_preamble_attention_mask_inv.shape)
+        combined_attention_mask_inv = torch.cat(
+            (extended_preamble_attention_mask_inv, attention_mask_inv), dim=1)
+    
+
+
+        # print_text(
+        #     f'block_{b_idx}: {torch.sum(attention_mask_inv).item()} {num_block * (num_block + 1) // 2}\n',
+        #     color='green')
+        attention_mask = generate_attention_mask(
+            attention_mask=combined_attention_mask_inv)
+        
+         
+            
+
+        # print(attention_mask.device)
+        # print(block_input_ids.device)
+        print(f"attention_mask:{attention_mask.shape}")
+        print(block_input_ids[0].shape)
+        import copy
+        preamble_past_key_values_current = copy.deepcopy(preamble_past_key_values)
+        print(f"preamble:{preamble_past_key_values_current.key_cache[0].shape}")
+        print(f"preamble:{preamble_past_key_values.key_cache[0].shape}")
+        output: CausalLMOutputWithPast = model(input_ids=block_input_ids,
+                                               attention_mask=attention_mask,
+                                               use_cache=True,
+                                               past_key_values=preamble_past_key_values_current,
+                                               return_dict=True)
+
+        past_key_values = output.past_key_values
+
+        for i, layer_past in enumerate(past_key_values):
+            key, value = layer_past
+            print(f"Layer {i}:")
+            print(f"  Key shape: {key.shape}")
+            print(f"  Value shape: {value.shape}")
+        block_length = block_input_ids.size(1)
+
+
+        current_cache = DynamicCache()
+        for key in past_key_values.key_cache:
+            current_cache.key_cache.append(key[:, :, -block_length:, :])
+        for value in past_key_values.value_cache:
+            current_cache.value_cache.append(value[:, :, -block_length:, :])
+
+        # current_cache.key_cache = past_key_values.key_cache[:, :, -block_length:, :]
+        # current_cache.value_cache = past_key_values.value_cache[:, :, -block_length:, :]
+
+
+
+        # current_block_past_key_values = []
+        # for layer_past in past_key_values:
+        #     # 每个 layer_past 是一个二元组 (key, value)
+        #     key, value = layer_past
+
+        # # 只保留与当前 block 相关的部分
+        # # 假设 key 和 value 的维度是 [batch_size, num_heads, seq_length, head_dim]
+        # current_block_past_key_values.append((
+        #     key[:, :, -block_length:, :],  # 取最后 block_length 个 token
+        #     value[:, :, -block_length:, :]  # 同上
+        # ))
+        # current_block_past_key_values = tuple(current_block_past_key_values)
+        # # print(type(past_key_values))
+        if isinstance(current_cache, Tuple):
+            current_cache= DynamicCache.from_legacy_cache(current_cache)
+
+        # print(type(past_key_values))
+        # print(type(output))
+        # print(type(output.past_key_values))
+        # print(len(output.past_key_values))
+        # print(len(output.past_key_values[0]))
+        # print(type(output.past_key_values[0]))
+        # print(type(output.past_key_values[1]))
+
+        pkv = apply_pkv_rerotary_position_embeddings(pkv=current_cache,
+                                                     emb=emb)
+        caches.append(pkv)
+
+    b_idx += 1
+    assert b_idx == len(block_num_tokens) - 2
+    query_start_idx = block_token_offset[b_idx]
+    query_end_idx = block_token_offset[b_idx + 1]
+
+    response_input_ids = torch.tensor(
+        data=[input_ids_list[query_start_idx:query_end_idx]],
+        dtype=torch.int64,
+        device=model.device)
+    input_ids = torch.cat(tensors=[input_ids, response_input_ids], dim=-1)
+    print(input_ids.shape)
+    print(total_tokens - block_num_tokens[-1])
+    assert input_ids.size(1) == total_tokens - block_num_tokens[-1]
+    
+    return caches, input_ids
+
 
 @torch.no_grad()
 def block_generate(item, generation_config: GenerationConfig,
@@ -374,11 +545,26 @@ def parse_args() -> Args:
     parser.add_argument('--log_file', type=str, default='')
     args = parser.parse_args()
     if len(args.log_file) == 0:
-        from utils.base import get_date_now
-        args.log_file = f'{args.model_name}_{args.input_file}_{get_date_now()}'
-        args.log_file = './log/test_' + args.log_file.replace(
-            './', '').replace('/', '_').replace('.json', '') + '.json'
+        from utils.base import get_date_now, create_dir
+
+        assert args.model_name[-1] != '/'
+
+        if 'checkpoint' in args.model_name: 
+            model_name_short = args.model_name.split('/')[-2]
+        else:
+            model_name_short = args.model_name.split('/')[-1]
+        print(model_name_short)
+
+        assert args.input_file[-1] != '/'
+        input_file_short = args.input_file.split('/')[-1]
+
+        create_dir(f'./cache/{model_name_short}')
+
+        args.log_file = f'./cache/{model_name_short}/{input_file_short}_dep_{get_date_now()}'
+
         print(args.log_file)
+
+
     torch.cuda.set_device(args.device)
     return Args(model_name=args.model_name,
                 input_file=args.input_file,
@@ -386,7 +572,7 @@ def parse_args() -> Args:
                 device=args.device)
 
 
-def load_test_data(test_fp, tokenizer, max_length=2000):
+def load_test_data(test_fp, tokenizer, max_length=8000):
     dataset = get_dataset_dep(fp=test_fp,
                               tokenizer=tokenizer,
                               max_length=max_length,
@@ -417,14 +603,15 @@ def main():
         pretrained_model_name_or_path=args.model_name, use_fast=False)
 
     generation_config = GenerationConfig(do_sample=False,
-                                         temperature=1.0,
+                                         temperature=0,
                                          repetition_penalty=1.0,
                                          num_beams=1,
                                          eos_token_id=tokenizer.eos_token_id,
-                                         max_new_tokens=200,
+                                         max_new_tokens=20,
                                          stop_strings=[
                                              '<|im_end|>', "<|eot_id|>",
-                                             "<|end_of_text|>", "<|endoftext|>"
+                                             "<|end_of_text|>", "<|endoftext|>",
+                                             '</s>'
                                          ])
 
     # dataset = read_json(args.input_file)
@@ -449,11 +636,11 @@ def main():
         all_labels.append(label)
         if i % 50 == 0:
             print_text(f"{prompt}\n", color='yellow')
-        print_text(f"{generated}\n", color='green')
+        print_text(f"{generated}\n", color='blue')
         print_text(f"answer_{id}: {answer}\n", color='green')
         print_text(f"label_{id}: {label}\n", color='green')
         print_text(f"accuracy_{id}: {get_accuracy(all_labels)}\n",
-                   color='green')
+                   color='yellow')
 
         log_item.append({
             'id': id,

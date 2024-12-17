@@ -114,7 +114,7 @@ def semantic_pruning_triplets(question,
         time_triplet_embedding = -time.time()
         rel_embeddings = get_text_embeddings(triplets)
         time_triplet_embedding += time.time()
-        print(f"kg_embedding {time_triplet_embedding}")
+        print(f"kg_embedding cost {time_triplet_embedding:.3f}s")
 
     if len(rel_embeddings) == 1:
         rel_embeddings = np.array(rel_embeddings).reshape(1, -1)
@@ -129,13 +129,13 @@ def semantic_pruning_triplets(question,
 
     # print_text(f'similarity_cp {time_start_cp}\n', color='red')
 
-    time_start = -time.time()
+    time_sort_time = -time.time()
     all_rel_scores = [(rel, score)
                       for rel, score in zip(triplets, similarity.tolist())]
     sorted_all_rel_scores = sorted(all_rel_scores,
                                    key=lambda x: x[1],
                                    reverse=True)
-    time_start += time.time()
+    time_sort_time += time.time()
     # print_text(f"sorted cost {time_start}\n", color='red')
 
     return sorted_all_rel_scores[:topk]

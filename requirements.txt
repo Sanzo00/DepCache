@@ -4,7 +4,8 @@ pyvis==0.3.2
 pymilvus==2.3.6
 prettytable==3.10.0
 wikipedia==1.4.0
-transformers>=4.40.0
+transformers==4.46.2
+accelerate==0.28.0
 ollama==0.1.8
 
 # Torch with cuda support.
@@ -58,8 +59,8 @@ spacy==3.7.4
 # python -m spacy download en_core_web_sm
 
 # vllm enviroments
--r third_party/vllm/requirements-common.txt
--r third_party/vllm/requirements-cuda.txt
+# -r third_party/vllm/requirements-common.txt
+# -r third_party/vllm/requirements-cuda.txt
 
 llama-index-llms-vllm==0.1.8
 

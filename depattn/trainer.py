@@ -61,8 +61,8 @@ def _collator(features: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 def data_collator(features: List[Dict[str, Any]],
                   return_tensors: Optional[bool] = False) -> Dict[str, Any]:
-    for k in features[0]:
-        print(f"{k}: ", features[0][k].size())
+    # for k in features[0]:
+    #     print(f"{k}: ", features[0][k].size())
     if len(features) == 1:
         return features[0]
     return _collator(features=features)
@@ -136,14 +136,16 @@ if __name__ == '__main__':
                 max_length=data_args.max_length,
                 tokenizer=tokenizer,
                 train_prompt=data_args.train_prompt)
-            eval_dataset: Dataset = get_dataset_dep(
-                fp=data_args.train_fp,
-                max_length=data_args.max_length,
-                tokenizer=tokenizer,
-                train_prompt=data_args.train_prompt)
+            eval_dataset = train_dataset
+            # eval_dataset: Dataset = get_dataset_dep(
+            #     fp=data_args.train_fp,
+            #     max_length=data_args.max_length,
+            #     tokenizer=tokenizer,
+            #     train_prompt=data_args.train_prompt)
         else:
             raise NotImplementedError
 
+    print('load dataset is done!')
     model.train()
     trainer = Trainer(
         model=model,

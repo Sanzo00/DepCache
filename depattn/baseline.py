@@ -48,11 +48,11 @@ def llm_generate(prompt, model: LlamaForCausalLM,
     input_length = input_ids.size(-1)
 
     generation_config = GenerationConfig(do_sample=False,
-                                         temperature=1.0,
+                                         temperature=0,
                                          repetition_penalty=1.0,
                                          num_beams=1,
                                          eos_token_id=tokenizer.eos_token_id,
-                                         max_new_tokens=200,
+                                         max_new_tokens=20,
                                          stop_strings=[
                                              '<|im_end|>', "<|eot_id|>",
                                              "<|end_of_text|>", "<|endoftext|>"
@@ -62,39 +62,80 @@ def llm_generate(prompt, model: LlamaForCausalLM,
         generation_config=generation_config,
         use_cache=True,
         eos_token_id=[tokenizer.eos_token_id],
-        # tokenizer=tokenizer
+        tokenizer=tokenizer
     )
 
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
+from utils import get_accuracy, checkanswer
 
-def graphrag(data, log_file, model=None, tokenizer=None):
+import sys
+sys.path.append('.')
 
+from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query, qwen_preamble, qwen_query
+
+
+def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
+    if "llama" in model_name.lower():
+        preamble = llama_preamble
+        query = llama_query
+    elif "mistral" in model_name.lower():
+        preamble = mistral_preamble
+        query = mistral_query
+    elif "qwen" in model_name.lower():
+        preamble = qwen_preamble
+        query = qwen_query
+    else:
+        raise NotImplementedError
+    
+    from tqdm import tqdm
     all_labels = []
-    for item in data:
-        prompt = item['prompt']
+    data = []
+    for i, item in enumerate(tqdm(graphrag_data, total=len(graphrag_data))):
+        question = item['question']
+        context = item['context']
         answer = item['answer']
-        i = item['id']
+        # TODO(sanzo): remove this if
+        if 'context_str' not in item:
+            context_str = ''.join(
+            [''.join(kg_seqs) for kg_seqs in context])
+        else:
+            context_str = item['context_str']
+
+        knowledge_sequences_str = context_str
+
+        query_ = query.format(question=question)
+        prompt = preamble + knowledge_sequences_str + query_
 
         generate = llm_generate(prompt=prompt,
                                 model=model,
                                 tokenizer=tokenizer)
-
-        from utils import get_accuracy, checkanswer
+        
+        # answer = [answer]
         label = checkanswer(generate, answer)
         all_labels.append(label)
+        accuracy = get_accuracy(all_labels)
 
-        print_text(f'{prompt}\n', color='yellow')
-        print_text(f'{generate}\n', color='green')
-        print_text(f'answer_{i}: {answer}\n', color='blue')
-        print_text(f'label_{i}: {label}\n', color='blue')
+        # print_text(f'{prompt}\n', color='yellow')
+        # print_text(f'query_{i}: {query_}\n', color='blue')
+        print_text(f'question_{i}: {question}\n', color='yellow')
+        print_text(f'response_{i}: {generate}\n', color='green')
+        print_text(f'answer_{i}: {answer}\n', color='green')
+        print_text(f'label_{i}: {label}\n', color='red')
+        print_text(f'accuracy_{i}: {accuracy}\n', color='red')
 
+        item['preamble'] = preamble
+        item['query'] = query_
+        item['answer'] = answer
         item['generated'] = generate
         item['label'] = label
+        item['prompt'] = prompt
+        item['accuracy'] = accuracy
+        data.append(item)
+        save_to_json(file_path=log_file, data=data)
 
     accuracy = get_accuracy(all_labels)
     print_text(f"accuracy: {accuracy}\n")
-    save_to_json(file_path=log_file, data=data)
     return data
 
 
@@ -109,7 +150,7 @@ if __name__ == "__main__":
 
     parser.add_argument("--model",
                         type=str,
-                        default="/home/hdd/model/Meta-Llama-3-8B")
+                        default="/home/hdd/model/Meta-Llama-3-8B-Instruct")
     parser.add_argument('--device', type=int, default=0)
     parser.add_argument("--dataset", type=str, default="rgb")
     # parser.add_argument("--db", type=str, default=None)
@@ -119,22 +160,30 @@ if __name__ == "__main__":
                         help="number of entities")
     parser.add_argument("--limit",
                         type=int,
-                        default=10,
+                        default=30,
                         help='number of triples retrieved for each entity')
+    parser.add_argument("--pruning",
+                        type=int,
+                        default=-1,
+                        help='number of triples retrieved for each entity')
+    
     args = parser.parse_args()
 
     print(args)
     torch.cuda.set_device(args.device)
-
     model, tokenizer = load_llm(args.model)
     model_name = args.model.split('/')[-1]
 
-    from utils import file_exist, read_json, save_to_json
-    data_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent}_limit{args.limit}.json'
-    assert file_exist(data_file)
+    from utils import file_exist, read_json, save_to_json, get_date_now, create_dir
+    create_dir(f'./cache/{model_name}')
+    if args.pruning > 0:
+        data_file = f'./cache/{args.dataset}_ent{args.ent}_pruning{args.pruning}.json'
+        log_file = f'./cache/{model_name}/{args.dataset}_ent{args.ent}_pruning{args.pruning}_baseline_{get_date_now()}.json'
+    else:
+        data_file = f'./cache/{args.dataset}_ent{args.ent}_limit{args.limit}.json'
+        log_file = f'./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json'
+    assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
     print(f"load from {data_file}")
 
-    log_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent}_limit{args.limit}_{model_name}.json'
-
-    data = graphrag(data, log_file, model=model, tokenizer=tokenizer)
+    data = graphrag(data, model_name, log_file, model=model, tokenizer=tokenizer)
