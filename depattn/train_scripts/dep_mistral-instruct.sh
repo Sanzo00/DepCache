@@ -1,4 +1,4 @@
-PROJECT_DIR="$HOME/rag-cache/Block-Attention"
+PROJECT_DIR="$HOME/rag-cache/depattn"
 
 DS_CONFIG="${PROJECT_DIR}/configs/deepspeed_stage3.json"
 
@@ -19,13 +19,13 @@ EVAL_FP="./cache/Mistral-7B-Instruct-v0.3/tqa_ent10_limit10-60.json_0-6000"
 
 SAVE_DIR="model/"
 
-# /home/lipz/rag-cache/Block-Attention/cache/Mistral-7B-Instruct-v0.3/tqa_ent10_pruning6000_gpt.json_0-6000
+# /home/lipz/rag-cache/depattn/cache/Mistral-7B-Instruct-v0.3/tqa_ent10_pruning6000_gpt.json_0-6000
   # --eval_steps 5 \
   # --logging_steps=1 \
   # --save_steps 15 \
   # --save_total_limit 3 \
 
-deepspeed --num_gpus 2  trainer.py \
+deepspeed --include localhost:1,2  trainer.py \
   --model_name $MODEL_NAME \
   --model_log_name $MODEL_LOG_NAME \
   --train_fp $TRAIN_FP \

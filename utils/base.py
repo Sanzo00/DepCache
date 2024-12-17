@@ -47,7 +47,7 @@ def isfile(path):
 
 def create_dir(path=None):
     if path and not file_exist(path):
-        os.makedirs(path)
+        os.makedirs(path,exist_ok=True)
 
 
 def parse_num(filename, mode, type=float, num=1, start=False):

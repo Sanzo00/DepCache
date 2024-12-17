@@ -25,7 +25,7 @@ SAVE_DIR="model/"
 # --save_steps 15 \
 # --save_total_limit 3 \
 
-deepspeed --num_gpus 1 trainer.py \
+deepspeed --include localhost:1 trainer.py \
   --model_name $MODEL_NAME \
   --model_log_name $MODEL_LOG_NAME \
   --train_fp $TRAIN_FP \

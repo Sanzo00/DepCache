@@ -13,23 +13,28 @@ MODEL_LOG_NAME="Meta-Llama-3-8B-Instruct"
 # TRAIN_FP="./cache/rgb/train.json"
 # EVAL_FP="./cache/rgb/train.json"
 
-TRAIN_FP="./cache/tqa/all.json"
-EVAL_FP="./cache/tqa/all.json"
+# TRAIN_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000"
+# EVAL_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000"
+
+TRAIN_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000_known"
+EVAL_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000_known"
+
 
 SAVE_DIR="model/"
 
+# --eval_steps 5 \
+# --logging_steps=1 \
+# --save_steps 15 \
+# --save_total_limit 3 \
 
-  # --eval_steps 5 \
-  # --logging_steps=1 \
-  # --save_steps 15 \
-  # --save_total_limit 3 \
 
-deepspeed --num_gpus 4 trainer.py \
+deepspeed  --include localhost:1,2 trainer.py \
   --model_name $MODEL_NAME \
   --model_log_name $MODEL_LOG_NAME \
   --train_fp $TRAIN_FP \
   --eval_fp $EVAL_FP \
   --train_method "dep" \
+  --max_length 102400 \
   --train_prompt \
   --dataloader_num_workers 1 \
   --dataloader_prefetch_factor 32 \
@@ -37,7 +42,7 @@ deepspeed --num_gpus 4 trainer.py \
   --do_eval \
   --per_device_train_batch_size 1 \
   --per_device_eval_batch_size 1 \
-  --gradient_accumulation_steps 8 \
+  --gradient_accumulation_steps 32 \
   --learning_rate 2e-5 \
   --max_grad_norm 1.0 \
   --weight_decay 0.0 \

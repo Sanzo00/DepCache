@@ -2,22 +2,24 @@
 import argparse
 import logging
 import random  # noqa
+from chatgpt import ChatGPT
 from data.rgb_info import get_rgb_questions_answer
+from data.multihop_info import get_multihop_questions_answer,get_multihop_infer_questions_answer
 from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
 from utils import get_accuracy, checkanswer
-
-from chatgpt import ChatGPT
 from sklearn.model_selection import train_test_split
-
+from utils import file_exist, read_json, save_to_json, create_dir
+from tqdm import tqdm
 
 def retrieve(question,
              db: NebulaDB,
              entities_db: EntitiesDB,
-             limit=10,
+             limit=30,
+             pruning=30,
              depth=2,
-             entnum=20):
+             entnum=10):
 
     # retrieve_extract_entities
     q_embeddings = entities_db.get_embedding(question)
@@ -49,6 +51,25 @@ def retrieve(question,
     # print_text(f"knowledge_sequences: {len(knowledge_sequences)}\n",
     #             color='red')
 
+    from utils.pruning import semantic_pruning_triplets
+
+    print([len(x) for x in knowledge_sequences])
+
+    if pruning > 0:
+        knowledge_sequences_pruning = []
+        for kg_seqs in knowledge_sequences:
+            sorted_all_rel_scores = semantic_pruning_triplets(question,
+                                kg_seqs,
+                                rel_embeddings=None,
+                                topk=pruning)
+            
+            kg_seqs = [rel for rel, _ in sorted_all_rel_scores]
+            knowledge_sequences_pruning.append(kg_seqs)
+
+        print([len(x) for x in knowledge_sequences_pruning])
+
+        knowledge_sequences = knowledge_sequences_pruning
+
     return knowledge_sequences
 
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
@@ -68,59 +89,62 @@ def retrieve(question,
 # Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
 ##################################
 
-
-def graphrag(dataset='rgb', db=None, ent_num=10, limit=10, unknown=False):
-
+def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, shuffle=False):
     # from utils.llm_env import OllamaEnv
-    from utils import create_dir
-    create_dir(f'./cache/{dataset}')
-    log_file = f'./cache/{dataset}/{dataset}_ent{ent_num}_limit{limit}.json'
-    from utils import file_exist, read_json, save_to_json
+    # create_dir(f'./cache/{dataset}')
+    if pruning > 0:
+        log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
+    else:
+        log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
+
+    if shuffle:
+        log_file += '_shuffle'
+
     save_log_file = log_file
 
     data = []
-    all_labels = []
 
     if file_exist(log_file):
         data = read_json(file_path=log_file)
-        all_labels = [item['label'] for item in data]
         print(f"load from {log_file}")
-
-    preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
-
-    query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
 
     proccessed_question = set([item['question'] for item in data])
     print(f"already process {len(proccessed_question)} question")
 
     if dataset == 'rgb':
         questions, answers = get_rgb_questions_answer()
+    elif dataset == 'rgb2':
+        questions, answers = get_rgb_questions_answer()
     elif dataset == 'tqa':
         from data.tqa_info import get_tqa_train_instances
-        questions, answers, _ = get_tqa_train_instances(num_samples=6000)
-
-        # 手动指定处理的文档范围，用于并行生成（TODO：后续可以改成一个参数）
-        # questions = questions[5200:5400]
-        # answers = answers[5200:5400]
-        # save_log_file += '_5200-5400'
+        questions, answers, _ = get_tqa_train_instances(num_samples=10000)
+    elif dataset == "multihop":
+        questions,answers = get_multihop_infer_questions_answer()
     else:
         raise NotImplementedError(f"dataset {dataset}")
+    
+    if shuffle:
+        random_indices = list(range(len(questions)))
+        import random
+        random.shuffle(random_indices)
+        questions = [questions[i] for i in random_indices]
+        answers = [answers[i] for i in random_indices]
+
+    # 手动指定处理的文档范围，用于并行生成（TODO：后续可以改成一个参数）
+    # questions = questions[5200:5400]
+    # answers = answers[5200:5400]
+    # save_log_file += '_5200-5400'
 
     graph_db = NebulaDB(db)
-
-    # questions, answers = questions[:5], answers[:5]
-
+    if num > 0:
+        questions, answers = questions[:num], answers[:num]
     entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
                                          entities=graph_db.entities,
+                                         device="cuda:1",
                                          overwrite=False)
-    # data = []
-    gpt = ChatGPT()
-
-    from tqdm import tqdm
 
     for i, (question, answer) in enumerate(
             tqdm(zip(questions, answers), total=len(questions))):
-        # for i, (question, answer) in enumerate(zip(questions, answers)):
         if question in proccessed_question:
             continue
         proccessed_question.add(question)
@@ -128,119 +152,59 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=10, unknown=False):
                                        graph_db,
                                        entities_db,
                                        entnum=ent_num,
-                                       limit=limit)
+                                       limit=limit,
+                                       pruning=pruning)
         knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
                                for kg_seqs in knowledge_sequences]
 
         for kg_idx, kg_seqs in enumerate(knowledge_sequences):
-            # kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace('-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
-            # contexts.append(kg_seqs)
             print(f'kg {kg_idx} has {len(kg_seqs)} seqs')
-            # print(kg_seqs)
-            # print()
-
-        # prompt, generated = items[i]["prompt"], items[i]["generated"]
 
         knowledge_sequences_str = ''.join(
             [''.join(kg_seqs) for kg_seqs in knowledge_sequences])
 
-        query_ = query.format(question=question)
-        prompt = preamble + knowledge_sequences_str + query_
-
-        generate = gpt.chat(prompt)
-
-        answer = [answer]
-        label = checkanswer(generate, answer)
-        all_labels.append(label)
-
-        # print_text(f'{prompt}\n', color='yellow')
-        print_text(f'{generate}\n', color='green')
-        print_text(f'answer_{i}: {answer}\n', color='blue')
-        print_text(f'label_{i}: {label}\n', color='blue')
-        print_text(f'accuracy_{i}: {get_accuracy(all_labels)}\n', color='blue')
-        print_text(f'question_{i}: {question}\n', color='blue')
-        print_text(f'query_{i}: {query_}\n', color='blue')
-
         data.append({
             "id": i,
-            "preamble": preamble,
             "context": knowledge_sequences,
-            "query": query_,
+            "context_str": knowledge_sequences_str,
             "question": question,
             "answer": answer,
-            "generated": generate,
-            "label": label,
-            "prompt": prompt,
+
         })
-        # prompt = format_llama_instruct_prompt(contexts, question)
-        # print_text(prompt, color='yellow')
         save_to_json(file_path=save_log_file, data=data)
-    accuracy = get_accuracy(all_labels)
-    print_text(f"accuracy: {accuracy}\n")
-
-    unknown_count = 0
-    for i, item in enumerate(data):
-        # print(len(item['label']))
-        # if len(item['label']) > 1:
-        if 'Insufficient Information' in item['generated']:
-            print(i, item['generated'])
-            unknown_count += 1
-    print(f'total unknown answer is {unknown_count}')
-
-    if not unknown:
-        data = [
-            item for item in data
-            if 'Insufficient Information' not in item['generated']
-        ]
-        print(f'after filter the unknown answer last {len(data)} question.')
-
     return data
 
 
-def split_train_test(data, data_path):
-    print(f"data has {len(data)} items.")
-    from utils import create_dir, save_to_json
-    create_dir(data_path)
-    train_data, test_data = train_test_split(data,
-                                             test_size=0.4,
-                                             random_state=2000)
-    print(f"train samples: {len(train_data)}",
-          [item['id'] for item in train_data][:10])
-    print(f"test samples: {len(test_data)}",
-          [item['id'] for item in test_data][:10])
-    save_to_json(file_path=f'{data_path}/all.json', data=data)
-    save_to_json(file_path=f'{data_path}/train.json', data=train_data)
-    save_to_json(file_path=f'{data_path}/test.json', data=test_data)
-    return train_data, test_data
-
-
 if __name__ == "__main__":
-
     parser = argparse.ArgumentParser()
-
-    logging.basicConfig(
-        level=logging.INFO,
-        format=
-        "%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s")
-
-    parser.add_argument("--model", type=str, default="llama2:13b")
     parser.add_argument("--dataset", type=str, default="rgb")
     parser.add_argument("--db", type=str, default=None)
+    parser.add_argument("--num", type=int, default=-1)
+    parser.add_argument("--shuffle", action="store_true")
     parser.add_argument("--ent",
                         type=int,
                         default=10,
                         help="number of entities")
     parser.add_argument("--limit",
                         type=int,
-                        default=10,
+                        default=1000000,
                         help='number of triples retrieved for each entity')
+    
+    parser.add_argument("--pruning",
+                        type=int,
+                        default=-1)
     args = parser.parse_args()
+
+    ##### usage
+    ### 不加pruning
+    # python graphrag.py --dataset rgb --limit 30 --num 5
+
+    ### 加pruning
+    # python graphrag.py --dataset rgb --pruning 30 --num 5
+
 
     if args.db is None:
         args.db = args.dataset
 
     print(args)
-
-    data = graphrag(dataset=args.dataset, db=args.db, ent_num=10, limit=10)
-    train_data, test_data = split_train_test(
-        data, data_path=f'./cache/{args.dataset}')
+    graphrag(dataset=args.dataset, db=args.db, ent_num=args.ent, limit=args.limit, pruning=args.pruning, num=args.num, shuffle=args.shuffle)
