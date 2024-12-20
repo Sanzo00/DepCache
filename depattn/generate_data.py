@@ -8,16 +8,26 @@ from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
 from utils import get_accuracy, checkanswer
-
+from utils import create_dir, save_to_json
 from chatgpt import ChatGPT
 from sklearn.model_selection import train_test_split
 
-from utils import file_exist, read_json, save_to_json, create_dir
+from utils import file_exist, read_json
 from tqdm import tqdm
-import sys
+# import sys
+# sys.path.append('.')
+from prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+    gpt_preamble,
+    gpt_query,
+)
 
-sys.path.append('.')
-from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query,qwen_preamble,qwen_query
+# from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query,qwen_preamble,qwen_query
 
 
 def retrieve(question,
@@ -62,23 +72,14 @@ def retrieve(question,
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
 
 
-##################################
-# <|begin_of_text|><|start_header_id|>system<|end_header_id|>
-
-# You are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.
-# - Title: Tengiz Zamtaradze
-# Tengiz Zamtaradze( born Tbilisi, 2 January 1998) is a Georgian rugby union player.He plays as Hooker for Lelo Saracens in the Did 10.Played 2017 and 2018 U20 World Rugby Championships.He was called into the Georgia U20 squad for 2017 World Rugby Under 20 Championship.
-# - Title: Jens Christian Berg
-# Jens Christian Berg( 23 September 1775 – 4 June 1852) was a Norwegian lawyer and historian.
-# <|eot_id|><|start_header_id|>user<|end_header_id|>
-
-# Please write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant).
-# Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
-##################################
-
-
-def graphrag(start:int,end:int,model="llama", dataset='rgb', ent_num=10, limit=10, pruning=30):
-
+def graphrag(model="llama",
+             dataset='rgb',
+             ent_num=10,
+             limit=10,
+             pruning=30,
+             start=0,
+             end=-1):
+    create_dir(f'./cache/{model}')
     if pruning > 0:
         graphrag_data_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
         log_file = f'./cache/{model}/{dataset}_ent{ent_num}_pruning{pruning}_gpt.json'
@@ -86,14 +87,18 @@ def graphrag(start:int,end:int,model="llama", dataset='rgb', ent_num=10, limit=1
         graphrag_data_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
         log_file = f'./cache/{model}/{dataset}_ent{ent_num}_limit{limit}_gpt.json'
     assert file_exist(graphrag_data_file)
+
+    print('graphrag_data:', graphrag_data_file)
+
     graphrag_data = read_json(graphrag_data_file)
 
     if end == -1:
         end = len(graphrag_data)
 
-    # 手动指定处理的文档范围，用于并行生成（TODO：后续可以改成一个参数）
     log_file += f'_{start}-{end}'
-    
+
+    print('save_log_file:', log_file)
+
     graphrag_data = graphrag_data[start:end]
 
     data = []
@@ -113,13 +118,14 @@ def graphrag(start:int,end:int,model="llama", dataset='rgb', ent_num=10, limit=1
     elif "qwen" in model_name.lower():
         preamble = qwen_preamble
         query = qwen_query
+    elif "gpt" in model_name.lower():
+        preamble = gpt_preamble
+        query = gpt_query
     else:
         raise NotImplementedError
 
     proccessed_question = set([item['question'] for item in data])
     print(f"already process {len(proccessed_question)} question")
-
-
 
     gpt = ChatGPT()
     # print_text(f'answer_{i}: {answer}\n', color='blue')
@@ -161,19 +167,23 @@ def graphrag(start:int,end:int,model="llama", dataset='rgb', ent_num=10, limit=1
         except Exception as e:
             print(f"Error generating response for question '{question}': {e}")
             continue  # 跳过当前循环，继续处理下一个问题
-        
-        # answer = [answer]
+
+        if isinstance(answer[0], str):
+            answer = [answer]
+
         # print(answer)
         label = checkanswer(generate, answer)
         all_labels.append(label)
         accuracy = get_accuracy(all_labels)
 
-        # print_text(f'{prompt}\n', color='yellow')
-        print_text(f'question_{i}: {question}\n', color='blue')
-        print_text(f'query_{i}: {query_}\n', color='blue')
-        print_text(f'{generate}\n', color='green')
+        if i % 200 == 0:
+            print_text(f'{prompt}\n', color='yellow')
+        # print_text(f'question_{i}: {question}\n', color='blue')
+        # print_text(f'query_{i}: {query_}\n', color='blue')
+        print_text(f'response_{i}: {generate}\n', color='green')
+        print_text(f'answer_{i}: {answer}\n', color='blue')
         print_text(f'label_{i}: {label}\n', color='blue')
-        print_text(f'accuracy_{i}: {accuracy}\n', color='green')
+        print_text(f'accuracy_{i}: {accuracy}\n', color='red')
 
         item['preamble'] = preamble
         item['query'] = query_
@@ -193,7 +203,6 @@ def graphrag(start:int,end:int,model="llama", dataset='rgb', ent_num=10, limit=1
 
 def split_train_test(model_name: str, data, data_path):
     print(f"data has {len(data)} items.")
-    from utils import create_dir, save_to_json
     create_dir(data_path)
     train_data, test_data = train_test_split(data,
                                              test_size=0.4,
@@ -232,18 +241,16 @@ if __name__ == "__main__":
                         type=int,
                         default=-1,
                         help='number of triples retrieved for each entity')
-    
+
     parser.add_argument("--start",
                         type=int,
                         default=0,
-                        help="number of beginning of dataset"
-                        )
-    
+                        help="number of beginning of dataset")
+
     parser.add_argument("--end",
                         type=int,
                         default=-1,
-                        help="number of ending of dataset"
-                        )
+                        help="number of ending of dataset")
     args = parser.parse_args()
 
     if args.db is None:

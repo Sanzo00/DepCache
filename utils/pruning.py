@@ -13,6 +13,97 @@ import cupy as cp
 embed_model = None
 
 
+class Pruning:
+
+    def __init__(self,
+                 model='BAAI/bge-small-en-v1.5',
+                 device=0,
+                 batch_size=10,
+                 embed_model=None,
+                 step=100):
+        self.step = step
+        if embed_model is not None:
+            self.embed_model = embed_model
+        else:
+            self.embed_model = EmbeddingEnv(embed_name=model,
+                                            embed_batch_size=batch_size,
+                                            device=f"cuda:{device}")
+
+    def get_text_embedding(self, text):
+        embedding = self.embed_model.get_embedding(text)
+        return embedding
+
+    def get_text_embeddings(self, texts):
+        all_embeddings = []
+        n_text = len(texts)
+        for start in range(0, n_text, self.step):
+            input_texts = texts[start:min(start + self.step, n_text)]
+            embeddings = self.embed_model.get_embeddings(input_texts)
+            all_embeddings += embeddings
+        return all_embeddings
+
+    def cosine_similarity_cp(
+        self,
+        embeddings1,
+        embeddings2,
+    ) -> float:
+        # with cp.cuda.Device(0):
+        #     arr1 = cp.array([1, 2, 3])
+        #     print(cp.cuda.runtime.getDevice())  # 输出 0
+        embeddings1_gpu = cp.asarray(embeddings1)
+        embeddings2_gpu = cp.asarray(embeddings2)
+
+        product = cp.dot(embeddings1_gpu, embeddings2_gpu.T)
+
+        norm1 = cp.linalg.norm(embeddings1_gpu, axis=1, keepdims=True)
+        norm2 = cp.linalg.norm(embeddings2_gpu, axis=1, keepdims=True)
+
+        norm_product = cp.dot(norm1, norm2.T)
+
+        cosine_similarities = product / norm_product
+
+        return cp.asnumpy(cosine_similarities)
+
+    def semantic_pruning_triplets(self,
+                                  question,
+                                  triplets,
+                                  rel_embeddings=None,
+                                  topk=30):
+        time_query = -time.time()
+        question_embed = np.array(self.get_text_embedding(question)).reshape(
+            1, -1)
+        time_query += time.time()
+        # print(f"query_embedding {time_query}")
+
+        if rel_embeddings is None:
+            time_triplet_embedding = -time.time()
+            rel_embeddings = self.get_text_embeddings(triplets)
+            time_triplet_embedding += time.time()
+            print(f"kg_embedding cost {time_triplet_embedding:.3f}s")
+
+        if len(rel_embeddings) == 1:
+            rel_embeddings = np.array(rel_embeddings).reshape(1, -1)
+        else:
+            rel_embeddings = np.array(rel_embeddings)
+
+        time_start_cp = -time.time()
+        similarity_cp = self.cosine_similarity_cp(question_embed,
+                                                  rel_embeddings)[0]
+        time_start_cp += time.time()
+        similarity = similarity_cp
+
+        time_sort_time = -time.time()
+        all_rel_scores = [(rel, score)
+                          for rel, score in zip(triplets, similarity.tolist())]
+        sorted_all_rel_scores = sorted(all_rel_scores,
+                                       key=lambda x: x[1],
+                                       reverse=True)
+        time_sort_time += time.time()
+        # print_text(f"sorted cost {time_start}\n", color='red')
+
+        return sorted_all_rel_scores[:topk]
+
+
 def calculate_tfidf_cosine_similarity(sentence1, sentence2):
     sentences = [sentence1, sentence2]
     vectorizer = TfidfVectorizer()
@@ -44,11 +135,12 @@ def get_text_embedding(text):
     return embedding
 
 
-def get_text_embeddings(texts, step=400):
+def get_text_embeddings(texts, step=400, device=0):
     global embed_model
     if not embed_model:
         embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
-                                   embed_batch_size=step)
+                                   embed_batch_size=step,
+                                   device=f'cuda:{device}')
         print_text('create embed_model\n', color='red')
 
     all_embeddings = []
@@ -104,7 +196,8 @@ def cosine_similarity_cp(
 def semantic_pruning_triplets(question,
                               triplets,
                               rel_embeddings=None,
-                              topk=30):
+                              topk=30,
+                              device=0):
     time_query = -time.time()
     question_embed = np.array(get_text_embedding(question)).reshape(1, -1)
     time_query += time.time()
@@ -112,7 +205,7 @@ def semantic_pruning_triplets(question,
 
     if rel_embeddings is None:
         time_triplet_embedding = -time.time()
-        rel_embeddings = get_text_embeddings(triplets)
+        rel_embeddings = get_text_embeddings(triplets, device)
         time_triplet_embedding += time.time()
         print(f"kg_embedding cost {time_triplet_embedding:.3f}s")
 

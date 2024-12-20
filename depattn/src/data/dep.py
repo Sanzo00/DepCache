@@ -4,7 +4,7 @@ import sys  # noqa
 import numpy as np
 from tqdm import tqdm  # noqa
 from dataclasses import dataclass  # noqa
-from multiprocessing import Pool, Manager
+from multiprocessing import Pool
 import multiprocessing
 import time
 import torch
@@ -14,14 +14,16 @@ from torch.utils.data import Dataset
 from transformers import AutoTokenizer, PreTrainedTokenizer  # noqa
 
 from typing import Dict, List, Optional, Literal, TypedDict  # noqa
-from llama_index.core.utils import print_text
+# from llama_index.core.utils import print_text
 import networkx as nx
+
+
 # import torch
 # from typing import Union, List
 # torch.set_printoptions(profile="full")
 def make_dep_attention_for_llama3(
         ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
-    prompt = ins['prompt']
+    # prompt = ins['prompt']
     # print_text(f'{prompt}\n', color='yellow')
     block_input_ids = ins['input_ids']
     block_num_tokens = ins['block_num_tokens']
@@ -64,9 +66,9 @@ def make_dep_attention_for_llama3(
     # (query + generated) mask
     last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
 
-    query_generated_tokens = block_input_ids[-last_num_tokens:]
-    query_generated_tokens_str = tokenizer.decode(
-        token_ids=query_generated_tokens)
+    # query_generated_tokens = block_input_ids[-last_num_tokens:]
+    # query_generated_tokens_str = tokenizer.decode(
+    #     token_ids=query_generated_tokens)
     # print("query_and_generated:")
     # print_text(f"{query_generated_tokens_str}\n", color='green')
 
@@ -86,9 +88,10 @@ def make_dep_attention_for_llama3(
         value=torch.finfo(torch.bfloat16).min)
     return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
+
 def make_dep_attention_for_llama3_new(
         ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
-    prompt = ins['prompt']
+    # prompt = ins['prompt']
     # print_text(f'{prompt}\n', color='yellow')
     block_input_ids = ins['input_ids']
     block_num_tokens = ins['block_num_tokens']
@@ -131,9 +134,9 @@ def make_dep_attention_for_llama3_new(
     # (query + generated) mask
     last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
 
-    query_generated_tokens = block_input_ids[-last_num_tokens:]
-    query_generated_tokens_str = tokenizer.decode(
-        token_ids=query_generated_tokens)
+    # query_generated_tokens = block_input_ids[-last_num_tokens:]
+    # query_generated_tokens_str = tokenizer.decode(
+    #     token_ids=query_generated_tokens)
     # print("query_and_generated:")
     # print_text(f"{query_generated_tokens_str}\n", color='green')
 
@@ -147,21 +150,24 @@ def make_dep_attention_for_llama3_new(
     attention_mask[-last_num_tokens:, :total_tokens - last_num_tokens] = 1
     # 让preamble被后面的每个block关注
 
-    attention_mask[preamble_num_tokens:total_tokens - last_num_tokens,:preamble_num_tokens] = 1
+    attention_mask[preamble_num_tokens:total_tokens -
+                   last_num_tokens, :preamble_num_tokens] = 1
 
     #断言检查生成的掩码矩阵，循环检查每一个block(block内部没有验证，因为block内部也有注意力挖空的部分) 下三角除了自己和preamble是1，其他都是0
     block_token_offset = [0] + block_num_tokens
     block_token_offset = np.cumsum(block_token_offset).tolist()
-    for b_idx, num_block in enumerate(block_num_tokens[1:-2],1):
+    for b_idx, num_block in enumerate(block_num_tokens[1:-2], 1):
         start_idx = block_token_offset[b_idx]
         end_idx = block_token_offset[b_idx + 1]
         block_mask = attention_mask[start_idx:end_idx, start_idx:end_idx]
         print('start verify ...')
         # assert torch.all(block_mask == 1)
         print('pass self')
-        assert torch.all(attention_mask[start_idx:end_idx, :preamble_num_tokens] == 1)
+        assert torch.all(
+            attention_mask[start_idx:end_idx, :preamble_num_tokens] == 1)
         print('pass preamble')
-        assert torch.all(attention_mask[start_idx:end_idx, preamble_num_tokens:start_idx] == 0) 
+        assert torch.all(attention_mask[start_idx:end_idx,
+                                        preamble_num_tokens:start_idx] == 0)
         print('pass dep')
 
     attention_mask = attention_mask.to(dtype=torch.bfloat16)
@@ -295,19 +301,17 @@ class DepAttentionRawDataset:
         answer = item['answer']
         generated = item['generated']
 
-        if self.tokenizer.special_tokens_map['eos_token'] == '</s>':
-            generated += '</s>'
-        elif self.tokenizer.special_tokens_map['eos_token'] == '<|eot_id|>':
-            generated += '<|eot_id|>'
+        if 'eos_token' in self.tokenizer.special_tokens_map:
+            eos_token = self.tokenizer.special_tokens_map['eos_token']
 
-        # if not generated.endswith('<|eot_id|>'):
-        #     generated += '<|eot_id|>'
+            if not generated.endswith(eos_token):
+                generated += eos_token
 
         block_num_tokens = []
         dep_edges = []
         block_node_orders = []
         sys_input_ids = self.tokenizer.encode(preamble,
-                                                add_special_tokens=False)
+                                              add_special_tokens=False)
         block_num_tokens.append(len(sys_input_ids))
 
         # 计算每个子图的每个kg sequence的token
@@ -327,13 +331,11 @@ class DepAttentionRawDataset:
 
             dfs_order_input_ids = subgraph_trie.dfs_order_input_ids()
 
-            subgraph_input_ids_num = sum(
-                len(x) for x in subgraph_input_ids)
+            subgraph_input_ids_num = sum(len(x) for x in subgraph_input_ids)
             assert subgraph_input_ids_num >= len(dfs_order_input_ids)
             context_dfs_input_ids.extend(dfs_order_input_ids)
             block_num_tokens.append(len(dfs_order_input_ids))
 
-            
             # 计算子图的反向传递闭包，用于后续计算每个子图的attention mask
             dep_cost = -time.time()
             dep_edges.append(subgraph_trie.dep_edge())
@@ -342,7 +344,7 @@ class DepAttentionRawDataset:
 
             # 记录每个子图dfs序列，用于后续计算子图的attention mask
             block_node_orders.append(subgraph_trie.dfs_order())
-        
+
         # def process_subgraphs_in_parallel(context_input_ids):
         # with Pool(processes=20) as pool:  # 根据CPU核数调整processes数量
         #     results = pool.map(DepAttentionRawDataset.process_subgraph, context_input_ids)
@@ -353,13 +355,12 @@ class DepAttentionRawDataset:
         #     dep_edges.append(dep_edge)
         #     block_node_orders.append(block_node_order)
 
-
         query_input_ids = self.tokenizer.encode(query,
                                                 add_special_tokens=False)
         block_num_tokens.append(len(query_input_ids))
 
         ans_input_ids = self.tokenizer.encode(generated,
-                                                add_special_tokens=False)
+                                              add_special_tokens=False)
         block_num_tokens.append(len(ans_input_ids))
 
         # input_ids = sys_input_ids + query_input_ids + ans_input_ids
@@ -374,7 +375,7 @@ class DepAttentionRawDataset:
         # print_text(f'{dep_prompt}\n', color='yellow')
 
         assert sum(block_num_tokens) == len(input_ids)
-        
+
         all_time += time.time()
         # print(f'all_time: {all_time:.3f}')
 
@@ -403,8 +404,7 @@ class DepAttentionRawDataset:
             "dep_edges": dep_edges,
             "block_node_orders": block_node_orders,
         }
-    
-    
+
     def check_parall_process_data(self):
         self.raw_dataset.clear()
 
@@ -430,13 +430,11 @@ class DepAttentionRawDataset:
         for item in results:
             items.append(item)
 
-
         check_items = []
 
         for item in data:
             ret = self.process_one_data(item)
             check_items.append(ret)
-
 
         for itema, itemb in zip(items, check_items):
             assert itema['id'] == itemb['id']
@@ -453,7 +451,6 @@ class DepAttentionRawDataset:
             print('input_ids, A:', itema['input_ids'][:3])
             print('input_ids, B:', itemb['input_ids'][:3])
 
-
             print('dep_edges, A:', itema['dep_edges'][:3])
             print('dep_edges, B:', itemb['dep_edges'][:3])
 
@@ -462,8 +459,7 @@ class DepAttentionRawDataset:
 
             print('answers, A:', itema['answers'][:3])
             print('answers, B:', itemb['answers'][:3])
-    
-    
+
     def load_dataset(self):
         # self.check_parall_process_data()
         from utils import get_date_now
@@ -478,7 +474,7 @@ class DepAttentionRawDataset:
         cpu_count = multiprocessing.cpu_count()
         cpu_count = max(cpu_count - 5, 1)
         # print('cpu_count', cpu_count)
-        
+
         # with Pool(processes=75) as pool:
         #     # 使用 imap_unordered 实现进度显示 imap_unordered
         #     for result in tqdm(pool.imap(self.process_one_data, data), total=len(data)):
@@ -538,7 +534,6 @@ class DepAttentionRawDataset:
         #         context_dfs_input_ids.extend(dfs_order_input_ids)
         #         block_num_tokens.append(len(dfs_order_input_ids))
 
-                
         #         # 计算子图的反向传递闭包，用于后续计算每个子图的attention mask
         #         dep_cost = -time.time()
         #         dep_edges.append(subgraph_trie.dep_edge())
@@ -547,7 +542,7 @@ class DepAttentionRawDataset:
 
         #         # 记录每个子图dfs序列，用于后续计算子图的attention mask
         #         block_node_orders.append(subgraph_trie.dfs_order())
-            
+
         #     # def process_subgraphs_in_parallel(context_input_ids):
         #     # with Pool(processes=20) as pool:  # 根据CPU核数调整processes数量
         #     #     results = pool.map(DepAttentionRawDataset.process_subgraph, context_input_ids)
@@ -557,7 +552,6 @@ class DepAttentionRawDataset:
         #     #     block_num_tokens.append(num_tokens)
         #     #     dep_edges.append(dep_edge)
         #     #     block_node_orders.append(block_node_order)
-
 
         #     query_input_ids = self.tokenizer.encode(query,
         #                                             add_special_tokens=False)
@@ -579,7 +573,7 @@ class DepAttentionRawDataset:
         #     # print_text(f'{dep_prompt}\n', color='yellow')
 
         #     assert sum(block_num_tokens) == len(input_ids)
-            
+
         #     all_time += time.time()
         #     print(f'all_time: {all_time:.3f}\n')
 
@@ -619,6 +613,7 @@ class DepAttentionDataset(Dataset):
             torch.cuda.empty_cache()
             gc.collect()
         item = self.dataset.raw_dataset[idx]
+        # print(item['generated'])
         attention_mask = make_dep_attention_for_llama3(
             ins=self.dataset.raw_dataset[idx],
             tokenizer=self.dataset.tokenizer)
@@ -645,6 +640,29 @@ def get_dataset(fp: str, tokenizer: PreTrainedTokenizer, max_length: int,
 
 
 if __name__ == '__main__':
+
+    ################################################
+    model_name = [
+        '/home/hdd/model/Meta-Llama-3-8B-Instruct',
+        '/home/hdd/model/Llama3.1-8B-Instruct-hf',
+        '/home/hdd/model/Mistral-7B-Instruct-v0.3',
+        '/home/hdd/model/Qwen2.5-7B-Instruct',
+    ]
+
+    for model in model_name:
+
+        tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
+            pretrained_model_name_or_path=model, use_fast=False)
+        print(model)
+        print(tokenizer.special_tokens_map)
+        print()
+
+        # Llama-3-8B: 'eos_token': '<|eot_id|>'
+        # Llama3.1-8B-Instruct-hf: 'eos_token': '<|end_of_text|>'
+        # Mistral-7B: 'eos_token': '</s>'
+        # Qwen2.5-7B: 'eos_token': '<|im_end|>'
+
+    ################################################
 
     input_ids_list = [[1, 2, 3], [1, 2, 4], [1, 2, 3, 5]]
     trie = Trie.build(input_ids_list)

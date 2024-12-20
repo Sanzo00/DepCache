@@ -11,27 +11,61 @@ ln -s /home/hdd2/dataset/block-attn/cache cache
 ln -s /home/hdd2/dataset/block-attn/model model
 ```
 
-2. 生成GraphRAG的检索数据
+
+2. 构建kg
+
+> 使用gpt提取三元组
 
 ```bash
-python graphrag.py --dataset tqa --ent 10 --pruning 10 --num 1000
-python graphrag.py --dataset tqa --ent 10 --pruning 20 --num 1000
-python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 1000
+cd rag-cache/data/
+
+# 多进程提取三元组
+python extract_triplet.py --num 10000 --start 9600 --end 9700 &
+python extract_triplet.py --num 10000 --start 9700 --end 9800 &
+python extract_triplet.py --num 10000 --start 9800 --end 9900 &
+python extract_triplet.py --num 10000 --start 9900 --end 10000 &
+
+# 合并三元组文件
+python  merge_question_triplets.py
+
+# 删除三元组中的特殊符号，生成triplets文件
+python tqa_triplets.py
+
+# 插入数据库中
+python insert_triples.py --data tqa  --db tqa --proc 1 
 ```
 
-3. 使用gpt生成正确答案 (训练数据集)
+
+
+3. 生成GraphRAG的检索数据
 
 ```bash
-# --model根据模型生成对应的指令提示词（Llama， Mistral）
-python generate_data.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --pruning 30  --dataset tqa
+cd rag-cache/depattn/
 
-python generate_data.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --pruning 30  --dataset rgb
+python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 6000 --end 7000 --device 0 &
+python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 7000 --end 8000 --device 1 &
+python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 8000 --end 9000 --device 2 &
+python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 9000 --end 10000 --device 3 &
+
+# 合并检索结果
+python merge_question_sample.py 
 ```
 
-4. 去除unknow回答 (Insufficient Information)
+4. 构造训练数据集
+
 ```bash
-python unknow_data.py --model /home/hdd/model/Meta-Llama-3-8B-nstruct --dataset rgb 
+cd rag-cache/depattn/
+
+# 使用gpt生成正确答案
+python generate_data.py --model gpt --pruning 30  --dataset tqa
+
+# 划分为known和unknow
+python unknown_data.py
+
+# 将gpt的回答结果，转换为其他模型的指令模版
+python convert_prompt.py 
 ```
+
 
 ## Training
 

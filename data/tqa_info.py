@@ -57,7 +57,7 @@ def get_tqa_train_instances(num_samples: int = -1):
 
     print(f"tqa train has {len(tqa_instances)} item")
 
-    # random.seed(2000)
+    random.seed(2000)
     if num_samples != -1:
         print(f"sample {num_samples} samples.")
         tqa_instances = random.sample(population=tqa_instances, k=num_samples)

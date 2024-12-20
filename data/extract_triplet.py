@@ -270,10 +270,7 @@ Example **Output**:
 
 class OpenAIExtractor:
 
-    def __init__(
-        self,
-        config_path="/home/yuanh/rag-cache/depattn/openai_config.json"
-    ):
+    def __init__(self, config_path="~/rag-cache/depattn/openai_config.json"):
 
         # initial OpenAI configuration
         self.config = self._load_config(config_path)
@@ -431,11 +428,30 @@ if __name__ == '__main__':
         description=
         "Process some entities and triplets for knowledge extraction.")
 
+    parser.add_argument('--num', type=int, default=100)
+    parser.add_argument('--start', type=int, default=0)
+    parser.add_argument('--end', type=int, default=-1)
+
+    args = parser.parse_args()
+
+    assert args.end <= args.num
+
+    if args.end == -1:
+        args.end = args.num
+
+    print(args)
+
     llm = OpenAIExtractor()
 
     from data.tqa_info import get_tqa_train_instances
 
-    questions, answers, documents = get_tqa_train_instances(num_samples=6000)
+    questions, answers, documents = get_tqa_train_instances(
+        num_samples=args.num)
+
+    questions = questions[args.start:args.end]
+    answers = answers[args.start:args.end]
+    documents = documents[args.start:args.end]
+
     #############
     # 手动指定处理的文档范围，用于并行提取（TODO：后续可以改成一个参数）
     # questions = questions[5800:6000]
@@ -443,7 +459,8 @@ if __name__ == '__main__':
     # documents = documents[5800:6000]
     # log_path = './tq_triplets5800-6000.json'
     #############
-    log_path = './tq_triplets.json'
+
+    log_path = f'./tq_triplets{args.start}-{args.end}.json'
 
     triplet_data = {}
     if file_exist(log_path):
@@ -455,17 +472,20 @@ if __name__ == '__main__':
         if q in triplet_data:
             print(q[:10], 'is alrealy processed!')
             continue
-        for d in doc:
+        for i, d in enumerate(doc):
             output = llm_extract(llm, context=doc)
             triplets = [[
                 phrase.capitalize() if isinstance(phrase, str) else phrase
                 for phrase in triplet
             ] for triplet in output['triplets']]
+            print(f"doc_{i} extract {len(triplets)} triplets.")
             # print(triplets)
             triplets_list.append(triplets)
         # print(json.dumps(triplets_list, indent=4, ensure_ascii=False))
         # aligned_triplets = llm.align_entity_relation(triplets_list)
         # print(json.dumps(aligned_triplets, indent=4, ensure_ascii=False))
+        triplet_num = sum([len(tris) for tris in triplets_list])
+        print(f"doc: {len(doc)} extract {triplet_num} triplets.")
         triplet_data[q] = triplets_list
         save_to_json(log_path, triplet_data)
         print()
