@@ -47,7 +47,7 @@ def isfile(path):
 
 def create_dir(path=None):
     if path and not file_exist(path):
-        os.makedirs(path,exist_ok=True)
+        os.makedirs(path, exist_ok=True)
 
 
 def parse_num(filename, mode, type=float, num=1, start=False):
@@ -88,10 +88,11 @@ def read_json(file_path: str):
     return data
 
 
-def save_to_json(file_path: str, data, indent=2):
+def save_to_json(file_path: str, data, indent=2, info=True):
     with open(file_path, 'w', encoding='utf-8') as file:
         json.dump(data, file, ensure_ascii=False, indent=indent)
-    print(f"save {len(data)} items to {file_path}")
+    if info:
+        print(f"save {len(data)} items to {file_path}")
 
 
 def read_jsonl(file_path: str) -> List[Dict]:

@@ -1,21 +1,24 @@
 # from llama_index.core.utils import print_text
 import argparse
-import logging
-import random  # noqa
-from chatgpt import ChatGPT
+# import logging
+# import random  # noqa
+# from chatgpt import ChatGPT
 from data.rgb_info import get_rgb_questions_answer
-from data.multihop_info import get_multihop_questions_answer,get_multihop_infer_questions_answer
+from data.multihop_info import get_multihop_infer_questions_answer
 from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
-from utils import get_accuracy, checkanswer
-from sklearn.model_selection import train_test_split
-from utils import file_exist, read_json, save_to_json, create_dir
+# from utils import get_accuracy, checkanswer
+# from sklearn.model_selection import train_test_split
+from utils import file_exist, read_json, save_to_json, create_dir  # noqa
 from tqdm import tqdm
+from utils.pruning import Pruning
+
 
 def retrieve(question,
              db: NebulaDB,
              entities_db: EntitiesDB,
+             prunner: Pruning,
              limit=30,
              pruning=30,
              depth=2,
@@ -51,18 +54,18 @@ def retrieve(question,
     # print_text(f"knowledge_sequences: {len(knowledge_sequences)}\n",
     #             color='red')
 
-    from utils.pruning import semantic_pruning_triplets
+    # from utils.pruning import semantic_pruning_triplets
 
     print([len(x) for x in knowledge_sequences])
 
     if pruning > 0:
         knowledge_sequences_pruning = []
         for kg_seqs in knowledge_sequences:
-            sorted_all_rel_scores = semantic_pruning_triplets(question,
-                                kg_seqs,
-                                rel_embeddings=None,
-                                topk=pruning)
-            
+
+            # sorted_all_rel_scores = semantic_pruning_triplets(question,
+            sorted_all_rel_scores = prunner.semantic_pruning_triplets(
+                question, kg_seqs, rel_embeddings=None, topk=pruning)
+
             kg_seqs = [rel for rel, _ in sorted_all_rel_scores]
             knowledge_sequences_pruning.append(kg_seqs)
 
@@ -75,27 +78,25 @@ def retrieve(question,
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
 
 
-##################################
-# <|begin_of_text|><|start_header_id|>system<|end_header_id|>
-
-# You are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.
-# - Title: Tengiz Zamtaradze
-# Tengiz Zamtaradze( born Tbilisi, 2 January 1998) is a Georgian rugby union player.He plays as Hooker for Lelo Saracens in the Did 10.Played 2017 and 2018 U20 World Rugby Championships.He was called into the Georgia U20 squad for 2017 World Rugby Under 20 Championship.
-# - Title: Jens Christian Berg
-# Jens Christian Berg( 23 September 1775 – 4 June 1852) was a Norwegian lawyer and historian.
-# <|eot_id|><|start_header_id|>user<|end_header_id|>
-
-# Please write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant).
-# Question: Were both Jens Christian Hostrup and Tengiz Zamtaradze, born in the same place?<|eot_id|><|start_header_id|>assistant<|end_header_id|>
-##################################
-
-def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, shuffle=False):
+def graphrag(dataset='rgb',
+             db=None,
+             ent_num=10,
+             limit=30,
+             pruning=30,
+             num=-1,
+             shuffle=False,
+             start=0,
+             end=-1,
+             device=0):
     # from utils.llm_env import OllamaEnv
     # create_dir(f'./cache/{dataset}')
+    assert end <= num
     if pruning > 0:
         log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
     else:
         log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
+
+    log_file += f'{start}-{end}'
 
     if shuffle:
         log_file += '_shuffle'
@@ -117,12 +118,12 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, s
         questions, answers = get_rgb_questions_answer()
     elif dataset == 'tqa':
         from data.tqa_info import get_tqa_train_instances
-        questions, answers, _ = get_tqa_train_instances(num_samples=10000)
+        questions, answers, _ = get_tqa_train_instances(num_samples=num)
     elif dataset == "multihop":
-        questions,answers = get_multihop_infer_questions_answer()
+        questions, answers = get_multihop_infer_questions_answer()
     else:
         raise NotImplementedError(f"dataset {dataset}")
-    
+
     if shuffle:
         random_indices = list(range(len(questions)))
         import random
@@ -136,12 +137,22 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, s
     # save_log_file += '_5200-5400'
 
     graph_db = NebulaDB(db)
-    if num > 0:
-        questions, answers = questions[:num], answers[:num]
+
+    # if num > 0:
+    #     questions, answers = questions[:num], answers[:num]
+    questions = questions[start:end]
+    answers = answers[start:end]
+
     entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
                                          entities=graph_db.entities,
-                                         device="cuda:1",
+                                         device=f"cuda:{device}",
                                          overwrite=False)
+
+    prunner = Pruning(model='BAAI/bge-large-en-v1.5',
+                      device=device,
+                      batch_size=10,
+                      embed_model=entities_db.embed_model,
+                      step=100)
 
     for i, (question, answer) in enumerate(
             tqdm(zip(questions, answers), total=len(questions))):
@@ -151,9 +162,11 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, s
         knowledge_sequences = retrieve(question,
                                        graph_db,
                                        entities_db,
+                                       prunner=prunner,
                                        entnum=ent_num,
                                        limit=limit,
                                        pruning=pruning)
+
         knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
                                for kg_seqs in knowledge_sequences]
 
@@ -169,7 +182,6 @@ def graphrag(dataset='rgb', db=None, ent_num=10, limit=30, pruning=30, num=-1, s
             "context_str": knowledge_sequences_str,
             "question": question,
             "answer": answer,
-
         })
         save_to_json(file_path=save_log_file, data=data)
     return data
@@ -189,11 +201,16 @@ if __name__ == "__main__":
                         type=int,
                         default=1000000,
                         help='number of triples retrieved for each entity')
-    
-    parser.add_argument("--pruning",
-                        type=int,
-                        default=-1)
+
+    parser.add_argument("--pruning", type=int, default=-1)
+
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--end", type=int, default=-1)
+    parser.add_argument("--device", type=int, default=0)
     args = parser.parse_args()
+
+    if args.end == -1:
+        args.end = args.num
 
     ##### usage
     ### 不加pruning
@@ -202,9 +219,18 @@ if __name__ == "__main__":
     ### 加pruning
     # python graphrag.py --dataset rgb --pruning 30 --num 5
 
-
     if args.db is None:
         args.db = args.dataset
 
     print(args)
-    graphrag(dataset=args.dataset, db=args.db, ent_num=args.ent, limit=args.limit, pruning=args.pruning, num=args.num, shuffle=args.shuffle)
+
+    graphrag(dataset=args.dataset,
+             db=args.db,
+             ent_num=args.ent,
+             limit=args.limit,
+             pruning=args.pruning,
+             num=args.num,
+             shuffle=args.shuffle,
+             start=args.start,
+             end=args.end,
+             device=args.device)

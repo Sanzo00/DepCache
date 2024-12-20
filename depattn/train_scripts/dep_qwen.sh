@@ -1,22 +1,13 @@
-PROJECT_DIR="$HOME/rag-cache/Block-Attention"
+PROJECT_DIR="$HOME/rag-cache/depattn"
 
 DS_CONFIG="${PROJECT_DIR}/configs/deepspeed_stage3.json"
 
-# Llama-3-8B-Instruct
-MODEL_NAME="/home/hdd/model/Llama3.1-8B-Instruct-hf"
-MODEL_LOG_NAME="Llama3.1-8B-Instruct-hf"
-
-# # Llama-3-8B
-# MODEL_NAME="/home/hdd/model/Meta-Llama-3-8B"
-# MODEL_LOG_NAME="Meta-Llama-3-8B"
-
-# TRAIN_FP="./cache/rgb/train.json"
-# EVAL_FP="./cache/rgb/train.json"
-
-TRAIN_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000"
-EVAL_FP="./cache/Meta-Llama-3-8B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000"
+MODEL_NAME="/home/hdd/model/Qwen2.5-7B-Instruct"
+MODEL_LOG_NAME="Qwen2.5-7B-Instruct"
 
 
+TRAIN_FP="./cache/tqa_ent10_pruning30_qwen_known.json"
+EVAL_FP="./cache/tqa_ent10_pruning30_qwen_known.json"
 
 SAVE_DIR="model/"
 
@@ -25,12 +16,13 @@ SAVE_DIR="model/"
 # --save_steps 15 \
 # --save_total_limit 3 \
 
-deepspeed --include localhost:1 trainer.py \
+deepspeed --include localhost:1 --master_port=29500 trainer.py \
   --model_name $MODEL_NAME \
   --model_log_name $MODEL_LOG_NAME \
   --train_fp $TRAIN_FP \
   --eval_fp $EVAL_FP \
   --train_method "dep" \
+  --max_length 102400 \
   --train_prompt \
   --dataloader_num_workers 1 \
   --dataloader_prefetch_factor 32 \
