@@ -267,10 +267,13 @@ Example **Output**:
 **Output**:
 """
 
+import os
+home_dir = os.path.expanduser("~")
+
 
 class OpenAIExtractor:
 
-    def __init__(self, config_path="~/rag-cache/depattn/openai_config.json"):
+    def __init__(self, config_path=f"{home_dir}/rag-cache/depattn/openai_config.json"):
 
         # initial OpenAI configuration
         self.config = self._load_config(config_path)
