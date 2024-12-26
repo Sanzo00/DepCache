@@ -1,11 +1,12 @@
 from utils import read_json, save_to_json
 
 input_json = [
-    'tq_triplets0-10000.json',
+'tqa_2wiki_triplets0-100.json',
+'tqa_2wiki_triplets100-200.json',
+'tqa_2wiki_triplets200-300.json',
 ]
 
-output_json = 'tq_triplets0-10000.json'
-
+output_json = 'tqa_2wiki_triplets0-300.json'
 all_data = {}
 
 for file in input_json:

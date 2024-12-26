@@ -10,7 +10,8 @@
 from tqdm import tqdm
 from utils import file_exist, read_json, save_to_json
 from typing import Literal
-import openai
+# import openai
+from openai import OpenAI
 import re
 import json
 import argparse
@@ -125,6 +126,83 @@ Your task is to perform Named Entity Recognition (NER) and knowledge graph tripl
 
 **Output:**
 """
+
+
+
+prompt_extract_triplest_str_wo_weici = """
+#### Process
+**Establish Triplets**: Extract triples from the provided context in the order they appear in the text. Each triple must follow the format: `["Subject Entity", "Relation", "Object Entity"]`. When constructing triples, avoid using pronouns (e.g., it, she, they, this game, this song) as Subject Entity or Object Entity. Instead, resolve pronouns based on the context and replace them with explicit entities. Additionally, the “Relation” should have a specific and clear semantic meaning to clearly reflect the connection between the subject entity and the object entity.  If the context provides time-related, number-related, or location-specific information, ensure it is included in the triples for completeness.
+
+Your final response should follow this format:
+
+**Output:**
+```json
+{{
+    "triplets": # type: List
+    [
+        ["subject", "predicate", "object"]
+    ],
+}}
+```
+
+### Example:
+
+**Input:**
+The 2022 and 2023 Citrus Bowl showcased exciting matchups, with the Iowa Hawkeyes defeating the Kentucky Wildcats 20–17 in 2022, and the Purdue Boilermakers dominating the Tennessee Volunteers 63–7 in 2023.
+
+Walmart Inc. (formerly Wal-Mart Stores, Inc.) is an American multinational retail corporation that operates a chain of hypermarkets (also called supercenters), discount department stores, and grocery stores in the United States, headquartered in Bentonville, Arkansas.[10] The company was founded by brothers Sam and James "Bud" Walton in nearby Rogers, Arkansas in 1962 and incorporated under Delaware General Corporation Law on October 31, 1969. It also owns and operates Sam's Club retail warehouses.[11][12]
+
+As of October 31, 2022, Walmart has 10,586 stores and clubs in 24 countries, operating under 46 different names.[2][3][4] The company operates under the name Walmart in the United States and Canada, as Walmart de México y Centroamérica in Mexico and Central America, and as Flipkart Wholesale in India.
+
+The 2022 Kentucky Derby took place on Saturday, May 7, 2022, at Churchill Downs in Louisville, Kentucky. It was the 148th running of the Kentucky Derby, ...
+
+**Output:**
+```json
+{{
+"triplets": [
+  ["2022 Citrus Bowl", "featured", "an exciting matchup"],
+  ["2023 Citrus Bowl", "featured", "an exciting matchup"],
+  ["Iowa Hawkeyes", "defeated with a score of 20-17", "Kentucky Wildcats"],
+  ["Iowa Hawkeyes", "won", "2022 Citrus Bowl"],
+  ["Purdue Boilermakers", "defeated with a score of 63-7", "Tennessee Volunteers"],
+  ["Purdue Boilermakers", "won", "2023 Citrus Bowl"]
+  ["Walmart Inc.", "is", "an American multinational retail corporation"],
+  ["Walmart Inc.", "operates", "a series of large supermarkets"],
+  ["Walmart Inc.", "operates", "discount department stores"],
+  ["Walmart Inc.", "operates", "grocery stores in the United States"],
+  ["Walmart Inc.", "is headquartered in", "Bentonville, Arkansas"],
+  ["Walmart Inc.", "was founded by", "Sam Walton"],
+  ["Walmart Inc.", "was founded by", "James 'Bud' Walton"],
+  ["Walmart Inc.", "place of founding is", "Rogers, Arkansas"],
+  ["Walmart Inc.", "time of founding is", "1962"],
+  ["Walmart Inc.", "was incorporated under the", "Delaware General Corporation Law"],
+  ["Walmart Inc.", "was incorporated on", "October 31, 1969"],
+  ["Walmart Inc.", "owns and operates", "Sam's Club retail warehouses"]
+  ["Walmart", "has as of October 31, 2022", "10,586 stores and clubs"],
+  ["Walmart", "as of October 31 2022 has stores and clubs in", "24 countries"],
+  ["Walmart", "as of October 31 2022 operates under", "46 different names"],
+  ["Walmart", "operates under the name", "Walmart in the United States"],
+  ["Walmart", "operates under the name", "Walmart in Canada"],
+  ["Walmart", "operates under the name", "Walmart de México y Centroamérica in Mexico"],
+  ["Walmart", "operates under the name", "Walmart de México y Centroamérica in Central America"],
+  ["Walmart", "operates under the name", "Flipkart Wholesale in India"]
+  ["The 2022 Kentucky Derby", "took place on", "Saturday, May 7, 2022"],
+  ["The 2022 Kentucky Derby", "took place at", "Churchill Downs"],
+  ["Churchill Downs", "is located in", "Louisville, Kentucky"],
+  ["The 2022 Kentucky Derby", "was the", "148th running of the Kentucky Derby"]
+]
+}}
+```
+
+### Task:
+Your task is to perform knowledge graph triplet extraction on the following text.
+
+**Input:**
+{context}
+
+**Output:**
+"""
+
 
 prompt_extract_triplest_str = """
 #### Process
@@ -282,9 +360,11 @@ class OpenAIExtractor:
                                         "https://api.openai.com/v1")
         self.model = self.config.get("model", "gpt-3.5-turbo")
 
-        openai.api_key = self.api_key
-        openai.base_url = self.base_url
-        self.client = openai
+        # openai.api_key = self.api_key
+        # openai.base_url = self.base_url
+        # self.client = openai
+
+        self.client = OpenAI(base_url=self.base_url, api_key=self.api_key)
 
     def _load_config(self, config_path):
         try:
@@ -303,7 +383,8 @@ class OpenAIExtractor:
                     "role":
                     "user",
                     "content":
-                    prompt_extract_triplest_str.format(context=context)
+                    prompt_extract_triplest_str_wo_weici.format(context=context)
+                    # prompt_extract_triplest_str.format(context=context)
                 }],
                 temperature=temperature)
             response = response.choices[0].message.content
@@ -396,7 +477,7 @@ def llm_extract(llm, context):
         except Exception as e:
             print(f"JSON format error: {e}")
             retry -= 1  # Decrement the retry counter
-    return output
+    return None
 
 
 ####
@@ -431,78 +512,65 @@ if __name__ == '__main__':
         description=
         "Process some entities and triplets for knowledge extraction.")
 
-    parser.add_argument('--num', type=int, default=100)
     parser.add_argument('--start', type=int, default=0)
     parser.add_argument('--end', type=int, default=-1)
 
     args = parser.parse_args()
-
-    assert args.end <= args.num
-
-    if args.end == -1:
-        args.end = args.num
 
     print(args)
 
     llm = OpenAIExtractor()
 
     from data.tqa_info import get_tqa_train_instances
+    from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
 
-    questions, answers, documents = get_tqa_train_instances(
-        num_samples=args.num)
+    # questions, answers, documents = get_tqa_train_instances(
+    #     num_samples=args.num)
+    
+    questions, answers, documents = get_tqa_2wiki_train_instances()
+    
+    if args.end == -1:
+        args.end = len(questions)
 
     questions = questions[args.start:args.end]
     answers = answers[args.start:args.end]
     documents = documents[args.start:args.end]
 
-    #############
-    # 手动指定处理的文档范围，用于并行提取（TODO：后续可以改成一个参数）
-    # questions = questions[5800:6000]
-    # answers = answers[5800:6000]
-    # documents = documents[5800:6000]
-    # log_path = './tq_triplets5800-6000.json'
-    #############
-
-    log_path = f'./tq_triplets{args.start}-{args.end}.json'
+    log_path = f'./tqa_2wiki_triplets{args.start}-{args.end}.json'
 
     triplet_data = {}
     if file_exist(log_path):
         triplet_data = read_json(log_path)
-    for q, a, doc in tqdm(zip(questions, answers, documents),
+    for q, a, docs in tqdm(zip(questions, answers, documents),
                           desc="extract triplets",
                           total=len(questions)):
         triplets_list = []
         if q in triplet_data:
             print(q[:10], 'is alrealy processed!')
             continue
-        for i, d in enumerate(doc):
-            output = llm_extract(llm, context=doc)
+
+        from llama_index.core.utils import print_text
+
+        for i, d in enumerate(docs):
+            output = llm_extract(llm, context=d)
+            if output is None:
+                continue
+
             triplets = [[
                 phrase.capitalize() if isinstance(phrase, str) else phrase
                 for phrase in triplet
             ] for triplet in output['triplets']]
+
+            print("doc:", d)
+            print('triplets:', triplets)
             print(f"doc_{i} extract {len(triplets)} triplets.")
-            # print(triplets)
             triplets_list.append(triplets)
-        # print(json.dumps(triplets_list, indent=4, ensure_ascii=False))
-        # aligned_triplets = llm.align_entity_relation(triplets_list)
-        # print(json.dumps(aligned_triplets, indent=4, ensure_ascii=False))
         triplet_num = sum([len(tris) for tris in triplets_list])
-        print(f"doc: {len(doc)} extract {triplet_num} triplets.")
+        
+        if triplet_num == 0:
+            continue
+        
+        print(f"doc: {len(docs)} extract {triplet_num} triplets.")
         triplet_data[q] = triplets_list
         save_to_json(log_path, triplet_data)
         print()
-
-    # if is_chunk:
-    #     question_docs = [Document(text=t) for t in question_docs]
-    #     nodes = run_transformations(
-    #         docs,  # type: ignore
-    #         transformations,
-    #         show_progress=True,
-    #     )
-    #     print(f'docs: {len(question_docs)}, nodes: {len(nodes)}')
-
-    # TODO: 对分块后提取三元组还没加，现在是基于原始的question_docs提三元组
-
-    # extract_triplets_result = extract_triplets(llm, question_docs, question_data_path)
-    # align_entity_and_relation(llm, extract_triplets_result, question_data_path, data)

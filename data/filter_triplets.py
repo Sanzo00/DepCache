@@ -36,24 +36,42 @@ if __name__ == '__main__':
     # load 7878500 documents.
     # load 7878500 ids.
     # documents min/max/avg length: 201/2510/609.6103345814558
-    query_triplet_file = './tq_triplets.json'
-    from utils import read_json, save_to_json
-    triplet_list = read_json(query_triplet_file)
+    # query_triplet_file = './tq_triplets.json'
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input",
+                        type=str,
+                        required=True)
+    parser.add_argument("--output",
+                        type=str,
+                        required=True)
+    args = parser.parse_args()
+    print(args)
+
+    input_file = args.input
+    output_file = args.output
+
+    from utils import read_json, save_to_json, file_exist
+
+    assert file_exist(input_file)
+
+    triplet_list = read_json(input_file)
     all_triplets = []
     for k, v in triplet_list.items():
         for doc_triplet in v:
             all_triplets.extend(doc_triplet)
-    print(len(triplet_list))
-    print(len(all_triplets))
+    
+    print('all triplets', len(all_triplets))
 
     filter_triplets = []
     for i, triplet in enumerate(all_triplets):
         assert isinstance(triplet, list)
         if len(triplet) != 3:
-            print(triplet)
+            # print(triplet)
             continue
         if any(isinstance(elem, list) for elem in triplet):
-            print(triplet)
+            # print(triplet)
             continue
 
         # assert len(triplet) == 3, triplet
@@ -71,6 +89,11 @@ if __name__ == '__main__':
             continue
         filter_triplets.append(triplet)
 
-    triplet_file = './triplets/tqa_triplets.json'
+
+    filter_triplets = [(str(x), str(y), str(z)) for x, y, z in filter_triplets]
+    filter_triplets = list(set(filter_triplets))
+
+    # triplet_file = './triplets/tqa_triplets.json'
+    # triplet_file = './triplets/tqa_triplets20000-30000.json'
     # doc_triplet = list(set(doc_triplet))
-    save_to_json(triplet_file, filter_triplets)
+    save_to_json(output_file, filter_triplets)
