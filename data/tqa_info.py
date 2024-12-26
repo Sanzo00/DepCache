@@ -35,11 +35,20 @@ def process_instance(tqa_instances):
     for item in tqa_instances:
         questions.append(item['question'])
         answers.append(item['answers'])
-        documents.append([i['text'] for i in item['documents']][:2])
+        # documents.append([i['text'] for i in item['documents']][:2])
+        documents.append([i['text'] for i in item['documents']][:])
 
     print(f'load {len(questions)} questions.')
     print(f'load {len(answers)} answers.')
     print(f'load {len(documents)} documents.')
+    
+    all_docs = sum([len(x) for x in documents])
+    print([len(x) for x in documents])
+    print(len([len(x) for x in documents]))
+    print(all_docs)
+
+
+
     # print(f'load {len(ids)} ids.')
     # document_length = [len(doc) for doc in documents]
     # print(f'documents min/max/avg length: {np.min(document_length)}/{np.max(document_length)}/{np.average(document_length)}')
@@ -51,6 +60,10 @@ def get_tqa_train_instances(num_samples: int = -1):
     data_file = TQA_TRAIN_DATAPATH
     assert file_exist(data_file)
     # data_log_file= '/home/yuanh/rag-cache/data/tqa_train_query_docs.json'
+
+
+    # print(data_file)
+    # exit(9)
 
     with open(data_file, "r", encoding="utf-8") as f:
         tqa_instances = [json.loads(i) for i in f]
@@ -160,7 +173,7 @@ if __name__ == '__main__':
     # load 7878500 ids.
     # documents min/max/avg length: 201/2510/609.6103345814558
 
-    questions, answers, documents, ids = get_tqa_train_instances(
+    questions, answers, documents = get_tqa_train_instances(
         num_samples=1000)
 
     # questions, answers, documents, ids = get_tqa_test_instances()

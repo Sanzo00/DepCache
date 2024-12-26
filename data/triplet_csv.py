@@ -53,6 +53,7 @@ def generate_csv_files(triplets,
 if __name__ == '__main__':
 
     import argparse
+    from utils import file_exist, create_dir
 
     parser = argparse.ArgumentParser(description="")
 
@@ -63,6 +64,14 @@ if __name__ == '__main__':
     triplet_path = f'./triplets/{args.data}_triplets.json'
     triplets = read_json(triplet_path)
 
+    loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in triplets]
+    loaded_triplets = list(set(loaded_triplets))
+
+
+    assert file_exist(triplet_path)
+
+    create_dir('./csv')
+
     entities_path = f'./csv/{args.data}_entities.csv'
     relationships_path = f'./csv/{args.data}_relationships.csv'
 
@@ -71,4 +80,4 @@ if __name__ == '__main__':
     #     ('Elon Musk', 'founded', 'SpaceX'),
     #     ('X.com', 'merged', 'PayPal')
     # ]
-    generate_csv_files(triplets, entities_path, relationships_path)
+    generate_csv_files(loaded_triplets, entities_path, relationships_path)

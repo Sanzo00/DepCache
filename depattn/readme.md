@@ -20,19 +20,28 @@ ln -s /home/hdd2/dataset/block-attn/model model
 cd rag-cache/data/
 
 # 多进程提取三元组
-python extract_triplet.py --num 10000 --start 9600 --end 9700 &
-python extract_triplet.py --num 10000 --start 9700 --end 9800 &
-python extract_triplet.py --num 10000 --start 9800 --end 9900 &
-python extract_triplet.py --num 10000 --start 9900 --end 10000 &
+python extract_triplet.py --start 0 --end 100 &
+python extract_triplet.py --start 100 --end 200 &
+python extract_triplet.py --start 200 --end 300 &
 
 # 合并三元组文件
 python  merge_question_triplets.py
 
 # 删除三元组中的特殊符号，生成triplets文件
-python tqa_triplets.py
+python filter_triplets.py --input tqa_2wiki_triplets0-10000.json --output ./triplets/dep_triplets.json
 
-# 插入数据库中
+# 插入数据库中 (method1: 单线程插入)
 python insert_triples.py --data tqa  --db tqa --proc 1 
+
+# 插入数据库（method：使用nebulagraph loader）
+## 将triplets转为csv格式
+python triplet_csv.py --data dep
+
+## 使用nebula-importer插入triplets
+./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml 
+
+# 删除entities文件
+rm rag-cache/data/dep_entities.json
 ```
 
 
