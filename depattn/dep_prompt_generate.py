@@ -200,8 +200,8 @@ def build_block_past_key_values_new(
     caches.append(pkv)
     input_ids = sys_input_ids
 
-    # sys_mask_num_rows = sys_attention_mask.size(0)
-    sys_mask_num_cols = sys_attention_mask.size(1)
+    # sys_mask_num_rows = sys_attention_mask.shape[-2]
+    sys_mask_num_cols = sys_attention_mask.shape[-1]
 
     for node in item.prompt_order_nodes[1:-1]:  # ignore system and query block
         assert node.input_ids  # is not None
@@ -218,8 +218,8 @@ def build_block_past_key_values_new(
 
         attention_mask_inv = node.compute_attention_mask()
 
-        mask_num_rows = attention_mask_inv.size(0)
-        # mask_num_cols = attention_mask_inv.size(1)
+        mask_num_rows = attention_mask_inv.shape[-2]
+        # mask_num_cols = attention_mask_inv.shape[-1]
 
         extended_sys_mask_inv = torch.ones((mask_num_rows, sys_mask_num_cols),
                                            dtype=torch.bool,
@@ -274,6 +274,9 @@ def block_generate(item: DepPrompt, generation_config: GenerationConfig,
 
     past_key_values, input_ids = build_block_past_key_values(
         item=item, tokenizer=tokenizer, model=model, emb=emb)
+
+    # past_key_values, input_ids = build_block_past_key_values_new(
+    #     item=item, tokenizer=tokenizer, model=model, emb=emb)
 
     past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values,
                                                        emb=emb)
