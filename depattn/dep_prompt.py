@@ -7,159 +7,9 @@ from transformers import (
     PreTrainedTokenizer,
 )
 import numpy as np
+from depattn.trie import Trie
 
-
-# compute the ancestors nodes of each node
-def dfs_find_ancestors(graph: nx.DiGraph, node: int,
-                       ancestors_dict: Dict[int, Set[int]],
-                       visited: Set[int]) -> None:
-
-    if node in visited:
-        return
-    visited.add(node)
-
-    # print(ancestors_dict)
-
-    for parent in graph.predecessors(node):  # 获取当前节点的所有前驱（父节点）
-        dfs_find_ancestors(graph, parent, ancestors_dict, visited)  # 递归向上搜索
-        # 继承父节点的祖先
-        ancestors_dict[node].update(ancestors_dict[parent])
-        # print(node, ancestors_dict[node])
-
-
-class Trie:
-
-    def __init__(self, idx=-1):
-        self.graph = nx.DiGraph()
-        self.root = 'root'
-        self.node_idx = {'root': idx}
-        self.idx = idx + 1
-        self.graph.add_node(idx, input_id=idx)
-        self.leaf = []
-        self.dfs_order_cache = None
-        self.topo_order_cache = None
-
-    @classmethod
-    def build(cls, input_ids_list: List[List[int]]):
-        trie = cls(idx=-1)
-        for input_ids in input_ids_list:
-            trie.insert(input_ids)
-        return trie
-
-    @classmethod
-    def build_from_edgelist(cls, edge_list: List[Tuple[int]]):
-        trie = cls(idx=-1)
-        trie.graph.remove_node(-1)
-        for i, (u, v) in enumerate(edge_list):
-            # trie.graph.add_node(self.idx, input_id=input_id)
-            trie.graph.add_edge(u, v)
-        trie.root = None
-        return trie
-
-    def remove_root(self):
-        # print("remove", self.root)
-        if self.root:
-            old_node_nums = self.graph.number_of_nodes()
-            old_edge_nums = self.graph.number_of_edges()
-            self.graph.remove_node(self.node_idx[self.root])
-            assert self.graph.number_of_edges(
-            ) == old_edge_nums - 1, f'old_edge_num {old_edge_nums}, new_edge_num {self.graph.number_of_edges()}'
-            assert self.graph.number_of_nodes(
-            ) == old_node_nums - 1, f'old_node_num {old_node_nums}, new_node_num {self.graph.number_of_nodes()}'
-            self.root = None
-        else:
-            print('alrealdy remove the root node.')
-
-    def insert(self, input_ids: List[int]):
-        assert self.root, 'root has been remove, please rebuild the trie!'
-        curr_node = self.root
-        curr_node_idx = self.node_idx[curr_node]
-        for input_id in input_ids:
-            next_node = f"{curr_node}_{input_id}"
-
-            if next_node not in self.node_idx:
-                self.node_idx[next_node] = self.idx
-                self.graph.add_node(self.idx, input_id=input_id)
-                self.graph.add_edge(curr_node_idx, self.idx)
-                self.idx += 1
-            curr_node = next_node
-            curr_node_idx = self.node_idx[curr_node]
-        self.graph.nodes[curr_node_idx]["is_word"] = True
-        self.leaf.append(curr_node_idx)
-
-    def __len__(self):
-        if self.root:
-            self.remove_root()
-        return self.graph.number_of_nodes()
-
-    def dfs_order(self):
-        if self.dfs_order_cache is None:
-            if self.root:
-                self.remove_root()
-            self.dfs_order_cache = list(nx.dfs_preorder_nodes(self.graph))
-        return self.dfs_order_cache
-
-    def topo_order(self):
-        if self.topo_order_cache is None:
-            if self.root:
-                self.remove_root()
-            self.topo_order_cache = list(
-                nx.lexicographical_topological_sort(self.graph))
-        return self.topo_order_cache
-
-    def dfs_order_input_ids(self):
-        dfs_nodes = self.dfs_order()
-        dfs_input_ids = [
-            self.graph.nodes[node_id]['input_id'] for node_id in dfs_nodes
-        ]
-        return dfs_input_ids
-
-    def topo_order_input_ids(self):
-        topo_nodes = self.topo_order()
-        topo_input_ids = [
-            self.graph.nodes[node_id]['input_id'] for node_id in topo_nodes
-        ]
-        return topo_input_ids
-
-    def dep_edge(self):
-        if self.root:
-            self.remove_root()
-        reverse_subgraph = self.graph.reverse()
-        topo_order = self.topo_order()
-        ancestor_graph = nx.transitive_closure_dag(reverse_subgraph,
-                                                   topo_order=list(
-                                                       reversed(topo_order)))
-        return [e for e in ancestor_graph.edges]
-
-    def dep_edge_dfs(self):
-
-        if self.root:
-            self.remove_root()
-        # print(self.graph.nodes())
-        ancestors_dict = {node: {node}
-                          for node in self.graph.nodes()}  # 每个节点的初始祖先是自己
-        visited = set()
-
-        for node in self.graph.nodes():
-            if node not in visited:
-                dfs_find_ancestors(self.graph, node, ancestors_dict, visited)
-
-        dep_edges = []
-        for node, anc in ancestors_dict.items():
-            dep_edges += [(node, v) for v in anc]
-
-        return dep_edges
-
-    # # 示例用法
-    # G = nx.DiGraph()
-    # edges = [(1, 2), (1, 3), (2, 4), (3, 4), (4, 5)]
-    # G.add_edges_from(edges)
-
-    # ancestors = get_all_ancestors(G)
-
-    # # 打印每个节点的祖先集合
-    # for node, anc in ancestors.items():
-    #     print(f"Node {node}: Ancestors {sorted(anc)}")
+from depattn.graph_utils import dfs_find_ancestors
 
 
 class Node:
@@ -171,21 +21,39 @@ class Node:
         Node.id_counter += 1
 
         self.num_tokens = None
+        self.origin_input_ids = None  # origin input ids for input text
+        self.input_ids = None  # sepcifial for Trie Node, trie input ids
 
         if isinstance(self.text, str):
-            self.input_ids = tokenizer.encode(self.text,
-                                              add_special_tokens=False)
+            self.origin_input_ids = tokenizer.encode(self.text,
+                                                     add_special_tokens=False)
+            self.input_ids = self.origin_input_ids
         elif isinstance(self.text, list):
             assert isinstance(self.text[0], str)
-            self.input_ids = [
+            self.origin_input_ids = [
                 tokenizer.encode(text, add_special_tokens=False)
                 for text in self.text
             ]
         else:
             raise NotImplementedError
 
+        self.attention_mask_inv = None
+        self.attention_mask = None
+
     def compute_attention_mask(self):
         raise NotImplementedError("compute_attention_mask() 必须在子类中实现")
+
+    def generate_attention_mask(self):
+        if self.attention_mask:
+            return self.attention_mask
+        attention_mask = self.compute_attention_mask()  # attention_mask_inv
+        attention_mask = attention_mask.to(dtype=torch.bfloat16)
+        self.attention_mask_inv = attention_mask
+        attention_mask = 1.0 - attention_mask
+        attention_mask = attention_mask.masked_fill_(
+            mask=attention_mask.to(dtype=torch.bool),
+            value=torch.finfo(torch.bfloat16).min)
+        return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
     def __repr__(self):
         return f"node_{self.id}, text={self.text[:10]}, input_ids={self.input_ids[:10]}"
@@ -198,22 +66,29 @@ class LinearNode(Node):
         self.num_tokens = len(self.input_ids)
 
     def compute_attention_mask(self):
-        attention_mask = torch.tril(torch.ones(
+        if self.attention_mask_inv is not None:
+            return self.attention_mask_inv
+        self.attention_mask_inv = torch.tril(torch.ones(
             (self.num_tokens, self.num_tokens), dtype=torch.bool),
-                                    diagonal=0).cuda()
-        return attention_mask
+                                             diagonal=0).cuda()
+        return self.attention_mask_inv
 
 
 class TreeNode(Node):
 
     def __init__(self, text: str, tokenizer):
         super().__init__(text, tokenizer)
-
-        assert isinstance(self.input_ids, list)
-        self.trie = Trie.build(self.input_ids)
+        assert isinstance(self.origin_input_ids, list)
+        self.trie = Trie.build(self.origin_input_ids)
         self.num_tokens = len(self.trie.dfs_order())
 
+        assert self.input_ids is None
+        self.input_ids = self.trie.dfs_order_input_ids()
+        # self.input_ids = self.trie.topo_order_input_ids()
+
     def compute_attention_mask(self):
+        if self.attention_mask_inv is not None:
+            return self.attention_mask_inv
         # dep_edge = self.trie.dep_edge()
         dep_edge = self.trie.dep_edge_dfs()
         node_order = self.trie.dfs_order()
@@ -236,21 +111,30 @@ class TreeNode(Node):
             attention_mask[ii, jj] = 1
 
         assert attention_mask.sum().item() == len(dep_edge)
-        return attention_mask.cuda()
+        self.attention_mask_inv = attention_mask.cuda()
+        return self.attention_mask_inv
 
 
 class DepPrompt:
 
-    def __init__(self, tokenizer, system: str, context: list[str], query: str):
+    # TODO(sanzo): add answer parameter for training
+    def __init__(self,
+                 tokenizer,
+                 system: str,
+                 context: list[str],
+                 query: str,
+                 answer=None):
 
-        self.system = LinearNode(system, tokenizer=tokenizer)  # system node
-        self.context = [TreeNode(ctx, tokenizer=tokenizer)
-                        for ctx in context]  # context nodes
-        self.query = LinearNode(query, tokenizer=tokenizer)  # query node
+        self.system: LinearNode = LinearNode(
+            system, tokenizer=tokenizer)  # system node
+        self.context: List[TreeNode] = [
+            TreeNode(ctx, tokenizer=tokenizer) for ctx in context
+        ]  # context nodes
+        self.query: LinearNode = LinearNode(query,
+                                            tokenizer=tokenizer)  # query node
 
         # Add all nodes to the id2node dictionary
         self.id2node: Dict[int, Node] = {self.system.id: self.system}
-
         self.id2node.update({node.id: node for node in self.context})
         self.id2node[self.query.id] = self.query
 
@@ -260,7 +144,9 @@ class DepPrompt:
         self.construct()
 
         # since query dependency all other nodes, so use topo sort
-        self.prompt_order = list(nx.lexicographical_topological_sort(self.dag))
+        self.prompt_order: List[int] = list(
+            nx.lexicographical_topological_sort(self.dag))
+        self.prompt_order_nodes: List[Node] = self.get_prompt_order_nodes()
 
         # input_ids offset of each node
         self.token_offset = np.cumsum(
@@ -274,6 +160,9 @@ class DepPrompt:
 
         # print(self.prompt_order)
         # print(self.prompt_offset)
+
+    def get_prompt_order_nodes(self):
+        return [self.id2node[id] for id in self.prompt_order]
 
     def construct(self):
         """构造 system、context、query 之间的依赖关系，并建立 DAG"""
