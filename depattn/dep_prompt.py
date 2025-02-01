@@ -44,16 +44,18 @@ class Node:
         raise NotImplementedError("compute_attention_mask() 必须在子类中实现")
 
     def generate_attention_mask(self):
-        if self.attention_mask:
+        if self.attention_mask is not None:
             return self.attention_mask
         attention_mask = self.compute_attention_mask()  # attention_mask_inv
         attention_mask = attention_mask.to(dtype=torch.bfloat16)
         self.attention_mask_inv = attention_mask
+
         attention_mask = 1.0 - attention_mask
         attention_mask = attention_mask.masked_fill_(
             mask=attention_mask.to(dtype=torch.bool),
             value=torch.finfo(torch.bfloat16).min)
-        return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
+        self.attention_mask = attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
+        return self.attention_mask
 
     def __repr__(self):
         return f"node_{self.id}, text={self.text[:10]}, input_ids={self.input_ids[:10]}"
@@ -177,16 +179,15 @@ class DepPrompt:
         for ctx_node in self.context:
             self.dag.add_edge(ctx_node.id, self.query.id)  # context → query
 
+    def generate_attention_mask(self, attention_mask):
+        attention_mask = attention_mask.to(dtype=torch.bfloat16)
+        attention_mask = 1.0 - attention_mask
+        attention_mask = attention_mask.masked_fill_(
+            mask=attention_mask.to(dtype=torch.bool),
+            value=torch.finfo(torch.bfloat16).min)
+        return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
+
     def compute_attention_mask(self):
-
-        def generate_attention_mask(attention_mask):
-            attention_mask = attention_mask.to(dtype=torch.bfloat16)
-            attention_mask = 1.0 - attention_mask
-            attention_mask = attention_mask.masked_fill_(
-                mask=attention_mask.to(dtype=torch.bool),
-                value=torch.finfo(torch.bfloat16).min)
-            return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
-
         # for compute mask between prompt part
         ancestors_dict = {node: {node} for node in self.dag}
         visited = set()
@@ -218,7 +219,7 @@ class DepPrompt:
                                    col_idx[0]:col_idx[1]] = True
 
         assert attention_mask_inv.shape[0] == self.token_offset[-1]
-        attention_mask = generate_attention_mask(
+        attention_mask = self.generate_attention_mask(
             attention_mask=attention_mask_inv)
 
         # torch.set_printoptions(linewidth=500)
