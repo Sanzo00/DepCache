@@ -1,5 +1,5 @@
 import pytest
-from depattn.dep_prompt import Trie
+from depattn.trie import Trie
 import random
 import time
 
