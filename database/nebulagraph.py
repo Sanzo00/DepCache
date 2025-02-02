@@ -219,7 +219,7 @@ class NebulaDB:
 
         self.retriever = None
 
-        self.triplet2id, self.triplet_embeddings = self.generate_embedding()
+        # self.triplet2id, self.triplet_embeddings = self.generate_embedding()
         self.entities = self.get_all_entities()
 
     def __del__(self):

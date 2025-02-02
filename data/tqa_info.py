@@ -41,13 +41,11 @@ def process_instance(tqa_instances):
     print(f'load {len(questions)} questions.')
     print(f'load {len(answers)} answers.')
     print(f'load {len(documents)} documents.')
-    
+
     all_docs = sum([len(x) for x in documents])
     print([len(x) for x in documents])
     print(len([len(x) for x in documents]))
     print(all_docs)
-
-
 
     # print(f'load {len(ids)} ids.')
     # document_length = [len(doc) for doc in documents]
@@ -60,7 +58,6 @@ def get_tqa_train_instances(num_samples: int = -1):
     data_file = TQA_TRAIN_DATAPATH
     assert file_exist(data_file)
     # data_log_file= '/home/yuanh/rag-cache/data/tqa_train_query_docs.json'
-
 
     # print(data_file)
     # exit(9)
@@ -173,8 +170,7 @@ if __name__ == '__main__':
     # load 7878500 ids.
     # documents min/max/avg length: 201/2510/609.6103345814558
 
-    questions, answers, documents = get_tqa_train_instances(
-        num_samples=1000)
+    questions, answers, documents = get_tqa_train_instances(num_samples=1000)
 
     # questions, answers, documents, ids = get_tqa_test_instances()
     # tqa test has 11313 item

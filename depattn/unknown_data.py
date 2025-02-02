@@ -6,11 +6,19 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
+    parser.add_argument('--input',
+                        type=str,
+                        required=True,
+                        help='dataset name.')
+
     args = parser.parse_args()
 
     print(args)
 
-    log_file = './cache/gpt/tqa_ent10_pruning30_gpt.json0-10000'
+    # log_file = './cache/gpt/dep_ent10_pruning30_gpt.json0-10000'
+    log_file = args.input
+    from utils import file_exist
+    assert file_exist(log_file)
     data = read_json(log_file)
 
     log_file_known = log_file + '_known'

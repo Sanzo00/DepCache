@@ -11,10 +11,17 @@ from tqdm import tqdm
 from utils import file_exist, read_json, save_to_json
 from typing import Literal
 # import openai
+from llama_index.core.utils import print_text  # noqa
+from data.tqa_info import get_tqa_train_instances  # noqa
+from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
 from openai import OpenAI
+import os
 import re
 import json
 import argparse
+from data.tqa_info import get_tqa_train_instances
+from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+from data.rgb_info import get_rgb_questions_answer_docs
 # from typing import List, Dict
 # from utils.logger import Logger
 # from utils.timer import Timer
@@ -127,8 +134,6 @@ Your task is to perform Named Entity Recognition (NER) and knowledge graph tripl
 **Output:**
 """
 
-
-
 prompt_extract_triplest_str_wo_weici = """
 #### Process
 **Establish Triplets**: Extract triples from the provided context in the order they appear in the text. Each triple must follow the format: `["Subject Entity", "Relation", "Object Entity"]`. When constructing triples, avoid using pronouns (e.g., it, she, they, this game, this song) as Subject Entity or Object Entity. Instead, resolve pronouns based on the context and replace them with explicit entities. Additionally, the “Relation” should have a specific and clear semantic meaning to clearly reflect the connection between the subject entity and the object entity.  If the context provides time-related, number-related, or location-specific information, ensure it is included in the triples for completeness.
@@ -202,7 +207,6 @@ Your task is to perform knowledge graph triplet extraction on the following text
 
 **Output:**
 """
-
 
 prompt_extract_triplest_str = """
 #### Process
@@ -345,13 +349,14 @@ Example **Output**:
 **Output**:
 """
 
-import os
 home_dir = os.path.expanduser("~")
 
 
 class OpenAIExtractor:
 
-    def __init__(self, config_path=f"{home_dir}/rag-cache/depattn/openai_config.json"):
+    def __init__(
+            self,
+            config_path=f"{home_dir}/rag-cache/depattn/openai_config.json"):
 
         # initial OpenAI configuration
         self.config = self._load_config(config_path)
@@ -383,7 +388,8 @@ class OpenAIExtractor:
                     "role":
                     "user",
                     "content":
-                    prompt_extract_triplest_str_wo_weici.format(context=context)
+                    prompt_extract_triplest_str_wo_weici.format(
+                        context=context)
                     # prompt_extract_triplest_str.format(context=context)
                 }],
                 temperature=temperature)
@@ -520,14 +526,13 @@ if __name__ == '__main__':
     print(args)
 
     llm = OpenAIExtractor()
-
-    from data.tqa_info import get_tqa_train_instances
-    from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
-
+    
     # questions, answers, documents = get_tqa_train_instances(
     #     num_samples=args.num)
     
-    questions, answers, documents = get_tqa_2wiki_train_instances()
+    # questions, answers, documents = get_tqa_2wiki_train_instances()
+    questions, answers, documents = get_rgb_questions_answer_docs('en_refine')
+
     
     if args.end == -1:
         args.end = len(questions)
@@ -536,20 +541,20 @@ if __name__ == '__main__':
     answers = answers[args.start:args.end]
     documents = documents[args.start:args.end]
 
-    log_path = f'./tqa_2wiki_triplets{args.start}-{args.end}.json'
+    # log_path = f'./tqa_2wiki_triplets{args.start}-{args.end}.json'
+    log_path = f'./rgb_refine_triplets{args.start}-{args.end}.json'
+
 
     triplet_data = {}
     if file_exist(log_path):
         triplet_data = read_json(log_path)
     for q, a, docs in tqdm(zip(questions, answers, documents),
-                          desc="extract triplets",
-                          total=len(questions)):
+                           desc="extract triplets",
+                           total=len(questions)):
         triplets_list = []
         if q in triplet_data:
             print(q[:10], 'is alrealy processed!')
             continue
-
-        from llama_index.core.utils import print_text
 
         for i, d in enumerate(docs):
             output = llm_extract(llm, context=d)
@@ -561,15 +566,15 @@ if __name__ == '__main__':
                 for phrase in triplet
             ] for triplet in output['triplets']]
 
-            print("doc:", d)
-            print('triplets:', triplets)
+            # print("doc:", d)
+            # print('triplets:', triplets)
             print(f"doc_{i} extract {len(triplets)} triplets.")
             triplets_list.append(triplets)
         triplet_num = sum([len(tris) for tris in triplets_list])
-        
+
         if triplet_num == 0:
             continue
-        
+
         print(f"doc: {len(docs)} extract {triplet_num} triplets.")
         triplet_data[q] = triplets_list
         save_to_json(log_path, triplet_data)

@@ -104,8 +104,8 @@ def concat_strings_in_list(input_list):
         )
 
 
-def get_rgb_questions_answer():
-    rgb_data_path = os.path.join(RGB_DATAPATH, "en.json")
+def get_rgb_questions_answer(file='en'):
+    rgb_data_path = os.path.join(RGB_DATAPATH, f"{file}.json")
     assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
 
     # read rgb data
@@ -117,6 +117,37 @@ def get_rgb_questions_answer():
             questions.append(json.loads(line)['query'])
             answers.append(json.loads(line)['answer'])
     return questions, answers
+
+
+
+def get_rgb_questions_answer_docs(file='en'):
+    rgb_data_path = os.path.join(RGB_DATAPATH, f"{file}.json")
+    assert file_exist(rgb_data_path), f"{rgb_data_path} not exist!"
+
+    # read rgb data
+    questions = []
+    answers = []
+    docs = []
+    with open(rgb_data_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            # print(json.loads(line).keys())
+            questions.append(json.loads(line)['query'])
+            answers.append(json.loads(line)['answer'])
+
+            p_doc = concat_strings_in_list(json.loads(line)['positive'])
+            n_doc = concat_strings_in_list(json.loads(line)['negative'])
+
+            # p_doc = json.loads(line)['positive']
+            # n_doc = json.loads(line)['negative']
+
+            # print(len(p_doc))
+            # print(len(n_doc))
+            docs.append(p_doc + n_doc)
+
+    return questions, answers, docs
+
+
+
 
 
 def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
@@ -134,6 +165,25 @@ def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
 
 
 if __name__ == '__main__':
+
+    q1, a1 = get_rgb_questions_answer('en')
+    q2, a2 = get_rgb_questions_answer('en_refine')
+
+    d1 = get_rgb_docs_str('en')
+    d2 = get_rgb_docs_str('en_refine')
+
+    d1 = set(d1)
+    d2 = set(d2)
+    print(len(d2 - d1))
+    
+    print(len(d1), len(d2))
+
+
+    q1, a1, d1 = get_rgb_questions_answer_docs('en_refine')
+    print(len(d1))
+    print([len(d) for d in d1[:10]])
+
+    exit(0)
 
     parser = argparse.ArgumentParser()
 

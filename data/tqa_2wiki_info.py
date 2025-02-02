@@ -1,11 +1,12 @@
 # import argparse
 import json
-import os
+# import os
 from utils import file_exist
 # from llama_index.core import Document
-from data.paths import RGB_DATAPATH, TQA_TRAIN_DATAPATH, TQA_TEST_DATAPATH
+from data.paths import RGB_DATAPATH, TQA_TRAIN_DATAPATH, TQA_TEST_DATAPATH  # noqa
 from utils import read_json, save_to_json  # noqa
-import random
+# import random
+
 
 def process_instance(tqa_instances):
     questions, answers, documents = [], [], []
@@ -31,7 +32,6 @@ def process_instance(tqa_instances):
     return (questions, answers, documents)
 
 
-
 def tqa_2wiki_trian_info():
     TQA_2WIKI_TRAIN_DATAPATH = "/home/hdd2/dataset/block-attn/cache/tqa_2wiki_p20k"
     data_file = TQA_2WIKI_TRAIN_DATAPATH
@@ -49,7 +49,7 @@ def tqa_2wiki_trian_info():
 
     all_docs = []
     for item in tqa_instances:
-        question = item['question']
+        # question = item['question']
         answers = item['answers']
         generated = item['generated']
         documents = item['documents']
@@ -85,14 +85,12 @@ def get_tqa_2wiki_train_instances(num_samples: int = -1):
     return process_instance(tqa_instances)
 
 
-
 if __name__ == '__main__':
 
     # tqa_2wiki_trian_info()
 
     questions, answers, documents = get_tqa_2wiki_train_instances(
         num_samples=1000)
-    
 
     questions, answers, documents = get_tqa_2wiki_train_instances(
         num_samples=-1)

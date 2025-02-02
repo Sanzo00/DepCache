@@ -45,3 +45,9 @@ lib/
 # neo4j database
 setup/neo4j-graph
 setup/neo4j-vector
+
+# config
+openai_config.json
+
+# run script
+*.sh
