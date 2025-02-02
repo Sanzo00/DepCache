@@ -6,7 +6,8 @@ from typing import Any, Dict, List, Optional, Literal  # noqa
 class DataArgs:
     train_fp: str
     eval_fp: str
-    train_method: Literal["sft", "block", "dep"]
+    train_method: Literal["sft", "block", "dep", "dep_prompt",
+                          "dep_prompt_new"]
     train_prompt: bool = field(default=False)
     max_length: int = field(default=8 * 1024)
 

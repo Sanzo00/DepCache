@@ -275,6 +275,7 @@ def block_generate(item: DepPrompt, generation_config: GenerationConfig,
     past_key_values, input_ids = build_block_past_key_values(
         item=item, tokenizer=tokenizer, model=model, emb=emb)
 
+    # TODO(sanzo): new mask inference is not comparable with dep_generate
     # past_key_values, input_ids = build_block_past_key_values_new(
     #     item=item, tokenizer=tokenizer, model=model, emb=emb)
 

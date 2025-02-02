@@ -25,6 +25,8 @@ from typing import Any, Dict, List, TypedDict, Union, Tuple, Optional  # noqa
 from src.data.sft import get_dataset as get_dataset_sft
 from src.data.block import get_dataset as get_dataset_block
 from src.data.dep import get_dataset as get_dataset_dep
+from src.data.dep_prompt import get_dataset as get_dataset_prompt
+from src.data.dep_prompt_new import get_dataset as get_dataset_prompt_new
 
 from src.args import ModelArgs, DataArgs
 from llama_index.core.utils import print_text
@@ -142,6 +144,23 @@ if __name__ == '__main__':
             #     max_length=data_args.max_length,
             #     tokenizer=tokenizer,
             #     train_prompt=data_args.train_prompt)
+
+        elif data_args.train_method == 'dep_prompt':
+            train_dataset: Dataset = get_dataset_prompt(
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
+            eval_dataset = train_dataset
+
+        elif data_args.train_method == 'dep_prompt_new':
+            train_dataset: Dataset = get_dataset_prompt_new(
+                fp=data_args.train_fp,
+                max_length=data_args.max_length,
+                tokenizer=tokenizer,
+                train_prompt=data_args.train_prompt)
+            eval_dataset = train_dataset
+
         else:
             raise NotImplementedError
 
