@@ -27,6 +27,8 @@ experiment/**/*.txt
 experiment/**/*.log
 experiment/**/*.png
 experiment/exp-hot_retrieve/*.json
+depattn/train_scripts/*.sh
+depattn/*.sh
 
 # Triplet files
 triplets/

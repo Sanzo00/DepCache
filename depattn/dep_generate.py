@@ -334,6 +334,7 @@ def build_block_past_key_values(
     assert input_ids.size(1) == total_tokens - block_num_tokens[-1]
     return caches, input_ids
 
+
 @torch.no_grad()
 def build_block_past_key_values_new(
         item, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM,
@@ -363,28 +364,28 @@ def build_block_past_key_values_new(
     caches: List[DynamicCache] = []
     input_ids = None
 
-#先把系统提示词的KV Cache算出来，为了让之后的context都关注
+    #先把系统提示词的KV Cache算出来，为了让之后的context都关注
     preamble_token_num = block_num_tokens[0]
-    preamble_input_id = torch.tensor(input_ids_list[:preamble_token_num], dtype=torch.int64, device=model.device).unsqueeze(0)
-    preamble_attention_mask_inv = generate_full_attention(num_tokens=preamble_token_num)
+    preamble_input_id = torch.tensor(input_ids_list[:preamble_token_num],
+                                     dtype=torch.int64,
+                                     device=model.device).unsqueeze(0)
+    preamble_attention_mask_inv = generate_full_attention(
+        num_tokens=preamble_token_num)
     preamble_attention_mask = generate_attention_mask(
-            attention_mask=preamble_attention_mask_inv)
-    preamble_output: CausalLMOutputWithPast = model(input_ids=preamble_input_id,
-                                               attention_mask=preamble_attention_mask,
-                                               use_cache=True,
-                                               past_key_values=DynamicCache(),
-                                               return_dict=True)
+        attention_mask=preamble_attention_mask_inv)
+    preamble_output: CausalLMOutputWithPast = model(
+        input_ids=preamble_input_id,
+        attention_mask=preamble_attention_mask,
+        use_cache=True,
+        past_key_values=DynamicCache(),
+        return_dict=True)
 
     preamble_past_key_values = preamble_output.past_key_values
     caches.append(preamble_past_key_values)
-    input_ids = preamble_input_id   
+    input_ids = preamble_input_id
 
-
- 
-
-
-    for b_idx, num_block in enumerate(
-            block_num_tokens[1:-2],1):  # ignore query and generate block
+    for b_idx, num_block in enumerate(block_num_tokens[1:-2],
+                                      1):  # ignore query and generate block
         start_idx = block_token_offset[b_idx]
         end_idx = block_token_offset[b_idx + 1]
         assert end_idx - start_idx == num_block
@@ -392,7 +393,7 @@ def build_block_past_key_values_new(
             data=[input_ids_list[start_idx:end_idx]],
             dtype=torch.int64,
             device=model.device)
-        
+
         input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
 
         dep_edge = dep_edges[b_idx - 1]
@@ -404,51 +405,52 @@ def build_block_past_key_values_new(
         # combined_mask_inv[:preamble_token_num, :preamble_token_num] = preamble_attention_mask_inv
         # combined_mask_inv[preamble_token_num:, preamble_token_num:] = attention_mask_inv
         # combined_mask_inv[preamble_token_num:,:preamble_token_num] = 1
-        num_rows_attention_mask_inv = attention_mask_inv.size(0)
-        num_cols_attention_mask_inv = attention_mask_inv.size(1)
-        print(attention_mask_inv.shape)
-        num_rows_preamble = preamble_attention_mask_inv.size(0)
-        num_cols_preamble = preamble_attention_mask_inv.size(1)
+
+        num_rows_attention_mask_inv = attention_mask_inv.shape[-2]
+        # num_cols_attention_mask_inv = attention_mask_inv.shape[-1]
+
+        # print(attention_mask_inv.shape)
+
+        # num_rows_preamble = preamble_attention_mask_inv.shape[-1]
+        num_cols_preamble = preamble_attention_mask_inv.shape[-1]
         extended_preamble_attention_mask_inv = torch.ones(
-            (num_rows_attention_mask_inv, num_cols_preamble), dtype=torch.bool, device=preamble_attention_mask_inv.device)
-        print(extended_preamble_attention_mask_inv.shape)
+            (num_rows_attention_mask_inv, num_cols_preamble),
+            dtype=torch.bool,
+            device=preamble_attention_mask_inv.device)
+        # print(extended_preamble_attention_mask_inv.shape)
         combined_attention_mask_inv = torch.cat(
             (extended_preamble_attention_mask_inv, attention_mask_inv), dim=1)
-    
-
 
         # print_text(
         #     f'block_{b_idx}: {torch.sum(attention_mask_inv).item()} {num_block * (num_block + 1) // 2}\n',
         #     color='green')
         attention_mask = generate_attention_mask(
             attention_mask=combined_attention_mask_inv)
-        
-         
-            
 
         # print(attention_mask.device)
         # print(block_input_ids.device)
-        print(f"attention_mask:{attention_mask.shape}")
-        print(block_input_ids[0].shape)
+        # print(f"attention_mask:{attention_mask.shape}")
+        # print(block_input_ids[0].shape)
         import copy
-        preamble_past_key_values_current = copy.deepcopy(preamble_past_key_values)
-        print(f"preamble:{preamble_past_key_values_current.key_cache[0].shape}")
-        print(f"preamble:{preamble_past_key_values.key_cache[0].shape}")
-        output: CausalLMOutputWithPast = model(input_ids=block_input_ids,
-                                               attention_mask=attention_mask,
-                                               use_cache=True,
-                                               past_key_values=preamble_past_key_values_current,
-                                               return_dict=True)
+        preamble_past_key_values_current = copy.deepcopy(
+            preamble_past_key_values)
+        # print(f"preamble:{preamble_past_key_values_current.key_cache[0].shape}")
+        # print(f"preamble:{preamble_past_key_values.key_cache[0].shape}")
+        output: CausalLMOutputWithPast = model(
+            input_ids=block_input_ids,
+            attention_mask=attention_mask,
+            use_cache=True,
+            past_key_values=preamble_past_key_values_current,
+            return_dict=True)
 
         past_key_values = output.past_key_values
 
-        for i, layer_past in enumerate(past_key_values):
-            key, value = layer_past
-            print(f"Layer {i}:")
-            print(f"  Key shape: {key.shape}")
-            print(f"  Value shape: {value.shape}")
+        # for i, layer_past in enumerate(past_key_values):
+        #     key, value = layer_past
+        #     print(f"Layer {i}:")
+        #     print(f"  Key shape: {key.shape}")
+        #     print(f"  Value shape: {value.shape}")
         block_length = block_input_ids.size(1)
-
 
         current_cache = DynamicCache()
         for key in past_key_values.key_cache:
@@ -458,8 +460,6 @@ def build_block_past_key_values_new(
 
         # current_cache.key_cache = past_key_values.key_cache[:, :, -block_length:, :]
         # current_cache.value_cache = past_key_values.value_cache[:, :, -block_length:, :]
-
-
 
         # current_block_past_key_values = []
         # for layer_past in past_key_values:
@@ -475,7 +475,7 @@ def build_block_past_key_values_new(
         # current_block_past_key_values = tuple(current_block_past_key_values)
         # # print(type(past_key_values))
         if isinstance(current_cache, Tuple):
-            current_cache= DynamicCache.from_legacy_cache(current_cache)
+            current_cache = DynamicCache.from_legacy_cache(current_cache)
 
         # print(type(past_key_values))
         # print(type(output))
@@ -499,10 +499,10 @@ def build_block_past_key_values_new(
         dtype=torch.int64,
         device=model.device)
     input_ids = torch.cat(tensors=[input_ids, response_input_ids], dim=-1)
-    print(input_ids.shape)
-    print(total_tokens - block_num_tokens[-1])
+    # print(input_ids.shape)
+    # print(total_tokens - block_num_tokens[-1])
     assert input_ids.size(1) == total_tokens - block_num_tokens[-1]
-    
+
     return caches, input_ids
 
 
@@ -515,6 +515,10 @@ def block_generate(item, generation_config: GenerationConfig,
 
     past_key_values, input_ids = build_block_past_key_values(
         item=item, tokenizer=tokenizer, model=model, emb=emb)
+
+    # TODO(sanzo): new mask inference is not comparable with dep_prompt_generate
+    # past_key_values, input_ids = build_block_past_key_values_new(
+    #     item=item, tokenizer=tokenizer, model=model, emb=emb)
 
     past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values,
                                                        emb=emb)
@@ -549,7 +553,7 @@ def parse_args() -> Args:
 
         assert args.model_name[-1] != '/'
 
-        if 'checkpoint' in args.model_name: 
+        if 'checkpoint' in args.model_name:
             model_name_short = args.model_name.split('/')[-2]
         else:
             model_name_short = args.model_name.split('/')[-1]
@@ -563,7 +567,6 @@ def parse_args() -> Args:
         args.log_file = f'./cache/{model_name_short}/{input_file_short}_dep_{get_date_now()}'
 
         print(args.log_file)
-
 
     torch.cuda.set_device(args.device)
     return Args(model_name=args.model_name,
@@ -610,8 +613,8 @@ def main():
                                          max_new_tokens=20,
                                          stop_strings=[
                                              '<|im_end|>', "<|eot_id|>",
-                                             "<|end_of_text|>", "<|endoftext|>",
-                                             '</s>'
+                                             "<|end_of_text|>",
+                                             "<|endoftext|>", '</s>'
                                          ])
 
     # dataset = read_json(args.input_file)
