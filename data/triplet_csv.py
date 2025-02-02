@@ -67,7 +67,6 @@ if __name__ == '__main__':
     loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in triplets]
     loaded_triplets = list(set(loaded_triplets))
 
-
     assert file_exist(triplet_path)
 
     create_dir('./csv')

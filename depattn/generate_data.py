@@ -86,7 +86,7 @@ def graphrag(model="llama",
     else:
         graphrag_data_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
         log_file = f'./cache/{model}/{dataset}_ent{ent_num}_limit{limit}_gpt.json'
-    assert file_exist(graphrag_data_file)
+    assert file_exist(graphrag_data_file), graphrag_data_file
 
     print('graphrag_data:', graphrag_data_file)
 
@@ -153,24 +153,26 @@ def graphrag(model="llama",
         query_ = query.format(question=question)
         prompt = preamble + knowledge_sequences_str + query_
 
-        try:
-            generate = gpt.chat(prompt)
+        retry = 3
+        while retry:
+            try:
+                generate = gpt.chat(prompt)
+                if generate is None:
+                    raise ValueError("Generated output is None")
+                break
 
-            # 如果generate为None，抛出异常
-            if generate is None:
-                raise ValueError("Generated output is None")
-
-            label = checkanswer(generate, answer)
-            all_labels.append(label)
-            accuracy = get_accuracy(all_labels)
-
-        except Exception as e:
-            print(f"Error generating response for question '{question}': {e}")
-            continue  # 跳过当前循环，继续处理下一个问题
+            except Exception as e:
+                print(
+                    f"Error generating response for question '{question}': {e}"
+                )
+                retry -= 1
+                continue  # 跳过当前循环，继续处理下一个问题
 
         if isinstance(answer[0], str):
             answer = [answer]
 
+        if generate is None:
+            continue
         # print(answer)
         label = checkanswer(generate, answer)
         all_labels.append(label)

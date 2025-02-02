@@ -17,7 +17,7 @@ class Pruning:
 
     def __init__(self,
                  model='BAAI/bge-small-en-v1.5',
-                 device=0,
+                 device='cuda:0',
                  batch_size=10,
                  embed_model=None,
                  step=100):
@@ -27,7 +27,7 @@ class Pruning:
         else:
             self.embed_model = EmbeddingEnv(embed_name=model,
                                             embed_batch_size=batch_size,
-                                            device=f"cuda:{device}")
+                                            device=device)
 
     def get_text_embedding(self, text):
         embedding = self.embed_model.get_embedding(text)

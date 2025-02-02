@@ -66,13 +66,19 @@ python merge_question_sample.py
 cd rag-cache/depattn/
 
 # 使用gpt生成正确答案
-python generate_data.py --model gpt --pruning 30  --dataset tqa
+python generate_data.py --model gpt --pruning 30 --dataset dep --start 0 --end 100 &
+python generate_data.py --model gpt --pruning 30 --dataset dep --start 100 --end 200 &
+python generate_data.py --model gpt --pruning 30 --dataset dep --start 200 --end 300 &
+
+# 合并检索结果
+python merge_question_sample.py 
 
 # 划分为known和unknow
-python unknown_data.py
+python unknown_data.py --input ./cache/gpt/dep_ent10_pruning30_gpt.json0-10000
+
 
 # 将gpt的回答结果，转换为其他模型的指令模版
-python convert_prompt.py 
+python convert_prompt.py --input ./cache/gpt/dep_ent10_pruning30_gpt.json0-10000_known
 ```
 
 

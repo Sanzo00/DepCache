@@ -17,15 +17,29 @@ if __name__ == "__main__":
     # replace_template("qwen", tqa_known_path, output_json_path_qwen)
     # print("Qwen 模板替换完成。")
 
-    gpt_prompt_file = './cache/gpt/tqa_ent10_pruning30_gpt.json0-10000_known'
+    import argparse
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument('--input',
+                        type=str,
+                        required=True,
+                        help='dataset name.')
+
+    args = parser.parse_args()
+
+    print(args)
+
+    from utils import file_exist
+
+    gpt_prompt_file = args.input
+    file_exist(gpt_prompt_file)
 
     gpt_data = read_json(gpt_prompt_file)
 
     model_list = ['mistral', 'qwen', 'llama3', 'llama3.1']
 
     for model in model_list:
-
-        output_prompt_file = f'./cache/tqa_ent10_pruning30_{model}_known.json'
+        output_prompt_file = gpt_prompt_file + '_' + model
         data = []
         for item in gpt_data:
 
@@ -47,6 +61,8 @@ if __name__ == "__main__":
             item['query'] = query.format(question=question)
             prompt = preamble + knowledge_sequences_str + item['query']
             item['prompt'] = prompt
+            if 'generated' not in item:
+                item['generated'] = 'generated'
             data.append(item)
 
         save_to_json(output_prompt_file, data)

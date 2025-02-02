@@ -78,28 +78,31 @@ def retrieve(question,
     # nodes = db.build_nodes(knowledge_sequence, rel_map)
 
 
-def graphrag(dataset='rgb',
-             db=None,
-             ent_num=10,
-             limit=30,
-             pruning=30,
-             num=-1,
-             shuffle=False,
-             start=0,
-             end=-1,
-             device=0):
+def graphrag(
+        dataset='rgb',
+        db=None,
+        ent_num=10,
+        #  limit=30,
+        pruning=30,
+        #  num=-1,
+        #  shuffle=False,
+        start=0,
+        end=-1,
+        device=0):
     # from utils.llm_env import OllamaEnv
     # create_dir(f'./cache/{dataset}')
-    assert end <= num
-    if pruning > 0:
-        log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
-    else:
-        log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
+    # assert end <= num
+    # if pruning > 0:
+    #     log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
+    # else:
+    #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
+
+    log_file = f'./cache/{dataset}_refine_ent{ent_num}_pruning{pruning}.json'
 
     log_file += f'{start}-{end}'
 
-    if shuffle:
-        log_file += '_shuffle'
+    # if shuffle:
+    #     log_file += '_shuffle'
 
     save_log_file = log_file
 
@@ -118,19 +121,24 @@ def graphrag(dataset='rgb',
         questions, answers = get_rgb_questions_answer()
     elif dataset == 'tqa':
         from data.tqa_info import get_tqa_train_instances
-        questions, answers, _ = get_tqa_train_instances(num_samples=num)
+        questions, answers, _ = get_tqa_train_instances()
+    elif dataset == 'dep':
+        from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+        questions, answers, _ = get_tqa_2wiki_train_instances()
     elif dataset == "multihop":
         questions, answers = get_multihop_infer_questions_answer()
     else:
         raise NotImplementedError(f"dataset {dataset}")
 
-    if shuffle:
-        random_indices = list(range(len(questions)))
-        import random
-        random.shuffle(random_indices)
-        questions = [questions[i] for i in random_indices]
-        answers = [answers[i] for i in random_indices]
+    # if shuffle:
+    #     random_indices = list(range(len(questions)))
+    #     import random
+    #     random.shuffle(random_indices)
+    #     questions = [questions[i] for i in random_indices]
+    #     answers = [answers[i] for i in random_indices]
 
+    if end == -1 or end > len(questions):
+        end = len(questions)
     # 手动指定处理的文档范围，用于并行生成（TODO：后续可以改成一个参数）
     # questions = questions[5200:5400]
     # answers = answers[5200:5400]
@@ -145,14 +153,15 @@ def graphrag(dataset='rgb',
 
     entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
                                          entities=graph_db.entities,
-                                         device=f"cuda:{device}",
+                                         device=device,
+                                         step=200,
                                          overwrite=False)
 
     prunner = Pruning(model='BAAI/bge-large-en-v1.5',
                       device=device,
                       batch_size=10,
                       embed_model=entities_db.embed_model,
-                      step=100)
+                      step=200)
 
     for i, (question, answer) in enumerate(
             tqdm(zip(questions, answers), total=len(questions))):
@@ -164,7 +173,7 @@ def graphrag(dataset='rgb',
                                        entities_db,
                                        prunner=prunner,
                                        entnum=ent_num,
-                                       limit=limit,
+                                       limit=100000,
                                        pruning=pruning)
 
         knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
@@ -224,13 +233,16 @@ if __name__ == "__main__":
 
     print(args)
 
-    graphrag(dataset=args.dataset,
-             db=args.db,
-             ent_num=args.ent,
-             limit=args.limit,
-             pruning=args.pruning,
-             num=args.num,
-             shuffle=args.shuffle,
-             start=args.start,
-             end=args.end,
-             device=args.device)
+    device = f'cuda:{args.device}' if args.device >= 0 else "cpu"
+
+    graphrag(
+        dataset=args.dataset,
+        db=args.db,
+        ent_num=args.ent,
+        #  limit=args.limit,
+        pruning=args.pruning,
+        #  num=args.num,
+        #  shuffle=args.shuffle,
+        start=args.start,
+        end=args.end,
+        device=device)
