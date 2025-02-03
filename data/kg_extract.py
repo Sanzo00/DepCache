@@ -1,29 +1,22 @@
-import os
 import argparse
-from utils.llm_env import OpenAIEnv, OllamaEnv
-from utils.extract import TripletExtractor
-
-from llama_index.readers.wikipedia import WikipediaReader
-from llama_index.core import KnowledgeGraphIndex
-
-from llama_index.core.schema import MetadataMode
-from llama_index.core.ingestion import run_transformations
-from data.paths import RGB_DATAPATH, CRAG_TASK1_DATAPATH
-
-from llama_index.core import (
-    Document,
-    Settings,
-)
 
 # import stanza
 import json
-from openie import StanfordOpenIE
-from data.rgb_info import get_rgb_docs
-from data.crag_info import get_crag_docs
-from data.summary_info import get_summary_docs
+import os
 
-from llama_index.core.prompts.default_prompts import (
-    DEFAULT_KG_TRIPLET_EXTRACT_PROMPT, )
+from llama_index.core import Document, KnowledgeGraphIndex, Settings
+from llama_index.core.ingestion import run_transformations
+from llama_index.core.prompts.default_prompts import DEFAULT_KG_TRIPLET_EXTRACT_PROMPT
+from llama_index.core.schema import MetadataMode
+from llama_index.readers.wikipedia import WikipediaReader
+from openie import StanfordOpenIE
+
+from data.crag_info import get_crag_docs
+from data.paths import CRAG_TASK1_DATAPATH, RGB_DATAPATH
+from data.rgb_info import get_rgb_docs
+from data.summary_info import get_summary_docs
+from utils.extract import TripletExtractor
+from utils.llm_env import OllamaEnv, OpenAIEnv
 
 kg_triple_extract_template = DEFAULT_KG_TRIPLET_EXTRACT_PROMPT
 
@@ -36,7 +29,7 @@ def get_wiki_docs(wiki_pages, verbose=False):
     doc_ids = [wiki.doc_id for wiki in wiki_documents]
     if verbose:
         print(
-            f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}'
+            f"Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}"
         )
     return wiki_documents
 
@@ -46,14 +39,14 @@ def save_kg(all_triplets, txt_file, json_file):
     # all_triplets = set(tuple(triplet) for triplet in all_triplets)
     # all_triplets = [list(triplet) for triplet in all_triplets]
 
-    with open(json_file, 'w', encoding='utf-8') as file:
+    with open(json_file, "w", encoding="utf-8") as file:
         json.dump(all_triplets, file, ensure_ascii=False, indent=4)
-        print(f'save {len(all_triplets)} triples to {json_file}.')
+        print(f"save {len(all_triplets)} triples to {json_file}.")
 
-    with open(txt_file, 'w', encoding='utf-8') as file:
+    with open(txt_file, "w", encoding="utf-8") as file:
         for triplet in all_triplets:
             file.write(f"{triplet}\n")
-        print(f'save {len(all_triplets)} triples to {txt_file}.')
+        print(f"save {len(all_triplets)} triples to {txt_file}.")
 
 
 def llm_kg_extract(
@@ -65,8 +58,9 @@ def llm_kg_extract(
 ):
     global kg_triple_extract_template
     print(triplets_per_chunk)
-    kg_triple_extract_template = (kg_triple_extract_template.partial_format(
-        max_knowledge_triplets=triplets_per_chunk))
+    kg_triple_extract_template = kg_triple_extract_template.partial_format(
+        max_knowledge_triplets=triplets_per_chunk
+    )
 
     llm = llm_env.llm
 
@@ -87,10 +81,8 @@ def llm_kg_extract(
             max_length=max_object_length,
         )
         all_triplets += triplets
-        print('triplets:\n', triplets)
-        print(
-            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
-        )
+        print("triplets:\n", triplets)
+        print(f"node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}")
 
     return all_triplets
 
@@ -105,9 +97,9 @@ def rebel_kg_extract(
         text = n.get_content(metadata_mode=MetadataMode.LLM)
         triplets = extract_fn(text)
         all_triplets += triplets
-        print('triplets:\n', triplets)
+        print("triplets:\n", triplets)
         print(
-            f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}\n'
+            f"node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}\n"
         )
     return all_triplets
 
@@ -134,13 +126,13 @@ def openie_kg_extract(
     # https://stanfordnlp.github.io/CoreNLP/openie.html#api
     # Default value of openie.affinity_probability_cap was 1/3.
     properties = {
-        'openie.affinity_probability_cap': 1 / 3,
+        "openie.affinity_probability_cap": 1 / 3,
     }
 
     all_triplets = []
 
     with StanfordOpenIE(properties=properties) as client:
-        text = 'Barack Obama was born in Hawaii. Richard Manning wrote this sentence.'
+        text = "Barack Obama was born in Hawaii. Richard Manning wrote this sentence."
 
         # graph_image = 'graph.png'
         # client.generate_graphviz_graph(text, graph_image)
@@ -155,25 +147,24 @@ def openie_kg_extract(
 
         for i, n in enumerate(nodes):
             text = n.get_content(metadata_mode=MetadataMode.LLM)
-            text = text.replace('\n', ' ').replace('\r', '')
+            text = text.replace("\n", " ").replace("\r", "")
 
             triplets = []
             for triple in client.annotate(text):
-                sub, rel, obj = triple['subject'], triple['relation'], triple[
-                    'object']
+                sub, rel, obj = triple["subject"], triple["relation"], triple["object"]
                 triplets.append([sub, rel, obj])
             all_triplets += triplets
 
             if verbose:
-                print('triplets:\n', triplets)
+                print("triplets:\n", triplets)
             print(
-                f'node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}'
+                f"node: {i}/{len(nodes)}, triplets: {len(triplets)}/{len(all_triplets)}"
             )
     return all_triplets
 
 
 def load_sentences(file_path):
-    with open(file_path, 'r') as f:
+    with open(file_path, "r") as f:
         sentences = f.readlines()
     return [sentence.strip() for sentence in sentences]
 
@@ -183,25 +174,25 @@ def get_wiki_bio(data_dir):
     current_chunk = []
     chunk_size = 500
 
-    for subset in ['train', 'valid', 'test']:
-        sent_file = os.path.join(data_dir, subset, f'{subset}.sent')
+    for subset in ["train", "valid", "test"]:
+        sent_file = os.path.join(data_dir, subset, f"{subset}.sent")
         sentences = load_sentences(sent_file)
 
         for sentence in sentences:
             current_chunk.append(sentence)
             if len(current_chunk) == chunk_size:
-                long_sentence = ' '.join(current_chunk)
+                long_sentence = " ".join(current_chunk)
                 text_list.append(long_sentence)
                 current_chunk = []
 
     if current_chunk:
-        long_sentence = ' '.join(current_chunk)
+        long_sentence = " ".join(current_chunk)
         text_list.append(long_sentence)
 
     alpha_count = sum([len(x) for x in text_list])
-    word_count = sum([len(x.split(' ')) for x in text_list])
+    word_count = sum([len(x.split(" ")) for x in text_list])
     print(
-        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+        f"text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}"
     )
 
     # 构建文档对象
@@ -209,39 +200,49 @@ def get_wiki_bio(data_dir):
     return rgb_docs
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--extract',
-                        choices=[
-                            'rebel', 'openie', 'chatgpt', 'chatgpt',
-                            'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
-                            'llama3:8b'
-                        ],
-                        type=str,
-                        default='llama3:8b',
-                        help='extract model, e.g. (rebel, llm_models)')
+    parser.add_argument(
+        "--extract",
+        choices=[
+            "rebel",
+            "openie",
+            "chatgpt",
+            "chatgpt",
+            "llama2:7b",
+            "llama2:13b",
+            "llama2:70b",
+            "vicuna:7b",
+            "vicuna:13b",
+            "vicuna:33b",
+            "llama3:8b",
+        ],
+        type=str,
+        default="llama3:8b",
+        help="extract model, e.g. (rebel, llm_models)",
+    )
 
     parser.add_argument(
-        '--data',
+        "--data",
         choices=[
-            'test',
-            'rgb',
-            'crag_task1',
-            'bio',
+            "test",
+            "rgb",
+            "crag_task1",
+            "bio",
         ],
         type=str,
         required=True,
         # default='test',
-        help='process dataset')
+        help="process dataset",
+    )
 
-    parser.add_argument('--chunk_size', type=int, default=512)
-    parser.add_argument('--chunk_overlap', type=int, default=20)
-    parser.add_argument('--device', type=str, default='cuda:0')
-    parser.add_argument('--ollama_port', type=int, default=11434)
-    parser.add_argument('--start', type=int, default=None)
-    parser.add_argument('--end', type=int, default=None)
+    parser.add_argument("--chunk_size", type=int, default=512)
+    parser.add_argument("--chunk_overlap", type=int, default=20)
+    parser.add_argument("--device", type=str, default="cuda:0")
+    parser.add_argument("--ollama_port", type=int, default=11434)
+    parser.add_argument("--start", type=int, default=None)
+    parser.add_argument("--end", type=int, default=None)
     args = parser.parse_args()
     print(args)
 
@@ -250,27 +251,28 @@ if __name__ == '__main__':
     Settings.chunk_size = args.chunk_size
     Settings.chunk_overlap = args.chunk_overlap
     transformations = Settings.transformations
-    print('chunk_size:', Settings.chunk_size, 'chunk_overlap:',
-          Settings.chunk_overlap)
+    print("chunk_size:", Settings.chunk_size, "chunk_overlap:", Settings.chunk_overlap)
 
     docs = None
 
     # read data
-    if args.data == 'test':
+    if args.data == "test":
         wiki_pages = ["LeBron_James"]
         docs = get_wiki_docs(wiki_pages, verbose=True)
-    elif args.data == 'rgb':
+    elif args.data == "rgb":
         data_file = os.path.join(RGB_DATAPATH, "en.json")
         docs = get_rgb_docs(data_file)
-    elif args.data == 'bio':
+    elif args.data == "bio":
         data_file = os.path.join(
-            home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset")
+            home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset"
+        )
         docs = get_wiki_bio(data_file)
-    elif args.data in ['arxiv', 'usgovreport']:
+    elif args.data in ["arxiv", "usgovreport"]:
         data_file = os.path.join(
-            home_dir, f"rag-cache/data/summary_data/{args.data}.json")
+            home_dir, f"rag-cache/data/summary_data/{args.data}.json"
+        )
         docs = get_summary_docs(data_file)
-    elif args.data == 'crag_task1':
+    elif args.data == "crag_task1":
         data_file = os.path.join(CRAG_TASK1_DATAPATH, "crag_task_1_v2.jsonl")
         docs = get_crag_docs(data_file)
     else:
@@ -283,40 +285,42 @@ if __name__ == '__main__':
     if args.start and args.end:
         assert args.end > args.start
         print(f"only extract nodes[{args.start}:{args.end}]")
-        nodes = nodes[args.start:args.end]
+        nodes = nodes[args.start : args.end]
         suffix = f"_{args.start}_{args.end}"
 
-    print(f'docs: {len(docs)}, nodes: {len(nodes)}')
+    print(f"docs: {len(docs)}, nodes: {len(nodes)}")
 
     save_kg_txt_path = os.path.join(
-        home_dir,
-        f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.txt")
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.txt"
+    )
     save_kg_json_path = os.path.join(
-        home_dir,
-        f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.json")
-
-    print(
-        f'save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}'
+        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.json"
     )
 
-    if args.extract == 'rebel':
-        extractor = TripletExtractor(model=args.extract,
-                                     verbose=True,
-                                     device=args.device)
+    print(
+        f"save_kg_txt_path: {save_kg_txt_path}, save_kg_json_path: {save_kg_json_path}"
+    )
+
+    if args.extract == "rebel":
+        extractor = TripletExtractor(
+            model=args.extract, verbose=True, device=args.device
+        )
         extract_fn = extractor.extract_triplets
         all_triplets = rebel_kg_extract(nodes, extract_fn)
         save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)
-    elif args.extract == 'openie':
+    elif args.extract == "openie":
         all_triplets = openie_kg_extract(nodes)
         save_kg(all_triplets, save_kg_txt_path, save_kg_json_path)
     else:
-        if args.extract == 'chatgpt':
+        if args.extract == "chatgpt":
             llm_env = OpenAIEnv()
         else:
-            llm_env = OllamaEnv(llm_mode_name=args.extract,
-                                timeout=60,
-                                embed_batch_size=10,
-                                port=args.ollama_port)
+            llm_env = OllamaEnv(
+                llm_mode_name=args.extract,
+                timeout=60,
+                embed_batch_size=10,
+                port=args.ollama_port,
+            )
 
         all_triplets = llm_kg_extract(
             llm_env,

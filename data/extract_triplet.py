@@ -7,21 +7,22 @@
 # import os
 # import time
 # from typing import Literal, List
-from tqdm import tqdm
-from utils import file_exist, read_json, save_to_json
-from typing import Literal
-# import openai
-from llama_index.core.utils import print_text  # noqa
-from data.tqa_info import get_tqa_train_instances  # noqa
-from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
-from openai import OpenAI
+import argparse
+import json
 import os
 import re
-import json
-import argparse
-from data.tqa_info import get_tqa_train_instances
-from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+from typing import Literal
+
+# import openai
+from llama_index.core.utils import print_text  # noqa
+from openai import OpenAI
+from tqdm import tqdm
+
 from data.rgb_info import get_rgb_questions_answer_docs
+from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+from data.tqa_info import get_tqa_train_instances  # noqa
+from utils import file_exist, read_json, save_to_json
+
 # from typing import List, Dict
 # from utils.logger import Logger
 # from utils.timer import Timer
@@ -354,15 +355,12 @@ home_dir = os.path.expanduser("~")
 
 class OpenAIExtractor:
 
-    def __init__(
-            self,
-            config_path=f"{home_dir}/rag-cache/depattn/openai_config.json"):
+    def __init__(self, config_path=f"{home_dir}/rag-cache/depattn/openai_config.json"):
 
         # initial OpenAI configuration
         self.config = self._load_config(config_path)
         self.api_key = self.config.get("api_key")
-        self.base_url = self.config.get("base_url",
-                                        "https://api.openai.com/v1")
+        self.base_url = self.config.get("base_url", "https://api.openai.com/v1")
         self.model = self.config.get("model", "gpt-3.5-turbo")
 
         # openai.api_key = self.api_key
@@ -373,7 +371,7 @@ class OpenAIExtractor:
 
     def _load_config(self, config_path):
         try:
-            with open(config_path, 'r', encoding='utf-8') as f:
+            with open(config_path, "r", encoding="utf-8") as f:
                 return json.load(f)
         except FileNotFoundError:
             raise FileNotFoundError(f"Config file {config_path} not found")
@@ -384,15 +382,17 @@ class OpenAIExtractor:
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{
-                    "role":
-                    "user",
-                    "content":
-                    prompt_extract_triplest_str_wo_weici.format(
-                        context=context)
-                    # prompt_extract_triplest_str.format(context=context)
-                }],
-                temperature=temperature)
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt_extract_triplest_str_wo_weici.format(
+                            context=context
+                        ),
+                        # prompt_extract_triplest_str.format(context=context)
+                    }
+                ],
+                temperature=temperature,
+            )
             response = response.choices[0].message.content
             return response.strip()
         except Exception as e:
@@ -403,23 +403,23 @@ class OpenAIExtractor:
         try:
             response = self.client.chat.completions.create(
                 model=self.model,
-                messages=[{
-                    "role":
-                    "user",
-                    "content":
-                    alignment_prompt.format(input_data=context)
-                }],
-                temperature=temperature)
+                messages=[
+                    {
+                        "role": "user",
+                        "content": alignment_prompt.format(input_data=context),
+                    }
+                ],
+                temperature=temperature,
+            )
             response = response.choices[0].message.content
-            return self.get_pasrse_output(response.strip(),
-                                          field="aligned_triplets")
+            return self.get_pasrse_output(response.strip(), field="aligned_triplets")
         except Exception as e:
             print(f"Error in OpenAI API call: {e}")
             return None
 
-    def get_pasrse_output(self,
-                          output_str,
-                          field=Literal["aligned_triplets", "keywords"]):
+    def get_pasrse_output(
+        self, output_str, field=Literal["aligned_triplets", "keywords"]
+    ):
         retry = 3
         while retry > 0:
             try:
@@ -427,12 +427,20 @@ class OpenAIExtractor:
                 assert field in output_data
                 if field == "aligned_triplets":
                     aligned_triplets = output_data[field]
-                    capitalized_triplets = [[[
-                        phrase.capitalize()
-                        if isinstance(phrase, str) else phrase
-                        for phrase in triplet
-                    ] for triplet in each_item]
-                                            for each_item in aligned_triplets]
+                    capitalized_triplets = [
+                        [
+                            [
+                                (
+                                    phrase.capitalize()
+                                    if isinstance(phrase, str)
+                                    else phrase
+                                )
+                                for phrase in triplet
+                            ]
+                            for triplet in each_item
+                        ]
+                        for each_item in aligned_triplets
+                    ]
                     return capitalized_triplets
                 elif field == "keywords":
                     keywords = output_data[field]
@@ -451,12 +459,18 @@ class OpenAIExtractor:
         while retry > 0:
             try:
                 output_data = json.loads(extract_json_str(output_str))
-                assert 'aligned_triplets' in output_data
+                assert "aligned_triplets" in output_data
                 aligned_triplets = output_data["aligned_triplets"]
-                capitalized_triplets = [[[
-                    phrase.capitalize() if isinstance(phrase, str) else phrase
-                    for phrase in triplet
-                ] for triplet in each_item] for each_item in aligned_triplets]
+                capitalized_triplets = [
+                    [
+                        [
+                            phrase.capitalize() if isinstance(phrase, str) else phrase
+                            for phrase in triplet
+                        ]
+                        for triplet in each_item
+                    ]
+                    for each_item in aligned_triplets
+                ]
                 return capitalized_triplets
                 # print("Converted output to list:")
                 # print(output_data)
@@ -475,8 +489,8 @@ def llm_extract(llm, context):
             output = extract_json_str(output)
             parsed_output = json.loads(output)
             # assert 'entities' in parsed_output and 'triplets' in parsed_output
-            assert 'triplets' in parsed_output
-            if len(parsed_output['triplets']) == 0:
+            assert "triplets" in parsed_output
+            if len(parsed_output["triplets"]) == 0:
                 retry -= 1
                 continue
             return parsed_output
@@ -505,55 +519,54 @@ def llm_extract(llm, context):
 def extract_json_str(text: str) -> str:
     """Extract JSON string from text."""
     # NOTE: this regex parsing is taken from langchain.output_parsers.pydantic
-    match = re.search(r"\{.*\}", text.strip(),
-                      re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    match = re.search(r"\{.*\}", text.strip(), re.MULTILINE | re.IGNORECASE | re.DOTALL)
     if not match:
         raise ValueError(f"Could not extract json string from output: {text}")
     return match.group()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(
-        description=
-        "Process some entities and triplets for knowledge extraction.")
+        description="Process some entities and triplets for knowledge extraction."
+    )
 
-    parser.add_argument('--start', type=int, default=0)
-    parser.add_argument('--end', type=int, default=-1)
+    parser.add_argument("--start", type=int, default=0)
+    parser.add_argument("--end", type=int, default=-1)
 
     args = parser.parse_args()
 
     print(args)
 
     llm = OpenAIExtractor()
-    
+
     # questions, answers, documents = get_tqa_train_instances(
     #     num_samples=args.num)
-    
-    # questions, answers, documents = get_tqa_2wiki_train_instances()
-    questions, answers, documents = get_rgb_questions_answer_docs('en_refine')
 
-    
+    # questions, answers, documents = get_tqa_2wiki_train_instances()
+    questions, answers, documents = get_rgb_questions_answer_docs("en_refine")
+
     if args.end == -1:
         args.end = len(questions)
 
-    questions = questions[args.start:args.end]
-    answers = answers[args.start:args.end]
-    documents = documents[args.start:args.end]
+    questions = questions[args.start : args.end]
+    answers = answers[args.start : args.end]
+    documents = documents[args.start : args.end]
 
     # log_path = f'./tqa_2wiki_triplets{args.start}-{args.end}.json'
-    log_path = f'./rgb_refine_triplets{args.start}-{args.end}.json'
-
+    log_path = f"./rgb_refine_triplets{args.start}-{args.end}.json"
 
     triplet_data = {}
     if file_exist(log_path):
         triplet_data = read_json(log_path)
-    for q, a, docs in tqdm(zip(questions, answers, documents),
-                           desc="extract triplets",
-                           total=len(questions)):
+    for q, a, docs in tqdm(
+        zip(questions, answers, documents),
+        desc="extract triplets",
+        total=len(questions),
+    ):
         triplets_list = []
         if q in triplet_data:
-            print(q[:10], 'is alrealy processed!')
+            print(q[:10], "is alrealy processed!")
             continue
 
         for i, d in enumerate(docs):
@@ -561,10 +574,13 @@ if __name__ == '__main__':
             if output is None:
                 continue
 
-            triplets = [[
-                phrase.capitalize() if isinstance(phrase, str) else phrase
-                for phrase in triplet
-            ] for triplet in output['triplets']]
+            triplets = [
+                [
+                    phrase.capitalize() if isinstance(phrase, str) else phrase
+                    for phrase in triplet
+                ]
+                for triplet in output["triplets"]
+            ]
 
             # print("doc:", d)
             # print('triplets:', triplets)

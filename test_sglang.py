@@ -1,4 +1,5 @@
 import requests
+
 # from sglang.utils import print_highlight
 
 # Launch A Server
@@ -11,10 +12,7 @@ url = "http://localhost:30000/v1/chat/completions"
 data = {
     # "model": "meta-llama/Meta-Llama-3.1-8B-Instruct",
     "model": "/home/hdd/model/Meta-Llama-3-8B-Instruct",
-    "messages": [{
-        "role": "user",
-        "content": "What is the Beijing?"
-    }],
+    "messages": [{"role": "user", "content": "What is the Beijing?"}],
 }
 
 response = requests.post(url, json=data)

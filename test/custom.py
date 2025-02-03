@@ -1,27 +1,25 @@
 import logging
-import sys
 import os
-
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from utils.openai_env import OpenAIEnv
+import sys
 
 from llama_index.core import (
+    KnowledgeGraphIndex,
+    ServiceContext,
+    SimpleDirectoryReader,
+    SimpleKeywordTableIndex,
+    StorageContext,
+    VectorStoreIndex,
     download_loader,
     load_index_from_storage,
-    VectorStoreIndex,
-    KnowledgeGraphIndex,
-    StorageContext,
-    SimpleKeywordTableIndex,
-    SimpleDirectoryReader,
-    ServiceContext,
-    KnowledgeGraphIndex,
 )
-
-from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, KGTableRetriever
+from llama_index.core.retrievers import KGTableRetriever, KnowledgeGraphRAGRetriever
 from llama_index.core.utils import print_text
+from llama_index.readers.wikipedia import WikipediaReader
+
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+from utils.openai_env import OpenAIEnv
 
 
 def get_wiki_docs(wiki_pages):
@@ -31,7 +29,7 @@ def get_wiki_docs(wiki_pages):
     text_ids = [wiki.id_ for wiki in wiki_documents]
     doc_ids = [wiki.doc_id for wiki in wiki_documents]
     logging.info(
-        f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}'
+        f"Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}"
     )
     return wiki_documents
 
@@ -60,30 +58,36 @@ def get_wiki_docs(wiki_pages):
 #         color='red'
 #     )
 
-# import QueryBundle
-from llama_index.core.indices.query.schema import QueryBundle
-# import NodeWithScore
-from llama_index.core.schema import NodeWithScore
-
-# Retrievers
-from llama_index.core.retrievers import BaseRetriever, VectorIndexRetriever, KGTableRetriever
-
 from typing import List
-
-from llama_index.core.query_engine import RetrieverQueryEngine
 
 # create response synthesizer
 from llama_index.core import get_response_synthesizer
+
+# import QueryBundle
+from llama_index.core.indices.query.schema import QueryBundle
+from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.response_synthesizers import ResponseMode
+
+# Retrievers
+from llama_index.core.retrievers import (
+    BaseRetriever,
+    KGTableRetriever,
+    VectorIndexRetriever,
+)
+
+# import NodeWithScore
+from llama_index.core.schema import NodeWithScore
 
 
 class CustomRetriever(BaseRetriever):
     """Custom retriever that performs both Vector search and Knowledge Graph search"""
 
-    def __init__(self,
-                 vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KGTableRetriever,
-                 mode: str = "OR") -> None:
+    def __init__(
+        self,
+        vector_retriever: VectorIndexRetriever,
+        kg_retriever: KGTableRetriever,
+        mode: str = "OR",
+    ) -> None:
         """Init params."""
 
         self._vector_retriever = vector_retriever
@@ -103,13 +107,13 @@ class CustomRetriever(BaseRetriever):
 
         combined_dict = {n.node.node_id: n for n in vector_nodes}
         combined_dict.update({n.node.node_id: n for n in kg_nodes})
-        print(f'vector_ids: {len(vector_ids)}, kg_ids: {len(kg_ids)}')
+        print(f"vector_ids: {len(vector_ids)}, kg_ids: {len(kg_ids)}")
 
         if self._mode == "AND":
             retrieve_ids = vector_ids.intersection(kg_ids)
         else:
             retrieve_ids = vector_ids.union(kg_ids)
-        print(f'retrieve_ids: {len(retrieve_ids)}')
+        print(f"retrieve_ids: {len(retrieve_ids)}")
 
         ret_ids = retrieve_ids
 
@@ -126,7 +130,7 @@ class CustomRetriever(BaseRetriever):
 
 
 def query(openai_env, question, query_engines, engine_names):
-    print_text(f'\nquestion: {question}\n', color='yellow')
+    print_text(f"\nquestion: {question}\n", color="yellow")
     if not isinstance(query_engines, list):
         query_engines = [query_engines]
 
@@ -134,31 +138,33 @@ def query(openai_env, question, query_engines, engine_names):
     for engine, name in zip(query_engines, engine_names):
         openai_env.clear_token_counter()
         answer = engine.query(question)
-        print_text(f'{name}: {answer}', color='blue')
+        print_text(f"{name}: {answer}", color="blue")
         openai_env.print_token_info()
         query_answer.append(answer)
         print()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
     openai_env = OpenAIEnv()
 
     ##### NebulaGraph
-    nebula_space_name = 'test'
-    nebula_db = NebulaDB(nebula_space_name, './database/nebula.log')
+    nebula_space_name = "test"
+    nebula_db = NebulaDB(nebula_space_name, "./database/nebula.log")
     # nebula_db.clear()
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
 
     ##### Milvus
-    milvus_collection_name = 'test'
+    milvus_collection_name = "test"
     milvus_dim = 1536
-    milvus_db = MilvusDB(milvus_collection_name,
-                         milvus_dim,
-                         overwrite=False,
-                         log_file='./database/milvus.log')
+    milvus_db = MilvusDB(
+        milvus_collection_name,
+        milvus_dim,
+        overwrite=False,
+        log_file="./database/milvus.log",
+    )
 
     milvus_db.show_all_collections()
     milvus_db.show_collections_stats()
@@ -166,8 +172,8 @@ if __name__ == '__main__':
     # milvus_db.clear()
     # milvus_db.show_collections_stats()
 
-    wiki_pages = ['Graph_neural_network']
-    wiki_pages = ['2023 in science']
+    wiki_pages = ["Graph_neural_network"]
+    wiki_pages = ["2023 in science"]
     wiki_pages = ["Guardians of the Galaxy Vol. 3"]
     wiki_pages = ["2023 in science"]
     wiki_pages = ["LeBron_James"]
@@ -201,20 +207,20 @@ if __name__ == '__main__':
 
     # create custom retriever
     vector_retriever = VectorIndexRetriever(index=vector_index)
-    kg_retriever = KGTableRetriever(index=kg_index,
-                                    retriever_mode='keyword',
-                                    include_text=False)
+    kg_retriever = KGTableRetriever(
+        index=kg_index, retriever_mode="keyword", include_text=False
+    )
     custom_retriever = CustomRetriever(vector_retriever, kg_retriever)
 
-    kg_retriever_text = KGTableRetriever(index=kg_index,
-                                         retriever_mode='keyword',
-                                         include_text=True)
-    custom_retriever_text = CustomRetriever(vector_retriever,
-                                            kg_retriever_text)
+    kg_retriever_text = KGTableRetriever(
+        index=kg_index, retriever_mode="keyword", include_text=True
+    )
+    custom_retriever_text = CustomRetriever(vector_retriever, kg_retriever_text)
 
     response_synthesizer = get_response_synthesizer(
         # service_context=service_context,
-        response_mode=ResponseMode.TREE_SUMMARIZE)
+        response_mode=ResponseMode.TREE_SUMMARIZE
+    )
 
     # create query engine
 
@@ -222,13 +228,13 @@ if __name__ == '__main__':
 
     kg_keyword_query_engine_with_text = kg_index.as_query_engine(
         include_text=True,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         response_mode="tree_summarize",
     )
 
     kg_keyword_query_engine = kg_index.as_query_engine(
         include_text=False,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         response_mode="tree_summarize",
     )
 
@@ -248,7 +254,7 @@ if __name__ == '__main__':
         # service_context=service_context,
         # llm=llm,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=True,
     )
     kg_rag_query_engine = RetrieverQueryEngine.from_args(
@@ -260,12 +266,12 @@ if __name__ == '__main__':
     # engine_names = ['vector', 'kg_keyword', 'kg_keyword_text', 'graph + vector', 'graph + vector (text)', 'kg_rag']
 
     query_engines = [
-        vector_query_engine, kg_keyword_query_engine,
-        kg_keyword_query_engine_with_text, custom_query_engine_text
+        vector_query_engine,
+        kg_keyword_query_engine,
+        kg_keyword_query_engine_with_text,
+        custom_query_engine_text,
     ]
-    engine_names = [
-        'vector', 'kg_keyword', 'kg_keyword_text', 'graph + vector (text)'
-    ]
+    engine_names = ["vector", "kg_keyword", "kg_keyword_text", "graph + vector (text)"]
 
     question = "Tell me about Gamora?"
     question = "Tell me events about NASA"
@@ -297,13 +303,14 @@ if __name__ == '__main__':
 
     print(prompt)
     import time
+
     openai_env.clear_token_counter()
 
     norag_time = -time.time()
     out = openai_env.llm.complete(prompt)
     norag_time += time.time()
     openai_env.print_token_info()
-    print(f'no rag {norag_time:.2f} answer:\n{out.text}')
+    print(f"no rag {norag_time:.2f} answer:\n{out.text}")
 
     # exit(-1)
 

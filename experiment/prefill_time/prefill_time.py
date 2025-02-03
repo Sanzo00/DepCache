@@ -1,17 +1,16 @@
 # import argparse
 # import datetime
 # from utils.rag import RAG, GraphRAG, VectorRAG, HybridRAG
-from utils.logger import Logger
-# from data.rgb_info import (get_rgb_questions_answer, checkanswer)
-# from data.multihop_info import (get_multihop_questions_answer,
-#                                 multihop_checkanswer)
-from utils.llm_env import (
-    # OllamaEnv, EmbeddingEnv,
-    VllmEnv)
 # from utils.rag_env import GraphLLMEnv, VectorLLMEnv
 # from database.milvus import MilvusDB
 # from database.nebulagraph import NebulaDB
 from transformers import AutoTokenizer
+
+# from data.rgb_info import (get_rgb_questions_answer, checkanswer)
+# from data.multihop_info import (get_multihop_questions_answer,
+#                                 multihop_checkanswer)
+from utils.llm_env import VllmEnv  # OllamaEnv, EmbeddingEnv,
+from utils.logger import Logger
 
 
 def encode(text, tokenizer, add_special_tokens=True):
@@ -58,7 +57,7 @@ Answer the question directly by selecting one of the options (A, B, C, or D). Pr
 Answer:
 """
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     prompt *= 4
     max_tokens = 3
@@ -67,8 +66,8 @@ if __name__ == '__main__':
     # model_path = '/home/hdd/model/LLama-2-13b-chat-hf'
     # tensor_parallel = 1
 
-    llm_model_name = 'vllm_llama2:70b'
-    model_path = '/home/hdd/model/LLama-2-70b-chat-hf'
+    llm_model_name = "vllm_llama2:70b"
+    model_path = "/home/hdd/model/LLama-2-70b-chat-hf"
     tensor_parallel = 4
 
     llama_tokenizer = AutoTokenizer.from_pretrained(model_path)
@@ -77,35 +76,38 @@ if __name__ == '__main__':
     #     '/home/hdd/model/Yi-34B-Chat-8bits')
 
     prompt_tokens = encode(prompt, llama_tokenizer, add_special_tokens=True)
-    question_tokens = encode(question,
-                             llama_tokenizer,
-                             add_special_tokens=False)
+    question_tokens = encode(question, llama_tokenizer, add_special_tokens=False)
 
-    print(f'prompt has {len(prompt)} words.')
-    print(f'prompt has {len(prompt_tokens)} tokens.')
-    print(f'question has {len(question_tokens)} tokens.')
+    print(f"prompt has {len(prompt)} words.")
+    print(f"prompt has {len(prompt_tokens)} tokens.")
+    print(f"question has {len(question_tokens)} tokens.")
 
     # token_len = [126, 254, 510, 1020, 2042, 4090]
     # TODO(sanzo): 4096 => llm model parameter
     # token_lens = list(range(4096 - max_tokens - 5, 5, -100))
     import numpy as np
+
     token_lens = np.linspace(5, 4096 - max_tokens - 5, 200, dtype=int)
 
     print(token_lens)
 
-    generate_llm = VllmEnv(llm_model_name=llm_model_name,
-                           tensor_parallel=tensor_parallel,
-                           memory_utilization=0.9,
-                           max_tokens=max_tokens)
+    generate_llm = VllmEnv(
+        llm_model_name=llm_model_name,
+        tensor_parallel=tensor_parallel,
+        memory_utilization=0.9,
+        max_tokens=max_tokens,
+    )
 
     # warn-up
     for i in range(3):
-        generate_llm.complete('hello_world')
+        generate_llm.complete("hello_world")
 
     from utils.base import get_date_now
+
     logger = Logger(
-        log_dir='./log',
-        log_name=f'{llm_model_name}-out{max_tokens}-{get_date_now()}.txt')
+        log_dir="./log",
+        log_name=f"{llm_model_name}-out{max_tokens}-{get_date_now()}.txt",
+    )
     generate_llm.set_logger(logger)
 
     # prompt_tokens = yi_prompt_tokens if 'yi' in llm_model_name else llama_prompt_tokens
@@ -115,11 +117,11 @@ if __name__ == '__main__':
         tokens = prompt_tokens[:prompt_len] + question_tokens
         tokens = tokens[-token_len:]
         assert len(tokens) == token_len
-        print(f'intput tokens {len(tokens)}')
+        print(f"intput tokens {len(tokens)}")
 
         response = generate_llm.complete(prompt_token_ids=tokens)
-        logger.add('response', response)
-        logger.add('tokens', len(tokens))
+        logger.add("response", response)
+        logger.add("tokens", len(tokens))
         # print('response', response)
     logger.save()
-    logger.save(log_name=f'./log/{llm_model_name}.txt')
+    logger.save(log_name=f"./log/{llm_model_name}.txt")

@@ -1,19 +1,21 @@
 import argparse
 import json
 import os
-from utils.base import file_exist
-from llama_index.core import Document
-from data.paths import MULTIHOP_DATAPATH
-from llama_index.core.utils import print_text
 from typing import List
+
+from llama_index.core import Document
+from llama_index.core.utils import print_text
+
+from data.paths import MULTIHOP_DATAPATH
+from utils.base import file_exist
 
 
 def get_multihop_docs(data_file) -> List[Document]:
     assert file_exist(data_file), f"{data_file} not exist!"
-    with open(data_file, 'r') as file:
+    with open(data_file, "r") as file:
         load_data = json.load(file)
     # dict_keys(['title', 'author', 'source', 'published_at', 'category', 'url', 'body'])
-    text_list = [data['body'] for data in load_data]
+    text_list = [data["body"] for data in load_data]
     documents = [Document(text=t) for t in text_list]
     return documents
 
@@ -25,11 +27,11 @@ def get_multihop_questions_answer():
     answers = []
     # dict_keys(['query', 'answer', 'question_type', 'evidence_list', 'id'])
     # question_type {'inference_query', 'temporal_query', 'comparison_query', 'null_query'}
-    with open(data_file, 'r', encoding='utf-8') as f:
+    with open(data_file, "r", encoding="utf-8") as f:
         for line in f:
             data = json.loads(line)
-            questions.append(data['query'])
-            answers.append(data['answer'])
+            questions.append(data["query"])
+            answers.append(data["answer"])
             # assert isinstance(data['answer'], str)
             # assert isinstance(data['query'], str)
     return questions, answers
@@ -41,13 +43,13 @@ def get_multihop_infer_questions_answer():
     questions = []
     answers = []
     # dict_keys(['query', 'answer', 'question_type', 'evidence_list', 'id'])
-    with open(data_file, 'r', encoding='utf-8') as f:
+    with open(data_file, "r", encoding="utf-8") as f:
         for line in f:
             data = json.loads(line)
-            if data['question_type'] != 'inference_query':
+            if data["question_type"] != "inference_query":
                 continue
-            questions.append(data['query'])
-            answers.append(data['answer'])
+            questions.append(data["query"])
+            answers.append(data["answer"])
 
             # assert isinstance(data['answer'], str)
             # assert isinstance(data['query'], str)
@@ -81,27 +83,34 @@ def get_accuracy(labels, info=None):
     acc = tt / len(labels)
 
     if info:
-        print_text(f"{info} accuracy {acc}\n", color='green')
+        print_text(f"{info} accuracy {acc}\n", color="green")
 
     return acc
 
 
 # Function to calculate evaluation metrics
 def calculate_metrics(pred_list, gold_list):
-    tp = sum(1 for pred, gold in zip(pred_list, gold_list)
-             if has_intersection(pred.lower(), gold.lower()))
-    fp = sum(1 for pred, gold in zip(pred_list, gold_list)
-             if not has_intersection(pred.lower(), gold.lower()))
+    tp = sum(
+        1
+        for pred, gold in zip(pred_list, gold_list)
+        if has_intersection(pred.lower(), gold.lower())
+    )
+    fp = sum(
+        1
+        for pred, gold in zip(pred_list, gold_list)
+        if not has_intersection(pred.lower(), gold.lower())
+    )
     fn = len(gold_list) - tp
 
     precision = tp / (tp + fp) if tp + fp > 0 else 0
     recall = tp / (tp + fn) if tp + fn > 0 else 0
-    f1 = 2 * (precision * recall) / (precision +
-                                     recall) if precision + recall > 0 else 0
+    f1 = (
+        2 * (precision * recall) / (precision + recall) if precision + recall > 0 else 0
+    )
     return precision, recall, f1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
@@ -109,19 +118,18 @@ if __name__ == '__main__':
 
     instances = []
 
-    home_dir = os.path.expanduser('~')
-    data_file = os.path.join(home_dir,
-                             'rag-cache/data/multihop/dataset/corpus.json')
+    home_dir = os.path.expanduser("~")
+    data_file = os.path.join(home_dir, "rag-cache/data/multihop/dataset/corpus.json")
 
     get_multihop_docs(data_file)
 
     questions, answers = get_multihop_questions_answer()
     print(f"questions length:{len(questions)}")
 
-    print(f'questions: {len(questions)}')
+    print(f"questions: {len(questions)}")
     print(questions[:1])
 
-    print(f'answers: {len(answers)}')
+    print(f"answers: {len(answers)}")
     print(answers[:3])
 
     questions, answers = get_multihop_infer_questions_answer()

@@ -3,23 +3,24 @@
 # from itext2kg import iText2KG
 # from langchain_community.embeddings import HuggingFaceBgeEmbeddings
 # from pydantic import BaseModel, Field
-import json
 # import time
 import argparse
+import json
+from typing import Dict, List
+
 from tqdm import tqdm
-from typing import List, Dict
+
 from data.rgb_info import get_rgb_docs_str
-from utils.llm_env import OllamaEnv
-from utils.logger import Logger
-from utils.timer import Timer
-from utils.base import get_date_now, create_dir
+from utils.base import create_dir, extract_json_str, get_date_now
+
 # from pprint import pprint
 # from llama_index.core import (
 #     Document,
 #     Settings,
 # )
-from utils.llm_env import LLMEnv
-from utils.base import extract_json_str
+from utils.llm_env import LLMEnv, OllamaEnv
+from utils.logger import Logger
+from utils.timer import Timer
 
 prompt_template_str = """
 #### Process
@@ -42,7 +43,7 @@ Your final response should follow this format:
 }}
 ```
 
-### Example: 
+### Example:
 **Entity Types:**
 ORGANIZATION
 COMPANY
@@ -93,17 +94,17 @@ As of October 31, 2022, Walmart has 10,586 stores and clubs in 24 countries, ope
     "ORGANIZATION": ["Delaware General Corporation Law"]
 }},
 "triplets": [
-    ["Walmart Inc.", "FOUNDED_BY", "Sam Walton"], 
+    ["Walmart Inc.", "FOUNDED_BY", "Sam Walton"],
     ["Walmart Inc.", "FOUNDED_BY", "James 'Bud' Walton"],
-    ["Walmart Inc.", "HEADQUARTERED_IN", "Bentonville, Arkansas"], 
+    ["Walmart Inc.", "HEADQUARTERED_IN", "Bentonville, Arkansas"],
     ["Walmart Inc.", "FOUNDED_IN", "1962"],
     ["Walmart Inc.", "INCORPORATED", "October 31, 1969"],
-    ["Sam Walton", "FOUNDED", "Walmart Inc."], 
-    ["James \"Bud\" Walton", "CO-FOUNDED", "Walmart Inc."], 
-    ["Walmart Inc.", "OWNS", "Sam's Club"], 
-    ["Flipkart Wholesale", "OWNED_BY", "Walmart Inc."], 
-    ["Walmart Inc.", "OPERATES_IN", "United States"], 
-    ["Walmart Inc.", "OPERATES_IN", "Canada"], 
+    ["Sam Walton", "FOUNDED", "Walmart Inc."],
+    ["James \"Bud\" Walton", "CO-FOUNDED", "Walmart Inc."],
+    ["Walmart Inc.", "OWNS", "Sam's Club"],
+    ["Flipkart Wholesale", "OWNED_BY", "Walmart Inc."],
+    ["Walmart Inc.", "OPERATES_IN", "United States"],
+    ["Walmart Inc.", "OPERATES_IN", "Canada"],
     ["Walmart Inc.", "OPERATES_IN", "Mexico"],
     ["Walmart Inc.", "OPERATES_IN", "Central America"],
     ["Walmart Inc.", "OPERATES_IN", "India"]
@@ -128,7 +129,7 @@ def llm_extract(llm: LLMEnv, context):
             output = llm.complete(prompt_template_str.format(context=context))
             output = extract_json_str(output)
             parsed_output = json.loads(output)
-            assert 'entities' in parsed_output and 'triplets' in parsed_output
+            assert "entities" in parsed_output and "triplets" in parsed_output
             return parsed_output
         except Exception as e:
             print(f"JSON format error: {e}")
@@ -141,9 +142,8 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
     texts = texts[start:end]
     print(f"process [{start}:{end}] texts...")
 
-    create_dir(f'./logs/{dataset}')
-    logger = Logger(
-        log_name=f'./logs/{dataset}/build_kg_{pid}-{get_date_now()}.json')
+    create_dir(f"./logs/{dataset}")
+    logger = Logger(log_name=f"./logs/{dataset}/build_kg_{pid}-{get_date_now()}.json")
 
     timer = Timer()
 
@@ -153,39 +153,41 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
             output = llm_extract(llm, context=text)
 
         if isinstance(output, str):
-            logger.add(f'doc_{start+i}_text', None)
-            logger.add(f'doc_{start+i}_entity', None)
-            logger.add(f'doc_{start+i}_triplet', None)
+            logger.add(f"doc_{start+i}_text", None)
+            logger.add(f"doc_{start+i}_entity", None)
+            logger.add(f"doc_{start+i}_triplet", None)
             continue
 
         entity_label = {}
-        if isinstance(output['entities'], List):
-            for entities in output['entities']:
+        if isinstance(output["entities"], List):
+            for entities in output["entities"]:
                 for entity_type, names in entities.items():
                     for name in names:
                         if not isinstance(name, str) or not isinstance(
-                                entity_type, str):
+                            entity_type, str
+                        ):
                             continue
-                        entity_label[
-                            name.capitalize()] = entity_type.capitalize()
+                        entity_label[name.capitalize()] = entity_type.capitalize()
 
         else:
-            assert isinstance(output['entities'], Dict)
-            for entity_type, names in output['entities'].items():
+            assert isinstance(output["entities"], Dict)
+            for entity_type, names in output["entities"].items():
                 for name in names:
-                    if not isinstance(name, str) or not isinstance(
-                            entity_type, str):
+                    if not isinstance(name, str) or not isinstance(entity_type, str):
                         continue
                     entity_label[name.capitalize()] = entity_type.capitalize()
 
-        triplets = [[
-            phrase.capitalize() if isinstance(phrase, str) else phrase
-            for phrase in triplet
-        ] for triplet in output['triplets']]
+        triplets = [
+            [
+                phrase.capitalize() if isinstance(phrase, str) else phrase
+                for phrase in triplet
+            ]
+            for triplet in output["triplets"]
+        ]
 
-        logger.add(f'doc_{start+i}_text', text)
-        logger.add(f'doc_{start+i}_entity', entity_label)
-        logger.add(f'doc_{start+i}_triplet', triplets)
+        logger.add(f"doc_{start+i}_text", text)
+        logger.add(f"doc_{start+i}_entity", entity_label)
+        logger.add(f"doc_{start+i}_triplet", triplets)
         logger.update(timer.duration_dict)
         logger.save()
 
@@ -193,45 +195,39 @@ def extract_triplets(llm, dataset, texts, pid, start, end):
     logger.save()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(
-        description=
-        "Process some entities and triplets for knowledge extraction.")
+        description="Process some entities and triplets for knowledge extraction."
+    )
 
-    parser.add_argument('--llm',
-                        type=str,
-                        default='llama3.1:70b',
-                        help='llm model.')
+    parser.add_argument("--llm", type=str, default="llama3.1:70b", help="llm model.")
 
-    parser.add_argument('--pid',
-                        type=int,
-                        required=True,
-                        help='Specify the process ID for tracking.')
+    parser.add_argument(
+        "--pid", type=int, required=True, help="Specify the process ID for tracking."
+    )
 
-    parser.add_argument('--start',
-                        type=int,
-                        required=True,
-                        help='document start position.')
+    parser.add_argument(
+        "--start", type=int, required=True, help="document start position."
+    )
 
-    parser.add_argument('--end',
-                        type=int,
-                        required=True,
-                        help='document end position.')
+    parser.add_argument("--end", type=int, required=True, help="document end position.")
 
-    parser.add_argument('--data', type=str, default='rgb', help='dataset')
+    parser.add_argument("--data", type=str, default="rgb", help="dataset")
 
     args = parser.parse_args()
     print(args)
 
-    if args.data == 'rgb':
+    if args.data == "rgb":
         docs = get_rgb_docs_str()
-    elif args.data == 'squad':
+    elif args.data == "squad":
         from data.squad_info import get_squad_info
+
         docs, _, _ = get_squad_info()
-    elif args.data == 'musique':
+    elif args.data == "musique":
         from data.musique_info import get_musique_docs
-        docs = get_musique_docs(name='train', version='ans', words=1024)
+
+        docs = get_musique_docs(name="train", version="ans", words=1024)
         # from llama_index.core import Document
         # docs = [Document(text=t) for t in docs]
         # text = node.get_content(metadata_mode=MetadataMode.LLM)

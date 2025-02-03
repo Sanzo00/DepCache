@@ -18,21 +18,21 @@ run_cache() {
 
 
 # run_cache "llama2:70b" "vector_kg" "4" 1.0
-# # run_baseline "llama2:70b" "vector_kg" "4"  
+# # run_baseline "llama2:70b" "vector_kg" "4"
 # run_cache "llama2:70b" "vector_kg" "5" 1.0
 # run_cache "llama2:70b" "vector_kg" "6" 1.0
 
-# run_baseline "llama2:13b" "kg" "1"  
-# run_baseline "llama2:13b" "vector" "1"  
-# run_baseline "llama2:13b" "vector_kg" "1"  
+# run_baseline "llama2:13b" "kg" "1"
+# run_baseline "llama2:13b" "vector" "1"
+# run_baseline "llama2:13b" "vector_kg" "1"
 # run_cache "llama2:13b" "vector_kg" "1" 1.0
 
-# run_baseline "command-r:35b" "kg" "1"  
-# run_baseline "command-r:35b" "vector" "1"  
-# run_baseline "command-r:35b" "vector_kg" "1"  
+# run_baseline "command-r:35b" "kg" "1"
+# run_baseline "command-r:35b" "vector" "1"
+# run_baseline "command-r:35b" "vector_kg" "1"
 # run_cache "command-r:35b" "vector_kg" "1" 1.0
 
-# run_baseline "gemma:7b-instruct" "kg" "1"  
-# run_baseline "gemma:7b-instruct" "vector" "1"  
-# run_baseline "gemma:7b-instruct" "vector_kg" "1"  
+# run_baseline "gemma:7b-instruct" "kg" "1"
+# run_baseline "gemma:7b-instruct" "vector" "1"
+# run_baseline "gemma:7b-instruct" "vector_kg" "1"
 # run_cache "gemma:7b-instruct" "vector_kg" "1" 1.0

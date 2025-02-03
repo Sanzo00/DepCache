@@ -1,19 +1,22 @@
-from utils.llm_env import EmbeddingEnv
-from database.milvus import myMilvus, MilvusDB
-from utils.timer import Timer
 from tqdm import tqdm
+
+from database.milvus import MilvusDB, myMilvus
+from utils.llm_env import EmbeddingEnv
+from utils.timer import Timer
 
 
 class EntitiesDB:
 
-    def __init__(self,
-                 db_name,
-                 entities,
-                 embed_name="BAAI/bge-large-en-v1.5",
-                 overwrite=True,
-                 step=100,
-                 device='cuda:0',
-                 verbose=False):
+    def __init__(
+        self,
+        db_name,
+        entities,
+        embed_name="BAAI/bge-large-en-v1.5",
+        overwrite=True,
+        step=100,
+        device="cuda:0",
+        verbose=False,
+    ):
         self.embed_model = EmbeddingEnv(embed_name=embed_name, device=device)
 
         self.entities = sorted(list(entities))
@@ -31,22 +34,24 @@ class EntitiesDB:
             print(f"count {self.milvus_client.get_vector_count(db_name)}")
             print(f"entities {len(entities)}")
 
-        if entities and self.milvus_client.has_collection(
-                db_name) and self.milvus_client.get_vector_count(
-                    db_name) == len(entities):
+        if (
+            entities
+            and self.milvus_client.has_collection(db_name)
+            and self.milvus_client.get_vector_count(db_name) == len(entities)
+        ):
             create_new_db = False
             print(f"{db_name} is existing!")
 
         overwrite = overwrite or create_new_db
 
         if overwrite:
-            assert entities, 'need specify the entities when create new vector database.'
+            assert (
+                entities
+            ), "need specify the entities when create new vector database."
 
-        self.db = MilvusDB(db_name,
-                           1024,
-                           overwrite=overwrite,
-                           metric='COSINE',
-                           verbose=False)
+        self.db = MilvusDB(
+            db_name, 1024, overwrite=overwrite, metric="COSINE", verbose=False
+        )
         if overwrite:
             # Strong, Bounded, Eventually, Session
             self.db.create(consistency_level="Strong")
@@ -75,13 +80,10 @@ class EntitiesDB:
     #         # if i % (step *  10) == 0:
     #         #     print(f'{get_date_now()} insert {len(ids)} vectors')
     def generate_embedding_and_insert(self, step=150, start_num=0):
-        print(
-            f'start generate emebedding for {self.db_name} and insert to database...'
-        )
+        print(f"start generate emebedding for {self.db_name} and insert to database...")
         # time.sleep(0.5)
         n_entities = len(self.entities)
-        for i in tqdm(range(0, n_entities, step),
-                      f'insert vector to {self.db_name}'):
+        for i in tqdm(range(0, n_entities, step), f"insert vector to {self.db_name}"):
             start_idx = i
             end_idx = min(n_entities, i + step)
             # print(start_idx, end_idx)
@@ -95,7 +97,7 @@ class EntitiesDB:
             #     print(f'{get_date_now()} insert {len(ids)} vectors')
 
     def get_embedding(self, query):
-        with self.timer.timing('embedding_one_query'):
+        with self.timer.timing("embedding_one_query"):
             if isinstance(query, list):
                 ret = self.embed_model.get_embeddings(query)
             else:
@@ -107,7 +109,7 @@ class EntitiesDB:
         if not isinstance(query_embedding[0], list):
             query_embedding = [query_embedding]
 
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             ids, distances = self.db.search(query_embedding, limit=limit)
         return (ids, distances)
 
@@ -116,5 +118,5 @@ class EntitiesDB:
             id = [id]
             query_embedding = [query_embedding]
 
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             self.db.insert([id, query_embedding])

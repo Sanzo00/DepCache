@@ -1,46 +1,50 @@
 import os
+import re
+import time
+
 # from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from typing import Any, Dict, List, Optional, Tuple
-from llama_index.core import StorageContext
-from llama_index.core import KnowledgeGraphIndex
+
+import numpy as np
+
+# from utils.openai_env import service_context
+from llama_index.core import (
+    KnowledgeGraphIndex,
+    StorageContext,
+    load_index_from_storage,
+)
+from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
+
+# from utils.utils import create_dir
+from llama_index.core.schema import (  # BaseNode,; MetadataMode,; QueryBundle,
+    NodeWithScore,
+    TextNode,
+)
+from llama_index.core.utils import print_text
+
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
 from llama_index.legacy.graph_stores.nebulagraph import NebulaGraphStore
+from nebula3.Config import Config
 
 # from nebula3.common.ttypes import ErrorCode
 # from nebula3.gclient.net import Connection
 # from nebula3.gclient.net.SessionPool import SessionPool
 # from nebula3.Config import SessionPoolConfig
 from nebula3.gclient.net import ConnectionPool
-from nebula3.Config import Config
+
+from database.FormatResp import print_resp
+
 # from nebula3.common import *
 # import json
 from utils.base import file_exist
 from utils.llm_env import EmbeddingEnv
-import numpy as np
 
 # import sys
 # sys.path.append('.')
 # sys.path.append('..')
 
-from database.FormatResp import print_resp
-import time
 # from database.utils import *
 
-# from utils.openai_env import service_context
-from llama_index.core import load_index_from_storage
-from llama_index.core.utils import print_text
-import re
-# from utils.utils import create_dir
-from llama_index.core.schema import (
-    # BaseNode,
-    # MetadataMode,
-    NodeWithScore,
-    # QueryBundle,
-    TextNode,
-)
-
-from llama_index.core.retrievers import (
-    KnowledgeGraphRAGRetriever, )
 
 # from utils.extract_subgraph import filter_pr_rels
 # from utils.pruning import semantic_pruning, semantic_pruning_triplets
@@ -55,10 +59,10 @@ class NebulaClient:
         config.max_connection_pool_size = 10
 
         self.connection_pool = ConnectionPool()
-        ok = self.connection_pool.init([('127.0.0.1', 9669)], config)
+        ok = self.connection_pool.init([("127.0.0.1", 9669)], config)
         assert ok
 
-        self.session = self.connection_pool.get_session('root', 'nebula')
+        self.session = self.connection_pool.get_session("root", "nebula")
 
     def __del__(self):
         if self.connection_pool:
@@ -71,16 +75,17 @@ class NebulaClient:
 
     def create_space(self, space_name):
         self.session.execute(
-            f'CREATE SPACE IF NOT EXISTS {space_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);'
+            f"CREATE SPACE IF NOT EXISTS {space_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);"
         )
         time.sleep(10)
         self.session.execute(
-            f'USE {space_name}; CREATE TAG IF NOT EXISTS entity(name string);')
-        self.session.execute(
-            f'USE {space_name}; CREATE EDGE IF NOT EXISTS relationship(relationship string);'
+            f"USE {space_name}; CREATE TAG IF NOT EXISTS entity(name string);"
         )
         self.session.execute(
-            f'USE {space_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));'
+            f"USE {space_name}; CREATE EDGE IF NOT EXISTS relationship(relationship string);"
+        )
+        self.session.execute(
+            f"USE {space_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));"
         )
         time.sleep(10)
 
@@ -88,21 +93,23 @@ class NebulaClient:
         if not isinstance(space_name, list):
             space_name = [space_name]
         for space in space_name:
-            self.session.execute(f'drop space {space}')
+            self.session.execute(f"drop space {space}")
 
     def info(self, space_name):
         result = self.session.execute(
-            f'use {space_name}; submit job stats; show stats;')
+            f"use {space_name}; submit job stats; show stats;"
+        )
         print(result)
         print_resp(result)
 
     def count_edges(self, space_name):
         result = self.session.execute(
-            f'use {space_name}; MATCH (m)-[e]->(n) RETURN COUNT(*);')
+            f"use {space_name}; MATCH (m)-[e]->(n) RETURN COUNT(*);"
+        )
         print_resp(result)
 
     def show_space(self):
-        result = self.session.execute('SHOW SPACES;')
+        result = self.session.execute("SHOW SPACES;")
         print_resp(result)
         return result
 
@@ -110,60 +117,65 @@ class NebulaClient:
         # result = self.session.execute('SHOW SPACES LIKE rgb2;')
         # print('all_space_name:', result)
 
-        result = self.session.execute('SHOW SPACES;')
-        names = result.column_values(key='Name')
+        result = self.session.execute("SHOW SPACES;")
+        names = result.column_values(key="Name")
         # names = [x.get_value() for x in names]
-        print('all_space_name:', names)
+        print("all_space_name:", names)
         # assert isinstance(names, list)
         return names
 
     def show_edges(self, space_name, limits):
         result = self.session.execute(
-            f'use {space_name}; MATCH ()-[e]->() RETURN e LIMIT {limits};')
+            f"use {space_name}; MATCH ()-[e]->() RETURN e LIMIT {limits};"
+        )
         print_resp(result)
 
     def clear(self, space_name):
-        query = f'CLEAR SPACE {space_name};'
+        query = f"CLEAR SPACE {space_name};"
         self.session.execute(query)
 
     def save_triplets(self, space_name, file_path=None):
         if not file_path:
-            file_path = space_name + '_triplets.json'
+            file_path = space_name + "_triplets.json"
         all_triples = self.get_triplets(space_name=space_name)
         from utils.base import save_to_json
+
         save_to_json(file_path=file_path, data=all_triples)
 
     def get_triplets(self, space_name):
         result = self.session.execute(
-            f'use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;')
+            f"use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;"
+        )
 
         all_triples = []
         print(f"db resulsts row: {result.row_size()}")
 
         if result.row_size() > 0:
             from tqdm import tqdm
-            for row in tqdm(result.rows(), 'parse db results'):
+
+            for row in tqdm(result.rows(), "parse db results"):
                 values = row.values
 
-                head, relation, tail = '', '', ''
+                head, relation, tail = "", "", ""
 
                 for value in values:
                     if value.field == 9:  # 对应 Vertex
                         vertex = value.get_vVal()
                         if not head:
-                            head = vertex.vid.get_sVal().decode('utf-8')
+                            head = vertex.vid.get_sVal().decode("utf-8")
                         else:
-                            tail = vertex.vid.get_sVal().decode('utf-8')
+                            tail = vertex.vid.get_sVal().decode("utf-8")
 
                     elif value.field == 10:  # 对应 Edge
                         edge = value.get_eVal()
-                        relation = edge.props.get(
-                            b'relationship').get_sVal().decode('utf-8')
+                        relation = (
+                            edge.props.get(b"relationship").get_sVal().decode("utf-8")
+                        )
 
                 triplet = [head, relation, tail]
                 all_triples.append(triplet)
         else:
-            print(f'No triplets found {space_name}.')
+            print(f"No triplets found {space_name}.")
 
         all_triples = set(tuple(triplet) for triplet in all_triples)
         all_triples = [list(triplet) for triplet in all_triples]
@@ -173,13 +185,15 @@ class NebulaClient:
 
 class NebulaDB:
 
-    def __init__(self,
-                 space_name,
-                 log_file='./database/nebula.log',
-                 server_ip='127.0.0.1',
-                 server_port='9669',
-                 create=False,
-                 verbose=False):
+    def __init__(
+        self,
+        space_name,
+        log_file="./database/nebula.log",
+        server_ip="127.0.0.1",
+        server_port="9669",
+        create=False,
+        verbose=False,
+    ):
         #  verbose=False, retriever=False, llm_env=None):
         self.log_file = log_file
         self.server_ip = server_ip
@@ -190,9 +204,9 @@ class NebulaDB:
         os.environ["NEBULA_ADDRESS"] = f"{self.server_ip}:{self.server_port}"
 
         self.space_name = space_name
-        self.edge_types = ['relationship']
-        self.rel_prop_names = ['relationship']
-        self.tags = ['entity']
+        self.edge_types = ["relationship"]
+        self.rel_prop_names = ["relationship"]
+        self.tags = ["entity"]
         self.client = NebulaClient()
         self.verbose = verbose
         self.store: NebulaGraphStore = None
@@ -213,7 +227,7 @@ class NebulaDB:
             self.store, self.storage_context = self.init_nebula_store()
         except Exception:
             print(
-                f'please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n'
+                f"please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n"
             )
         self.graph_schema = self.store.get_schema(refresh=None)
 
@@ -232,8 +246,7 @@ class NebulaDB:
             rel_prop_names=self.rel_prop_names,
             tags=self.tags,
         )
-        storage_context = StorageContext.from_defaults(
-            graph_store=nebula_store)
+        storage_context = StorageContext.from_defaults(graph_store=nebula_store)
         return nebula_store, storage_context
 
     def upsert_triplet(self, triplet: Tuple[str, str, str]):
@@ -248,13 +261,15 @@ class NebulaDB:
     def get_index(self):
         return load_index_from_storage(self.storage_context)
 
-    def process_docs(self,
-                     documents,
-                     triplets_per_chunk=10,
-                     include_embeddings=True,
-                     data_dir='./storage_graph',
-                     extract_fn=None,
-                     cache=True):
+    def process_docs(
+        self,
+        documents,
+        triplets_per_chunk=10,
+        include_embeddings=True,
+        data_dir="./storage_graph",
+        extract_fn=None,
+        cache=True,
+    ):
 
         # TODO: use rebel to extract the kg elements.
 
@@ -282,7 +297,8 @@ class NebulaDB:
         if cache:
             try:
                 storage_context = StorageContext.from_defaults(
-                    persist_dir=data_dir, graph_store=self.store)
+                    persist_dir=data_dir, graph_store=self.store
+                )
                 kg_index = load_index_from_storage(
                     storage_context=storage_context,
                     # service_context=service_context,
@@ -322,38 +338,39 @@ class NebulaDB:
         return kg_index
 
     def get_rel_map(self, entities, depth=2, limit=30):
-        rel_map: Optional[Dict] = self.store.get_rel_map(entities,
-                                                         depth=depth,
-                                                         limit=limit)
+        rel_map: Optional[Dict] = self.store.get_rel_map(
+            entities, depth=depth, limit=limit
+        )
         return rel_map
 
     def set_retriever(self, llm_env, limit=30):
         self.retriever = KnowledgeGraphRAGRetriever(
             storage_context=self.storage_context,
             graph_traversal_depth=2,
-            retriever_mode='keyword',
+            retriever_mode="keyword",
             verbose=False,
             entity_extract_template=llm_env.keyword_extract_prompt_template,
             synonym_expand_template=llm_env.synonym_expand_prompt_template,
             # clean_kg_sequences_fn=self.clean_kg_sequences,
-            max_knowledge_sequence=limit)
+            max_knowledge_sequence=limit,
+        )
 
     def get_entities(self, query_str: str) -> List[str]:
         """Get entities from query string."""
         return self.retriever._get_entities(query_str)
 
     def _get_knowledge_sequence(
-            self,
-            entities: List[str]) -> Tuple[List[str], Optional[Dict[Any, Any]]]:
+        self, entities: List[str]
+    ) -> Tuple[List[str], Optional[Dict[Any, Any]]]:
         return self.retriever._get_knowledge_sequence(entities)
 
     def build_nodes(
-            self,
-            knowledge_sequence: List[str],
-            rel_map: Optional[Dict[Any, Any]] = None) -> List[NodeWithScore]:
+        self, knowledge_sequence: List[str], rel_map: Optional[Dict[Any, Any]] = None
+    ) -> List[NodeWithScore]:
         if len(knowledge_sequence) == 0:
-            print_text("> No knowledge sequence extracted from entities.\n",
-                       color='red')
+            print_text(
+                "> No knowledge sequence extracted from entities.\n", color="red"
+            )
             return []
 
         # _new_line_char = ", "
@@ -366,7 +383,8 @@ class NebulaDB:
             # f" object_next_hop ...`"
             # f" extracted based on key entities as subject:\n"
             # f"{_new_line_char.join(knowledge_sequence)}"
-            f"{_new_line_char.join(knowledge_sequence)}")
+            f"{_new_line_char.join(knowledge_sequence)}"
+        )
 
         if self.verbose:
             print_text(f"Graph RAG context:\n{context_string}\n", color="blue")
@@ -380,45 +398,49 @@ class NebulaDB:
         if self.graph_schema != "":
             rel_node_info["kg_schema"] = {"schema": self.graph_schema}
             metadata_keys.append("kg_schema")
-        node = NodeWithScore(node=TextNode(
-            text=context_string,
-            score=1.0,
-            metadata=rel_node_info,
-            excluded_embed_metadata_keys=metadata_keys,
-            excluded_llm_metadata_keys=metadata_keys,
-        ))
+        node = NodeWithScore(
+            node=TextNode(
+                text=context_string,
+                score=1.0,
+                metadata=rel_node_info,
+                excluded_embed_metadata_keys=metadata_keys,
+                excluded_llm_metadata_keys=metadata_keys,
+            )
+        )
         return [node]
 
     def get_knowledge_sequence(self, rel_map):
         knowledge_sequence = []
         if rel_map:
-            knowledge_sequence.extend([
-                str(rel_obj) for rel_objs in rel_map.values()
-                for rel_obj in rel_objs
-            ])
+            knowledge_sequence.extend(
+                [str(rel_obj) for rel_objs in rel_map.values() for rel_obj in rel_objs]
+            )
         else:
             print("> No knowledge sequence extracted from entities.")
             return []
         return knowledge_sequence
 
-    def clean_sequence(self,
-                       sequence,
-                       name_pattern=r'(?<=\{name: )([^{}]+)(?=\})',
-                       edge_pattern=r'(?<=\{relationship: )([^{}]+)(?=\})'):
-        '''
+    def clean_sequence(
+        self,
+        sequence,
+        name_pattern=r"(?<=\{name: )([^{}]+)(?=\})",
+        edge_pattern=r"(?<=\{relationship: )([^{}]+)(?=\})",
+    ):
+        """
         kg result: 'James{name: James} -[relationship:{relationship: Joined}]-> Michael jordan{name: Michael jordan}'
 
         clean the kg result above to James -Joined-> Michael jordan
-        '''
+        """
         names = re.findall(name_pattern, sequence)
         edges = re.findall(edge_pattern, sequence)
-        assert len(names) == sequence.count('{name:'), sequence
-        assert len(edges) == sequence.count('{relationship:')
+        assert len(names) == sequence.count("{name:"), sequence
+        assert len(edges) == sequence.count("{relationship:")
         for name in names:
-            sequence = sequence.replace(f'{{name: {name}}}', '')
+            sequence = sequence.replace(f"{{name: {name}}}", "")
         for edge in edges:
             sequence = sequence.replace(
-                f'[relationship:{{relationship: {edge}}}]', f'{edge}')
+                f"[relationship:{{relationship: {edge}}}]", f"{edge}"
+            )
         return sequence
 
     def clean_kg_sequences(self, knowledge_sequence):
@@ -429,11 +451,11 @@ class NebulaDB:
         # return clean_knowledge_sequence
 
     def clean_rel_map(self, rel_map):
-        name_pattern = r'(?<=\{name: )([^{}]+)(?=\})'
+        name_pattern = r"(?<=\{name: )([^{}]+)(?=\})"
         clean_rel_map = {}
         for entity, sequences in rel_map.items():
             name = re.findall(name_pattern, entity)[0]
-            clean_ent = entity.replace(f'{{name: {name}}}', '')
+            clean_ent = entity.replace(f"{{name: {name}}}", "")
             clean_seq = [self.clean_sequence(seq) for seq in sequences]
             clean_rel_map[clean_ent] = clean_seq
         return clean_rel_map
@@ -463,14 +485,19 @@ class NebulaDB:
         self.client.save_triplets(self.space_name, file_path)
 
     def get_all_entities(self):
-        from utils import read_json, file_exist, save_to_json
-        entities_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json'
+        from utils import file_exist, read_json, save_to_json
+
+        entities_file = (
+            f"/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json"
+        )
 
         if file_exist(entities_file):
             print(f"load entities from {entities_file}")
             entities = read_json(entities_file)
         else:
-            triplets_file = f'/home/yuanh/rag-cache/data/triplets/{self.space_name}_triplets.json'
+            triplets_file = (
+                f"/home/yuanh/rag-cache/data/triplets/{self.space_name}_triplets.json"
+            )
 
             if file_exist(triplets_file):
                 all_triplets = read_json(triplets_file)
@@ -484,63 +511,65 @@ class NebulaDB:
             save_to_json(entities_file, entities)
 
             # print(f'triplets: {len(all_triplets)}, entities: {len(entities)}')
-        print(f'entities: {len(entities)}')
+        print(f"entities: {len(entities)}")
 
         return set(entities)
 
     def generate_entity_embedding(self):
-        file_path = f'/home/hdd/dataset/rag-data/{self.space_name}-entity-embedding.npz'
+        file_path = f"/home/hdd/dataset/rag-data/{self.space_name}-entity-embedding.npz"
 
         if file_exist(file_path):
             print(f"load embedding from {file_path}")
             loaded_data = np.load(file_path, allow_pickle=True)
-            entity2id = loaded_data['entity2id'].item()
-            entity_embeddings = loaded_data['entity_embeddings']
+            entity2id = loaded_data["entity2id"].item()
+            entity_embeddings = loaded_data["entity_embeddings"]
             return entity2id, entity_embeddings
 
         from utils import read_json
-        entities_file = f'/home/yujy/rag-cache/data/triplets/{self.space_name}_entities.json'
+
+        entities_file = (
+            f"/home/yujy/rag-cache/data/triplets/{self.space_name}_entities.json"
+        )
         all_entities = read_json(entities_file)
         all_entities = sorted(list(all_entities))
         entity2id = {entity: id for id, entity in enumerate(all_entities)}
 
-        embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
-                                   embed_batch_size=10)
+        embed_model = EmbeddingEnv(
+            embed_name="BAAI/bge-small-en-v1.5", embed_batch_size=10
+        )
         all_embeddings = []
 
         step = 400
         n_triplets = len(all_entities)
         for start in range(0, n_triplets, step):
-            input_texts = all_entities[start:min(start + step, n_triplets)]
+            input_texts = all_entities[start : min(start + step, n_triplets)]
             embeddings = embed_model.get_embeddings(input_texts)
             all_embeddings += embeddings
 
             if start % 1000000 == 0:
                 print(f"save {len(all_embeddings)} embeddings")
                 all_embeddings_np = np.array(all_embeddings, dtype=float)
-                np.savez(file_path,
-                         entity2id=entity2id,
-                         triplet_embeddings=all_embeddings_np)
+                np.savez(
+                    file_path, entity2id=entity2id, triplet_embeddings=all_embeddings_np
+                )
 
         all_embeddings_np = np.array(all_embeddings, dtype=float)
-        np.savez(file_path,
-                 entity2id=entity2id,
-                 triplet_embeddings=all_embeddings_np)
+        np.savez(file_path, entity2id=entity2id, triplet_embeddings=all_embeddings_np)
 
-        print(
-            f'entities embeddings ({all_embeddings_np.shape}) saved to {file_path}'
-        )
+        print(f"entities embeddings ({all_embeddings_np.shape}) saved to {file_path}")
         return entity2id, all_embeddings_np
 
     def generate_embedding(self):
-        file_path = f'/home/hdd/dataset/rag-data/{self.space_name}-triplet-embedding.npz'
+        file_path = (
+            f"/home/hdd/dataset/rag-data/{self.space_name}-triplet-embedding.npz"
+        )
 
         if file_exist(file_path):
             print(f"load embedding from {file_path}")
             loaded_data = np.load(file_path, allow_pickle=True)
-            triplet2id = loaded_data['triplet2id'].item()
-            triplet_embeddings = loaded_data['triplet_embeddings']
-            print(f'load {len(triplet_embeddings)} embeddings')
+            triplet2id = loaded_data["triplet2id"].item()
+            triplet_embeddings = loaded_data["triplet_embeddings"]
+            print(f"load {len(triplet_embeddings)} embeddings")
 
             return triplet2id, triplet_embeddings
 
@@ -548,19 +577,20 @@ class NebulaDB:
         triplet2id = {}
         all_triplets_str = []
         for i, triplet in enumerate(all_triplets):
-            triplet_str = ' '.join(triplet)
+            triplet_str = " ".join(triplet)
             triplet2id[triplet_str] = i
             all_triplets_str.append(triplet_str)
 
-        embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
-                                   embed_batch_size=10)
+        embed_model = EmbeddingEnv(
+            embed_name="BAAI/bge-small-en-v1.5", embed_batch_size=10
+        )
 
         all_embeddings = []
 
         step = 400
         n_triplets = len(all_triplets_str)
         for start in range(0, n_triplets, step):
-            input_texts = all_triplets_str[start:min(start + step, n_triplets)]
+            input_texts = all_triplets_str[start : min(start + step, n_triplets)]
             # print(input_texts)
             embeddings = embed_model.get_embeddings(input_texts)
             all_embeddings += embeddings
@@ -573,13 +603,9 @@ class NebulaDB:
 
         all_embeddings_np = np.array(all_embeddings, dtype=float)
 
-        np.savez(file_path,
-                 triplet2id=triplet2id,
-                 triplet_embeddings=all_embeddings_np)
+        np.savez(file_path, triplet2id=triplet2id, triplet_embeddings=all_embeddings_np)
 
-        print(
-            f'triplet embeddings ({all_embeddings_np.shape}) saved to {file_path}'
-        )
+        print(f"triplet embeddings ({all_embeddings_np.shape}) saved to {file_path}")
         return triplet2id, all_embeddings_np
 
     def load_triplets_embedding(self, file_path):
@@ -593,40 +619,40 @@ class NebulaDB:
     def two_hop_parse_triplets(self, query):
         # 定义正则表达式模式
         two_hop_pattern1 = re.compile(
-            r'(.+) <-(?<! )(.+?)(?<! )- (.+) -(?<! )(.+?)(?<! )-> (.+)')
+            r"(.+) <-(?<! )(.+?)(?<! )- (.+) -(?<! )(.+?)(?<! )-> (.+)"
+        )
         two_hop_pattern2 = re.compile(
-            r'(.+) <-(?<! )(.+?)(?<! )- (.+) <-(?<! )(.+?)(?<! )- (.+)')
+            r"(.+) <-(?<! )(.+?)(?<! )- (.+) <-(?<! )(.+?)(?<! )- (.+)"
+        )
         two_hop_pattern3 = re.compile(
-            r'(.+) -(?<! )(.+?)(?<! )-> (.+) -(?<! )(.+?)(?<! )-> (.+)')
+            r"(.+) -(?<! )(.+?)(?<! )-> (.+) -(?<! )(.+?)(?<! )-> (.+)"
+        )
         two_hop_pattern4 = re.compile(
-            r'(.+) -(?<! )(.+?)(?<! )-> (.+) <-(?<! )(.+?)(?<! )- (.+)')
+            r"(.+) -(?<! )(.+?)(?<! )-> (.+) <-(?<! )(.+?)(?<! )- (.+)"
+        )
 
-        one_hop_pattern5 = re.compile(r'(.+) -(?<! )(.+?)(?<! )-> (.+)')
-        one_hop_pattern6 = re.compile(r'(.+) <-(?<! )(.+?)(?<! )- (.+)')
+        one_hop_pattern5 = re.compile(r"(.+) -(?<! )(.+?)(?<! )-> (.+)")
+        one_hop_pattern6 = re.compile(r"(.+) <-(?<! )(.+?)(?<! )- (.+)")
 
         match = two_hop_pattern1.match(query)
         if match:
             entity1, relation1, entity2, relation2, entity3 = match.groups()
-            return [(entity2, relation1, entity1),
-                    (entity2, relation2, entity3)]
+            return [(entity2, relation1, entity1), (entity2, relation2, entity3)]
 
         match = two_hop_pattern2.match(query)
         if match:
             entity1, relation1, entity2, relation2, entity3 = match.groups()
-            return [(entity2, relation1, entity1),
-                    (entity3, relation2, entity2)]
+            return [(entity2, relation1, entity1), (entity3, relation2, entity2)]
 
         match = two_hop_pattern3.match(query)
         if match:
             entity1, relation1, entity2, relation2, entity3 = match.groups()
-            return [(entity1, relation1, entity2),
-                    (entity2, relation2, entity3)]
+            return [(entity1, relation1, entity2), (entity2, relation2, entity3)]
 
         match = two_hop_pattern4.match(query)
         if match:
             entity1, relation1, entity2, relation2, entity3 = match.groups()
-            return [(entity1, relation1, entity2),
-                    (entity3, relation2, entity2)]
+            return [(entity1, relation1, entity2), (entity3, relation2, entity2)]
 
         match = one_hop_pattern5.match(query)
         if match:
@@ -719,14 +745,14 @@ class NebulaDB:
 #     )
 #     return entity2id, all_embeddings_np
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     # space_name = 'wikidata5m2'
     # generate_entity_embedding(space_name)
     # exit(0)
 
-    space_name = 'rgb'
-    space_name = 'wikidata5m2'
+    space_name = "rgb"
+    space_name = "wikidata5m2"
     client = NebulaClient()
     client.show_space()
     client.info(space_name)

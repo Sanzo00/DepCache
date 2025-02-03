@@ -451,7 +451,7 @@ Influenced-> Dickens
 Wrote-> The adventures of peregrine pickle
 Authored-> The adventures of peregrine pickle
 
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: "The early works of which American playwright (best known for ""Who's Afraid of Virginia Woolf?"") reflect an ""Americanisation"" of the Theatre of the Absurd, a movement that found its peak in works by European playwrights such as Jean Genet, Samuel Beckett, and Eugne Ionesco?"
@@ -563,7 +563,7 @@ Bori_bunder_area-> Mumbai
 
 Commemorates- Chhatrapati shivaji terminus railway station -Known_as-> Chhatrapati shivaji maharaj terminus
 Formerly_known_as-> Victoria terminus
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: In which year did Victoria become Queen?
@@ -667,7 +667,7 @@ Has_role-> Member of the cabinet
  Her majesty's principal secretary of state for transport -Has_role-> Member of the cabinet
  <-Is- Secretary of state for transport
 
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: What mode of transport would you be using in the Devizes to Westminster marathon
@@ -778,7 +778,7 @@ row_up_in-> Ořechovka
 Spent_part_of_life_in-> United kingdom
 Worked_in-> United kingdom
 
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: In what city did Anne Frank hide from the Nazis?
@@ -875,7 +875,7 @@ Nationality-> German
  His services to theoretical physics
 
  <-Received- Albert einstein
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: Who discovered, in 1895, that X Rays could be applied to medicine?
@@ -968,7 +968,7 @@ Are-> Active primarily during twilight
 Distinguished_from-> Nocturnal behavior
 
  -Active_during-> Hours of daylight
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: If someone is narcoleptic, what do they tend to do?
@@ -1085,7 +1085,7 @@ Played-> Archie mitchell
 Appeared_in-> Eastenders
  Gavin & stacey
 Became_regular_cast_member_in-> Triangle
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: Which actor from 1979 to 1984 played the role of James Shelley in the TV comedy series Shelley?
@@ -1182,7 +1182,7 @@ Measured_in- Horses
 Released_in- Rock the boat
  -Won_against-> South koreans
 
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: Barolo, Barbaresco and Moscato are wines from which European country?
@@ -1295,7 +1295,7 @@ Was_promoted_to-> The top flight
  Top flight
  <-Began_to_look_nearer_for- Fa cup <-Scored_hat_tricks_in- Earnshaw
 Competed_in- The club
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: Actor and theatre producer Bill Kenwright became chairman of which English football club in 2004?
@@ -1361,7 +1361,7 @@ Is-> A musical
 Transferring_to-> Harold pinter theatre
 Features_songs_by-> The kinks
 
- 
+
 
 Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.
 Question: "In what movie did Will Ferrell say ""We're gonna skate to one song and one song only""?"

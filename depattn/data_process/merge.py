@@ -1,9 +1,9 @@
-import fire
 import json
 import random
 from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Union  # noqa
 
-from typing import Any, Dict, List, Union, Optional  # noqa
+import fire
 
 
 @dataclass
@@ -23,7 +23,7 @@ def write_jsonline(fp: str, obj: List[Any]):
             f.write(json.dumps(i, ensure_ascii=False) + "\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     args: Args = fire.Fire(component=Args)
     random.seed(42)
     ds = []
@@ -34,11 +34,11 @@ if __name__ == '__main__':
         # ds.extend(load_jsonline(fp=fp))
         obj = load_jsonline(fp=fp)
         for i in range(len(obj)):
-            assert 'im_start' not in obj[i]['prompt']
+            assert "im_start" not in obj[i]["prompt"]
             # print('generated', obj[i]['generated'], len(obj[i]['generated']))
-            if len(obj[i]['generated']) == 0:
-                obj[i]['generated'] = 'hello worlld'
-            assert len(obj[i]['generated']) > 0
+            if len(obj[i]["generated"]) == 0:
+                obj[i]["generated"] = "hello worlld"
+            assert len(obj[i]["generated"]) > 0
 
         ds.extend(obj)
     random.shuffle(ds)

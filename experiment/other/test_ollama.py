@@ -1,7 +1,7 @@
 import time
-from ollama._client import Client, AsyncClient
 
 from llama_index.core.utils import print_text
+from ollama._client import AsyncClient, Client
 
 
 def small_llm(client: Client, model_name, prompt):
@@ -9,27 +9,24 @@ def small_llm(client: Client, model_name, prompt):
     ret = client.generate(model=model_name, prompt=prompt)
     end_time = time.time()
 
-    print_text(prompt + '\n', color='yellow')
-    print_text(ret['response'] + '\n', color='green')
-    print_text(f'time_cost {end_time - start_time : .3f}\n', color='red')
+    print_text(prompt + "\n", color="yellow")
+    print_text(ret["response"] + "\n", color="green")
+    print_text(f"time_cost {end_time - start_time : .3f}\n", color="red")
 
-    return ret['response'], end_time - start_time
+    return ret["response"], end_time - start_time
 
 
 import numpy as np
 
 
-def test_multi_call(client,
-                    round=10,
-                    model_name='llama2:7b',
-                    prompt="Tell me a joke."):
+def test_multi_call(client, round=10, model_name="llama2:7b", prompt="Tell me a joke."):
     all_time_list = []
     for i in range(round):
         ret, time_cost = small_llm(client, model_name, prompt)
         all_time_list.append(time_cost)
 
     average_time = np.mean(all_time_list)
-    print(f'Average time for {model_name} is {average_time:.3f}')
+    print(f"Average time for {model_name} is {average_time:.3f}")
 
 
 def test_keywrod_prompt(client, model_name, question, max_keywords=5):
@@ -50,7 +47,6 @@ def test_keywrod_prompt(client, model_name, question, max_keywords=5):
         "keywords from the text. Focus on extracting the keywords that we can use "
         "to best lookup answers to the question. Avoid stopwords.\n"
         "Note, result should be in the following comma-separated format: 'KEYWORDS: <keywords>. only response the results, do not say any word or explain.\n"
-
         # "Only response the results, do not say any word or explain.\n"
         # "---------------------\n"
         # f"{question}\n"
@@ -106,33 +102,35 @@ def test_prompt():
     # KEYWORDS: Release Date, PlayStation, Release, PlayStation VR2, Headset, Sony, Date, VR2
     # SYNONYMS: Release Day, PS, Launch, PSVR2, HMD, Sony Corp., Launch Date, Virtual Reality Headset 2
 
-    client = Client(host='http://localhost:11434')
+    client = Client(host="http://localhost:11434")
 
     question = [
-        'Who is Taylor swift?', 'tell me about James',
-        'What is the new venture launched by Tiger Woods and Rory McIlroy?',
-        "When is the release date for Sony's PlayStation VR2 headset?"
+        "Who is Taylor swift?",
+        "tell me about James",
+        "What is the new venture launched by Tiger Woods and Rory McIlroy?",
+        "When is the release date for Sony's PlayStation VR2 headset?",
     ]
 
     for q in question:
-        test_keywrod_prompt(client, 'vicuna:33b', q, 5)
+        test_keywrod_prompt(client, "vicuna:33b", q, 5)
 
     question = [
-        'Taylor Swift, singer, songwriter, musician, celebrity', 'James',
-        'Tiger Woods, Rory McIlroy, new venture, golf, collaboration',
-        'Release date, Sony, PlayStation VR2, headset'
+        "Taylor Swift, singer, songwriter, musician, celebrity",
+        "James",
+        "Tiger Woods, Rory McIlroy, new venture, golf, collaboration",
+        "Release date, Sony, PlayStation VR2, headset",
     ]
 
     for q in question:
-        test_synonmys_prompt(client, 'vicuna:33b', q, 5)
+        test_synonmys_prompt(client, "vicuna:33b", q, 5)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
-    model_name = 'llama2:7b'
-    model_name = 'gemma:2b'
+    model_name = "llama2:7b"
+    model_name = "gemma:2b"
 
-    model_name = 'llama2:13b'
+    model_name = "llama2:13b"
     prompt = "who are you?"
 
     # host = 'http://localhost:11436'

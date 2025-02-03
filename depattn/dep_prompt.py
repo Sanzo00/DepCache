@@ -1,15 +1,12 @@
-import torch
-import networkx as nx
-from typing import Dict, List, Tuple, Set, Optional, Literal, TypedDict  # noqa
+from typing import Dict, List, Literal, Optional, Set, Tuple, TypedDict  # noqa
 
-from transformers import (
-    AutoTokenizer,
-    PreTrainedTokenizer,
-)
+import networkx as nx
 import numpy as np
-from depattn.trie import Trie
+import torch
+from transformers import AutoTokenizer, PreTrainedTokenizer
 
 from depattn.graph_utils import dfs_find_ancestors
+from depattn.trie import Trie
 
 
 class Node:
@@ -25,14 +22,14 @@ class Node:
         self.input_ids = None  # sepcifial for Trie Node, trie input ids
 
         if isinstance(self.text, str):
-            self.origin_input_ids = tokenizer.encode(self.text,
-                                                     add_special_tokens=False)
+            self.origin_input_ids = tokenizer.encode(
+                self.text, add_special_tokens=False
+            )
             self.input_ids = self.origin_input_ids
         elif isinstance(self.text, list):
             assert isinstance(self.text[0], str)
             self.origin_input_ids = [
-                tokenizer.encode(text, add_special_tokens=False)
-                for text in self.text
+                tokenizer.encode(text, add_special_tokens=False) for text in self.text
             ]
         else:
             raise NotImplementedError
@@ -53,7 +50,8 @@ class Node:
         attention_mask = 1.0 - attention_mask
         attention_mask = attention_mask.masked_fill_(
             mask=attention_mask.to(dtype=torch.bool),
-            value=torch.finfo(torch.bfloat16).min)
+            value=torch.finfo(torch.bfloat16).min,
+        )
         self.attention_mask = attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
         return self.attention_mask
 
@@ -62,7 +60,7 @@ class Node:
             return f"'{x[:5]}...'"  # 只打印前5个字符，并加上省略号
         elif isinstance(x, list) and all(isinstance(item, str) for item in x):
             truncated_list = [
-                item[:5] + '...' if len(item) > 5 else item for item in x[:3]
+                item[:5] + "..." if len(item) > 5 else item for item in x[:3]
             ]  # 处理前3个字符串
             return f"[{', '.join(truncated_list)}]... (total length: {len(x)})"  # 只显示前3个，输出总长度
         else:
@@ -86,9 +84,9 @@ class LinearNode(Node):
     def compute_attention_mask(self):
         if self.attention_mask_inv is not None:
             return self.attention_mask_inv
-        self.attention_mask_inv = torch.tril(torch.ones(
-            (self.num_tokens, self.num_tokens), dtype=torch.bool),
-                                             diagonal=0)
+        self.attention_mask_inv = torch.tril(
+            torch.ones((self.num_tokens, self.num_tokens), dtype=torch.bool), diagonal=0
+        )
         return self.attention_mask_inv
 
 
@@ -115,9 +113,10 @@ class TreeNode(Node):
         # 检查graph节点的合法性
         u_nodes = [u for u, _ in dep_edge]
         v_nodes = [v for _, v in dep_edge]
-        assert min(u_nodes +
-                   v_nodes) == 0 and max(u_nodes +
-                                         v_nodes) == self.num_tokens - 1
+        assert (
+            min(u_nodes + v_nodes) == 0
+            and max(u_nodes + v_nodes) == self.num_tokens - 1
+        )
         # 初始每个节点拥有与自己attention
         attention_mask = torch.eye(self.num_tokens, dtype=torch.bool)
         # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
@@ -136,25 +135,21 @@ class TreeNode(Node):
 class DepPrompt:
 
     # TODO(sanzo): add answer parameter for training
-    def __init__(self,
-                 tokenizer,
-                 system: str,
-                 context: list[str],
-                 query: str,
-                 answer: str = None):
+    def __init__(
+        self, tokenizer, system: str, context: list[str], query: str, answer: str = None
+    ):
 
-        self.system: LinearNode = LinearNode(
-            system, tokenizer=tokenizer)  # system node
+        self.system: LinearNode = LinearNode(system, tokenizer=tokenizer)  # system node
         self.context: List[TreeNode] = [
             TreeNode(ctx, tokenizer=tokenizer) for ctx in context
         ]  # context nodes
-        self.query: LinearNode = LinearNode(query,
-                                            tokenizer=tokenizer)  # query node
+        self.query: LinearNode = LinearNode(query, tokenizer=tokenizer)  # query node
 
         # TODO(sanzo): hack way (ugly)
         if answer:
             self.answer: LinearNode = LinearNode(
-                answer, tokenizer=tokenizer)  # answer node
+                answer, tokenizer=tokenizer
+            )  # answer node
         else:
             self.answer = None
 
@@ -174,16 +169,16 @@ class DepPrompt:
 
         # since query dependency all other nodes, so use topo sort
         self.prompt_order: List[int] = list(
-            nx.lexicographical_topological_sort(self.dag))
+            nx.lexicographical_topological_sort(self.dag)
+        )
         self.prompt_order_nodes: List[Node] = self.get_prompt_order_nodes()
 
         # input_ids offset of each node
         self.token_offset = np.cumsum(
-            [0] + [self.id2node[x].num_tokens
-                   for x in self.prompt_order]).tolist()
+            [0] + [self.id2node[x].num_tokens for x in self.prompt_order]
+        ).tolist()
         self.prompt_offset = {
-            self.prompt_order[i]:
-            (self.token_offset[i], self.token_offset[i + 1])
+            self.prompt_order[i]: (self.token_offset[i], self.token_offset[i + 1])
             for i in range(len(self.prompt_order))
         }
 
@@ -203,17 +198,18 @@ class DepPrompt:
 
     def construct(self):
         """构造 system、context、query 之间的依赖关系，并建立 DAG"""
-        self.dag.add_node(self.system.id,
-                          label=f'system({self.system.id})')  # system node
+        self.dag.add_node(
+            self.system.id, label=f"system({self.system.id})"
+        )  # system node
         for i, ctx_node in enumerate(self.context):  # context nodes
-            self.dag.add_node(ctx_node.id, label=f'context_{i}({ctx_node.id})')
-        self.dag.add_node(self.query.id,
-                          label=f'query({self.query.id})')  # query node
+            self.dag.add_node(ctx_node.id, label=f"context_{i}({ctx_node.id})")
+        self.dag.add_node(self.query.id, label=f"query({self.query.id})")  # query node
 
         # TODO(sanzo): hack way (ugly)
         if self.answer:
-            self.dag.add_node(self.answer.id,
-                              label=f'answer({self.answer.id})')  # answer node
+            self.dag.add_node(
+                self.answer.id, label=f"answer({self.answer.id})"
+            )  # answer node
 
         for ctx_node in self.context:
             self.dag.add_edge(self.system.id, ctx_node.id)  # system → context
@@ -230,7 +226,8 @@ class DepPrompt:
         attention_mask = 1.0 - attention_mask
         attention_mask = attention_mask.masked_fill_(
             mask=attention_mask.to(dtype=torch.bool),
-            value=torch.finfo(torch.bfloat16).min)
+            value=torch.finfo(torch.bfloat16).min,
+        )
         return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
     def get_last_token_length(self):  # query and answer length
@@ -261,11 +258,9 @@ class DepPrompt:
 
         last_num_tokens = self.get_last_token_length()
         total_num_tokens = len(self.input_ids)
-        attention_mask_inv[-last_num_tokens:, :total_num_tokens -
-                           last_num_tokens] = 1
+        attention_mask_inv[-last_num_tokens:, : total_num_tokens - last_num_tokens] = 1
 
-        attention_mask = self.generate_attention_mask(
-            attention_mask=attention_mask_inv)
+        attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
 
         return attention_mask
 
@@ -282,9 +277,7 @@ class DepPrompt:
         mask_range_between_prompt = {}
 
         for u, vs in ancestors_dict.items():
-            mask_range_between_prompt[u] = [
-                self.prompt_offset[v] for v in vs if v != u
-            ]
+            mask_range_between_prompt[u] = [self.prompt_offset[v] for v in vs if v != u]
         # print(f'{mask_range_between_prompt=}')
 
         # intra-prompt attention mask
@@ -298,12 +291,12 @@ class DepPrompt:
         for u, rge in mask_range_between_prompt.items():
             row_idx = self.prompt_offset[u]
             for col_idx in rge:
-                attention_mask_inv[row_idx[0]:row_idx[1],
-                                   col_idx[0]:col_idx[1]] = True
+                attention_mask_inv[row_idx[0] : row_idx[1], col_idx[0] : col_idx[1]] = (
+                    True
+                )
 
         assert attention_mask_inv.shape[0] == self.token_offset[-1]
-        attention_mask = self.generate_attention_mask(
-            attention_mask=attention_mask_inv)
+        attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
 
         # torch.set_printoptions(linewidth=500)
         # print(attention_mask_inv)
@@ -316,12 +309,8 @@ class DepPrompt:
     def print_dag(self):
         dag_dict = nx.to_dict_of_lists(self.dag)
         for parent, children in dag_dict.items():
-            children_labels = [
-                self.dag.nodes[child]['label'] for child in children
-            ]
-            print(
-                f"{self.dag.nodes[parent]['label']} → {', '.join(children_labels)}"
-            )
+            children_labels = [self.dag.nodes[child]["label"] for child in children]
+            print(f"{self.dag.nodes[parent]['label']} → {', '.join(children_labels)}")
 
     def print_nodes(self):
         for id, node in self.id2node.items():
@@ -345,25 +334,26 @@ class DepPrompt:
         return ""
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     model_name = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=model_name, use_fast=False)
+        pretrained_model_name_or_path=model_name, use_fast=False
+    )
 
     # 示例使用
     system_text = "System prompt example"
-    context_texts = [["job1 -> job2", 'job1 -> job3'],
-                     ["surger1 -> surger2", 'surger1 -> surger3']]
+    context_texts = [
+        ["job1 -> job2", "job1 -> job3"],
+        ["surger1 -> surger2", "surger1 -> surger3"],
+    ]
     query_text = "Query example"
     ans_text = "Answer example"
 
-    dep_cache_prompt = DepPrompt(tokenizer,
-                                 system_text,
-                                 context_texts,
-                                 query_text,
-                                 answer=ans_text)
+    dep_cache_prompt = DepPrompt(
+        tokenizer, system_text, context_texts, query_text, answer=ans_text
+    )
 
     print(dep_cache_prompt)
     dep_cache_prompt.compute_attention_mask()
@@ -371,7 +361,7 @@ if __name__ == '__main__':
     all_nodes = dep_cache_prompt.id2node
 
     for id, node in all_nodes.items():
-        print('#####', id)
+        print("#####", id)
         print(node.compute_attention_mask())
 
     print(dep_cache_prompt.get_input_ids())

@@ -1,48 +1,38 @@
 # import datetime
 # from utils.rag import RAG, GraphRAG, VectorRAG, HybridRAG
+import argparse
 import json
+from collections import Counter
+
 import matplotlib.pyplot as plt
 import numpy as np
-from utils.base import get_date_now
-from collections import Counter
-from data.multihop_info import (
-    # get_multihop_questions_answer,
-    get_multihop_infer_questions_answer)
 from llama_index.core.utils import print_text
-from data.rgb_info import (
-    get_rgb_questions_answer,
-    # get_rgb_info,
-    # checkanswer
-)
+
 # import time
 from tqdm import tqdm
-from database.milvus import myMilvus
+
+from data.multihop_info import (
+    get_multihop_infer_questions_answer,
+)  # get_multihop_questions_answer,
+from data.musique_info import get_musique_info
+from data.rgb_info import get_rgb_questions_answer  # get_rgb_info,; checkanswer
+
 # import torch
 from data.squad_info import get_squad_info
-from data.musique_info import get_musique_info
+from database.milvus import MilvusDB, myMilvus
+from utils.base import file_exist, get_date_now, read_json, save_to_json
+from utils.llm_env import EmbeddingEnv, OllamaEnv  # VllmEnv
 
-from utils.base import (file_exist, save_to_json, read_json)
-from utils.llm_env import (
-    OllamaEnv,
-    EmbeddingEnv,
-    # VllmEnv
-)
-from utils.rag_env import (
-    GraphLLMEnv,
-    # VectorLLMEnv
-)
-from database.milvus import MilvusDB
-from utils.timer import Timer
-import argparse
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
 from utils.prompt import (
     llama3_keyword_prompt_template,
-    # llama3_keyword_synonyms_prompt_template
-)
+)  # llama3_keyword_synonyms_prompt_template
+from utils.rag_env import GraphLLMEnv  # VectorLLMEnv
+from utils.timer import Timer
 
 
-def plot_cdf(access_counts, dataset, output_file_name='cdf_access_counts.png'):
+def plot_cdf(access_counts, dataset, output_file_name="cdf_access_counts.png"):
     ########################
     # import numpy as np
     # data = [1, 2, 2, 3, 4, 4, 4, 5, 6, 6, 7]
@@ -74,14 +64,16 @@ def plot_cdf(access_counts, dataset, output_file_name='cdf_access_counts.png'):
     ax1.set_xlim((0, 100))
 
     # Plot uniform
-    plt.plot(np.linspace(0, 100, 10),
-             np.linspace(0, 100, 10),
-             label='Uniform Distribution',
-             color='orange')
+    plt.plot(
+        np.linspace(0, 100, 10),
+        np.linspace(0, 100, 10),
+        label="Uniform Distribution",
+        color="orange",
+    )
 
     # Plot CDF curve
     # plt.step(x, cdf, where='post', label='Graph Retrieve', color='blue')
-    plt.plot(x, cdf, label='Graph Retrieve', color='blue', zorder=1)
+    plt.plot(x, cdf, label="Graph Retrieve", color="blue", zorder=1)
 
     target = 20
     index = np.abs(x - target).argmin()
@@ -90,26 +82,28 @@ def plot_cdf(access_counts, dataset, output_file_name='cdf_access_counts.png'):
     text_x_pos = min(100, x[index] + 20)
     text_y_pos = min(100, cdf[index] + 10)
     print(text_x_pos, text_y_pos)
-    plt.text(text_x_pos,
-             text_y_pos,
-             f'({x[index]:.0f}%,{cdf[index]:.0f}%)',
-             fontsize=11,
-             color='red',
-             ha='right')
+    plt.text(
+        text_x_pos,
+        text_y_pos,
+        f"({x[index]:.0f}%,{cdf[index]:.0f}%)",
+        fontsize=11,
+        color="red",
+        ha="right",
+    )
 
     print(x[index], cdf[index])
-    plt.scatter(x[index], cdf[index], c='r', s=15, zorder=2)
+    plt.scatter(x[index], cdf[index], c="r", s=15, zorder=2)
 
-    ax1.set_xlabel('Ratio of entities (%)', fontsize=11)  # , labelpad=1
-    ax1.set_ylabel('CDF (%)', fontsize=11)  # , labelpad=1
+    ax1.set_xlabel("Ratio of entities (%)", fontsize=11)  # , labelpad=1
+    ax1.set_ylabel("CDF (%)", fontsize=11)  # , labelpad=1
 
     # plt.title(f'{dataset} dataset', fontsize=11)
     plt.grid(True)
 
-    plt.legend(loc='best', fontsize=8)
+    plt.legend(loc="best", fontsize=8)
 
     # Save the plot
-    plt.savefig(output_file_name, dpi=300, bbox_inches='tight')
+    plt.savefig(output_file_name, dpi=300, bbox_inches="tight")
     print(f"Saved to {output_file_name}")
 
 
@@ -117,14 +111,14 @@ def get_text_embeddings(texts, embed_model, step=400):
     all_embeddings = []
     n_text = len(texts)
     for start in range(0, n_text, step):
-        input_texts = texts[start:min(start + step, n_text)]
+        input_texts = texts[start : min(start + step, n_text)]
         embeddings = embed_model.get_embeddings(input_texts)
         all_embeddings += embeddings
     return all_embeddings
 
 
 def get_entities(filename):
-    with open(filename, 'r', encoding='utf-8') as file:
+    with open(filename, "r", encoding="utf-8") as file:
         triplets = json.load(file)
     l_entities = [str(x) for x, _, _ in triplets]
     r_entities = [str(x) for _, _, x in triplets]
@@ -142,12 +136,14 @@ def get_entities(filename):
 
 class EntitiesDB:
 
-    def __init__(self,
-                 db_name='entities',
-                 embed_name="BAAI/bge-large-en-v1.5",
-                 entities=None,
-                 overwrite=True,
-                 verbose=False):
+    def __init__(
+        self,
+        db_name="entities",
+        embed_name="BAAI/bge-large-en-v1.5",
+        entities=None,
+        overwrite=True,
+        verbose=False,
+    ):
         self.embed_model = EmbeddingEnv(embed_name=embed_name)
         self.entities = entities
         self.db_name = db_name
@@ -164,22 +160,24 @@ class EntitiesDB:
             print(f"count {self.milvus_client.get_vector_count(db_name)}")
             print(f"entities {len(entities)}")
 
-        if entities and self.milvus_client.has_collection(
-                db_name) and self.milvus_client.get_vector_count(
-                    db_name) == len(entities):
+        if (
+            entities
+            and self.milvus_client.has_collection(db_name)
+            and self.milvus_client.get_vector_count(db_name) == len(entities)
+        ):
             create_new_db = False
             print(f"{db_name} is existing!")
 
         overwrite = overwrite or create_new_db
 
         if overwrite:
-            assert entities, 'need specify the entities when create new vector database.'
+            assert (
+                entities
+            ), "need specify the entities when create new vector database."
 
-        self.db = MilvusDB(db_name,
-                           1024,
-                           overwrite=overwrite,
-                           metric='COSINE',
-                           verbose=False)
+        self.db = MilvusDB(
+            db_name, 1024, overwrite=overwrite, metric="COSINE", verbose=False
+        )
         if overwrite:
             # Strong, Bounded, Eventually, Session
             self.db.create(consistency_level="Strong")
@@ -188,14 +186,11 @@ class EntitiesDB:
         self.db.load()
 
     def generate_embedding_and_insert(self):
-        print(
-            f'start generate emebedding for {self.db_name} and insert to database...'
-        )
+        print(f"start generate emebedding for {self.db_name} and insert to database...")
         step = 150
         # time.sleep(0.5)
         n_entities = len(self.entities)
-        for i in tqdm(range(0, n_entities, step),
-                      f'insert vector to {self.db_name}'):
+        for i in tqdm(range(0, n_entities, step), f"insert vector to {self.db_name}"):
             start_idx = i
             end_idx = min(n_entities, i + step)
             # print(start_idx, end_idx)
@@ -209,7 +204,7 @@ class EntitiesDB:
             #     print(f'{get_date_now()} insert {len(ids)} vectors')
 
     def get_embedding(self, query):
-        with self.timer.timing('embedding_one_query'):
+        with self.timer.timing("embedding_one_query"):
             if isinstance(query, list):
                 ret = self.embed_model.get_embeddings(query)
             else:
@@ -221,7 +216,7 @@ class EntitiesDB:
         if not isinstance(query_embedding[0], list):
             query_embedding = [query_embedding]
 
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             ids, distances = self.db.search(query_embedding, limit=limit)
         return (ids, distances)
 
@@ -230,70 +225,79 @@ class EntitiesDB:
             id = [id]
             query_embedding = [query_embedding]
 
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             self.db.insert([id, query_embedding])
 
 
 def llm_extract_entities(questions, graph_env: GraphLLMEnv):
     entity_llm = graph_env.entity_llm
     data = []
-    for question in tqdm(questions, desc='Processing Questions'):
+    for question in tqdm(questions, desc="Processing Questions"):
         # for question in questions[:]:
-        if 'llama3' in entity_llm.llm_model_name:
+        if "llama3" in entity_llm.llm_model_name:
             q_entities = graph_env.get_entities_without_synonmy_json(
                 query_str=question,
-                keyword_prompt_template=llama3_keyword_prompt_template)
+                keyword_prompt_template=llama3_keyword_prompt_template,
+            )
         else:
             q_entities = graph_env.get_entities_without_synonmy(question)
 
         if len(q_entities) == 0:
             continue
 
-        data.append({
-            'question': question,
-            'entities': q_entities,
-        })
-        print_text(f"question: {question}\n", color='red')
-        print_text(f"entities: {q_entities}\n", color='red')
+        data.append(
+            {
+                "question": question,
+                "entities": q_entities,
+            }
+        )
+        print_text(f"question: {question}\n", color="red")
+        print_text(f"entities: {q_entities}\n", color="red")
     return data
 
 
 def embedding_match_entities(questions, dataset, limit=5):
     all_entities = get_entities(
-        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
+        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+    )
     all_entities = sorted(list(all_entities))
-    entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
-                                         entities=all_entities,
-                                         overwrite=False)
+    entities_db: EntitiesDB = EntitiesDB(
+        db_name=f"{dataset}_entities", entities=all_entities, overwrite=False
+    )
     data = []
-    for question in tqdm(questions, desc='Processing Questions'):
+    for question in tqdm(questions, desc="Processing Questions"):
         q_embeddings = entities_db.get_embedding(question)
         ids, distances = entities_db.search(q_embeddings, limit=limit)
         similary_entities = [entities_db.id2entity[id] for id in ids]
         # print(f"similary_entities: {similary_entities}")
         q_entities = similary_entities
         # self.logger.add('entities', entities)
-        data.append({
-            'question': question,
-            'entities': q_entities,
-        })
-        print_text(f"question: {question}\n", color='red')
-        print_text(f"entities: {q_entities}\n", color='red')
+        data.append(
+            {
+                "question": question,
+                "entities": q_entities,
+            }
+        )
+        print_text(f"question: {question}\n", color="red")
+        print_text(f"entities: {q_entities}\n", color="red")
     return data
 
 
-def get_question_entities(dataset,
-                          questions,
-                          method='embedding',
-                          entity_llm_model=None,
-                          generate_llm_model=None,
-                          limit=5):
+def get_question_entities(
+    dataset,
+    questions,
+    method="embedding",
+    entity_llm_model=None,
+    generate_llm_model=None,
+    limit=5,
+):
     from utils.base import create_dir
-    create_dir('./log')
-    if method == 'llm':
-        json_file = f'./log/{dataset}_{entity_llm_model}_question_entities.json'
+
+    create_dir("./log")
+    if method == "llm":
+        json_file = f"./log/{dataset}_{entity_llm_model}_question_entities.json"
     else:
-        json_file = f'./log/{dataset}_embedding_{limit}_question_entities.json'
+        json_file = f"./log/{dataset}_embedding_{limit}_question_entities.json"
 
     if file_exist(json_file):
         print(f"read json from {json_file}")
@@ -303,25 +307,25 @@ def get_question_entities(dataset,
     if method == "llm":
         entity_llm = OllamaEnv(llm_model_name=entity_llm_model)
         generate_llm = OllamaEnv(llm_model_name=generate_llm_model)
-        graph_env = GraphLLMEnv(generate_llm=generate_llm,
-                                entity_llm=entity_llm)
+        graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
         data = llm_extract_entities(questions=questions, graph_env=graph_env)
-    elif method == 'embedding':
-        data = embedding_match_entities(questions=questions,
-                                        dataset=dataset,
-                                        limit=limit)
-    save_to_json(file_path=f'{json_file}_{get_date_now()}', data=data)
-    save_to_json(file_path=f'{json_file}', data=data)
+    elif method == "embedding":
+        data = embedding_match_entities(
+            questions=questions, dataset=dataset, limit=limit
+        )
+    save_to_json(file_path=f"{json_file}_{get_date_now()}", data=data)
+    save_to_json(file_path=f"{json_file}", data=data)
 
     return data
 
 
-def get_entity_frequency_with_similary_entities(db_entities, question_entities,
-                                                entity_db: EntitiesDB):
+def get_entity_frequency_with_similary_entities(
+    db_entities, question_entities, entity_db: EntitiesDB
+):
     assert isinstance(db_entities, set)
     counter = Counter()
     for item in question_entities[:]:
-        q_entities = item['entities']
+        q_entities = item["entities"]
         q_embeddings = entity_db.get_embedding(q_entities)
         ids, distances = entity_db.search(q_embeddings)
         similary_entities = [entity_db.id2entity[id] for id in ids]
@@ -344,7 +348,7 @@ def get_entity_frequency_with_similary_entities(db_entities, question_entities,
 def get_entity_frequency_only_question(question_entities):
     counter = Counter()
     for item in question_entities:
-        q_entities = item['entities']
+        q_entities = item["entities"]
         counter.update(q_entities)
     frequency = [count for _, count in counter.items()]
     return frequency
@@ -354,53 +358,54 @@ def get_entity_frequency(db_entities, question_entities):
     assert isinstance(db_entities, set)
     counter = Counter()
     for item in question_entities:
-        q_entities = item['entities']
+        q_entities = item["entities"]
         hit_entities = set(q_entities) & db_entities
         counter.update(hit_entities)
     frequency = [count for _, count in counter.items()]
     return frequency
 
 
-def plot_entity_frequency(dataset,
-                          question_entities,
-                          db_entities,
-                          method='embedding'):
+def plot_entity_frequency(dataset, question_entities, db_entities, method="embedding"):
     entity_frequency = get_entity_frequency(db_entities, question_entities)
     # entity_frequency = get_entity_frequency_only_question(question_entities)
-    plot_cdf(entity_frequency,
-             dataset=dataset,
-             output_file_name=f'./pdf/{dataset}_{method}_hot_retrieve.pdf')
-    plot_cdf(entity_frequency,
-             dataset=dataset,
-             output_file_name=
-             f'./pdf/{dataset}_{method}_hot_retrieve_{get_date_now()}.pdf')
+    plot_cdf(
+        entity_frequency,
+        dataset=dataset,
+        output_file_name=f"./pdf/{dataset}_{method}_hot_retrieve.pdf",
+    )
+    plot_cdf(
+        entity_frequency,
+        dataset=dataset,
+        output_file_name=f"./pdf/{dataset}_{method}_hot_retrieve_{get_date_now()}.pdf",
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="")
 
-    parser.add_argument("--generate",
-                        type=str,
-                        help="generate model",
-                        default='llama2:13b')
-    parser.add_argument("--entity",
-                        type=str,
-                        help="extract entity model (for GraphRAG)",
-                        default='gemma:2b-instruct')
+    parser.add_argument(
+        "--generate", type=str, help="generate model", default="llama2:13b"
+    )
+    parser.add_argument(
+        "--entity",
+        type=str,
+        help="extract entity model (for GraphRAG)",
+        default="gemma:2b-instruct",
+    )
 
-    parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
+    parser.add_argument("--dataset", type=str, help="dataset", default="rgb")
     parser.add_argument("--num", type=int, help="number question", default=20)
 
     args = parser.parse_args()
     print(args)
 
-    if args.dataset == 'rgb':
+    if args.dataset == "rgb":
         questions, _ = get_rgb_questions_answer()
-    elif args.dataset == 'multihop':
+    elif args.dataset == "multihop":
         # questions, _ = get_multihop_questions_answer()
         questions, _ = get_multihop_infer_questions_answer()
-    elif args.dataset == 'squad':
+    elif args.dataset == "squad":
         # _, questions, _ = get_squad_info(name='train')
         # print(f"context {len(questions)}")
         # import random
@@ -410,17 +415,18 @@ if __name__ == '__main__':
         # print(f"flat question {len(questions)}")
 
         # _, questions, _ = get_squad_info(name='train', num=20)
-        _, questions, _ = get_squad_info(name='train')
+        _, questions, _ = get_squad_info(name="train")
         questions = [q for qs in questions for q in qs]
         print(f"flat question {len(questions)}")
         # exit(0)
-    elif args.dataset == 'musique':
+    elif args.dataset == "musique":
         _, questions, _ = get_musique_info()
     else:
         raise NotImplementedError
 
     all_entities = get_entities(
-        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
+        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+    )
 
     # entity_llm_model = 'llama3.2:3b'
     # entity_llm_model = 'gemma:2b-instruct'
@@ -431,12 +437,15 @@ if __name__ == '__main__':
         questions=questions,
         entity_llm_model=args.entity,
         generate_llm_model=args.generate,
-        method='llm')
+        method="llm",
+    )
 
-    plot_entity_frequency(dataset=args.dataset,
-                          question_entities=llm_extract_question_entities,
-                          db_entities=all_entities,
-                          method='llm')
+    plot_entity_frequency(
+        dataset=args.dataset,
+        question_entities=llm_extract_question_entities,
+        db_entities=all_entities,
+        method="llm",
+    )
 
     limit = 30
     embeding_match_question_entities = get_question_entities(
@@ -444,13 +453,16 @@ if __name__ == '__main__':
         questions=questions,
         entity_llm_model=args.entity,
         generate_llm_model=args.generate,
-        method='embedding',
-        limit=limit)
+        method="embedding",
+        limit=limit,
+    )
 
-    plot_entity_frequency(dataset=args.dataset,
-                          question_entities=embeding_match_question_entities,
-                          db_entities=all_entities,
-                          method=f'embedding_{limit}')
+    plot_entity_frequency(
+        dataset=args.dataset,
+        question_entities=embeding_match_question_entities,
+        db_entities=all_entities,
+        method=f"embedding_{limit}",
+    )
 
     # sorted_entities = sorted(list(all_entities))
     # n_entities = len(sorted_entities)

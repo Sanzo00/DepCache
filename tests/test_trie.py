@@ -1,14 +1,16 @@
-import pytest
-from depattn.trie import Trie
 import random
 import time
 
-from transformers import (AutoTokenizer, PreTrainedTokenizer)
+import pytest
+from transformers import AutoTokenizer, PreTrainedTokenizer
+
+from depattn.trie import Trie
 
 # 全局 Tokenizer
 MODEL_NAME = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
 tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-    pretrained_model_name_or_path=MODEL_NAME, use_fast=False)
+    pretrained_model_name_or_path=MODEL_NAME, use_fast=False
+)
 
 # 定义测试数据（省略部分）
 SUBGRAPHS = {
@@ -42,7 +44,7 @@ SUBGRAPHS = {
         "Founder of failed cryptocurrency exchange ftx <-Is- Sam bankman-fried -Could face-> 115 years in jail\n",
         "Founder of failed cryptocurrency exchange ftx <-Is- Sam bankman-fried -Pleaded not guilty-> All counts\n",
         "Founder of failed cryptocurrency exchange ftx <-Is- Sam bankman-fried <-Spent time with- World politicians\n",
-        "Founder of failed cryptocurrency exchange ftx <-Is- Sam bankman-fried <-Walked- Danielle sassoon\n"
+        "Founder of failed cryptocurrency exchange ftx <-Is- Sam bankman-fried <-Walked- Danielle sassoon\n",
     ],
     "subgraph2": [
         "Under investigation <-Are- Chelsea -Has-> General manager\n",
@@ -74,8 +76,8 @@ SUBGRAPHS = {
         "Under investigation <-Are- Chelsea -Go into-> Match against gunners\n",
         "Under investigation <-Are- Chelsea -Is-> Drawn fixture\n",
         "Under investigation <-Are- Chelsea -Hollowing out-> Midfield\n",
-        "Under investigation <-Are- Chelsea -Third goal-> Nicolas jackson\n"
-    ]
+        "Under investigation <-Are- Chelsea -Third goal-> Nicolas jackson\n",
+    ],
 }
 
 
@@ -106,7 +108,9 @@ def run_dep_edge_test(trie):
     time_dep_edge_dfs = time.perf_counter() - start_time
 
     # 结果一致性检查
-    assert dep_edges_1 == dep_edges_2, "dep_edge() and dep_edge_dfs() results do not match."
+    assert (
+        dep_edges_1 == dep_edges_2
+    ), "dep_edge() and dep_edge_dfs() results do not match."
 
     # 返回执行时间
     return time_dep_edge, time_dep_edge_dfs
@@ -119,7 +123,8 @@ def run_dep_edge_test(trie):
         (200, 5000),  # medium scale
         (1000, 50000),  # medium scale
         # (10000, 500000),  # medium scale
-    ])
+    ],
+)
 def test_dep_edge_only_graph(num_nodes, num_edges):
     """测试 Trie 依赖边计算是否一致"""
     # 从edgelist中构建trie的graph
@@ -135,8 +140,9 @@ def test_dep_edge_only_graph(num_nodes, num_edges):
     time_dep_edge, time_dep_edge_dfs = run_dep_edge_test(trie)
 
     # 计算加速比
-    speedup_ratio = time_dep_edge_dfs / time_dep_edge if time_dep_edge > 0 else float(
-        "inf")
+    speedup_ratio = (
+        time_dep_edge_dfs / time_dep_edge if time_dep_edge > 0 else float("inf")
+    )
 
     # 输出运行时间对比
     print(f"Test for {num_nodes} nodes and {num_edges} edges:")
@@ -162,8 +168,9 @@ def test_dep_edge(subgraph_key, capsys):
     time_dep_edge, time_dep_edge_dfs = run_dep_edge_test(trie)
 
     # 计算加速比
-    speedup_ratio = time_dep_edge_dfs / time_dep_edge if time_dep_edge > 0 else float(
-        "inf")
+    speedup_ratio = (
+        time_dep_edge_dfs / time_dep_edge if time_dep_edge > 0 else float("inf")
+    )
 
     # 输出结果
     print(f"\nTest for {subgraph_key}:")
@@ -178,4 +185,5 @@ def test_dep_edge(subgraph_key, capsys):
 
 if __name__ == "__main__":
     import sys
+
     sys.exit(pytest.main([__file__]))

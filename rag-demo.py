@@ -1,26 +1,26 @@
 import logging
-import sys
 import os
+import sys
 
-# from llama_index.core import download_loader
-from utils.openai_env import OpenAIEnv
-from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core import (
-    download_loader,
-    load_index_from_storage,
-    VectorStoreIndex,
     KnowledgeGraphIndex,
-    StorageContext,
     ServiceContext,
     SimpleKeywordTableIndex,
+    StorageContext,
+    VectorStoreIndex,
+    download_loader,
+    load_index_from_storage,
 )
-
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
 from llama_index.core.utils import print_text
+from llama_index.readers.wikipedia import WikipediaReader
+
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+
+# from llama_index.core import download_loader
+from utils.openai_env import OpenAIEnv
 
 
 def get_wiki_docs(wiki_pages):
@@ -30,16 +30,16 @@ def get_wiki_docs(wiki_pages):
     text_ids = [wiki.id_ for wiki in wiki_documents]
     doc_ids = [wiki.doc_id for wiki in wiki_documents]
     logging.info(
-        f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}'
+        f"Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}"
     )
     return wiki_documents
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-    nebula_space_name = 'test'
-    milvus_collection_name = 'test'
+    nebula_space_name = "test"
+    milvus_collection_name = "test"
 
     ##### NebulaGraphOpenAIEnv
     nebula_db = NebulaDB(nebula_space_name)
@@ -62,11 +62,11 @@ if __name__ == '__main__':
     wiki_pages = ["Guardians of the Galaxy Vol. 3"]
 
     current_directory = os.getcwd()
-    graph_data_dir = os.path.join(current_directory, './data/storage_graph')
-    vector_data_dir = os.path.join(current_directory, './data/storage_vector')
+    graph_data_dir = os.path.join(current_directory, "./data/storage_graph")
+    vector_data_dir = os.path.join(current_directory, "./data/storage_vector")
 
-    print(f'graph_data_dir: {graph_data_dir}')
-    print(f'vector_data_dir: {vector_data_dir}')
+    print(f"graph_data_dir: {graph_data_dir}")
+    print(f"vector_data_dir: {vector_data_dir}")
 
     openai_env = OpenAIEnv()
 
@@ -78,10 +78,10 @@ if __name__ == '__main__':
     vector_query_engine = vector_index.as_query_engine()
 
     question = "Tell me about Peter Quill?"
-    print_text(f'question: {question}\n')
+    print_text(f"question: {question}\n")
 
     graph_response = kg_query_engine.query(question)
-    print_text(f'graph_response: {graph_response}\n', color='blue')
+    print_text(f"graph_response: {graph_response}\n", color="blue")
 
     vector_response = vector_query_engine.query(question)
-    print_text(f'vector_response: {vector_response}\n', color='blue')
+    print_text(f"vector_response: {vector_response}\n", color="blue")

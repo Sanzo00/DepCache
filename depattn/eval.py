@@ -1,35 +1,33 @@
-import os
 import json
+import os
+import statistics
+import string
+from dataclasses import dataclass
+from typing import Any, Dict, List, TypedDict  # noqa
 
 import fire
 import regex
-import string
-import statistics
-
 from torch.ao.quantization.fx.utils import all_node_args_except_first  # noqa
 from tqdm import tqdm
-from dataclasses import dataclass
-
-from typing import Any, Dict, List, TypedDict  # noqa
-
 from urllib3.contrib.securetransport import orig_util_SSLContext  # noqa
 
 Document = TypedDict("Document", {"title": str, "text": str, "score": float})
 
-SFTDataInstanceInputs = TypedDict("SFTDataInstanceInputs", {
-    "input_ids": List[int],
-    "labels": List[int]
-})
+SFTDataInstanceInputs = TypedDict(
+    "SFTDataInstanceInputs", {"input_ids": List[int], "labels": List[int]}
+)
 
 SFTDataInstance = TypedDict(
-    "SFTDataInstance", {
+    "SFTDataInstance",
+    {
         "prompt": str,
         "question": str,
         "answers": List[str],
         "generated": str,
         "inputs": SFTDataInstanceInputs,
-        "documents": List[Document]
-    })
+        "documents": List[Document],
+    },
+)
 
 
 def load_jsonline(fp: str) -> List[Any]:
@@ -81,13 +79,13 @@ METRICS = [
 
 def get_metrics_for_example(example: SFTDataInstance):
     gold_answers = example["answers"]
-    model_answer = example["generated"].split("<|im_end|>")[0].split(
-        "<|eot_id|>")[0]
+    model_answer = example["generated"].split("<|im_end|>")[0].split("<|eot_id|>")[0]
 
     example_metrics = {}
-    for (metric, metric_name) in METRICS:
-        example_metrics[metric_name] = metric(prediction=model_answer,
-                                              ground_truths=gold_answers)
+    for metric, metric_name in METRICS:
+        example_metrics[metric_name] = metric(
+            prediction=model_answer, ground_truths=gold_answers
+        )
     return example_metrics, example
 
 
@@ -111,6 +109,6 @@ def main(args: EvalArgs):
         print(f"{metric}: {average}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     args: EvalArgs = fire.Fire(component=EvalArgs)
     main(args=args)

@@ -1,22 +1,20 @@
+import argparse
 import logging
 import sys
 
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv, OllamaEnv
-import argparse
-
-from llama_index.readers.wikipedia import WikipediaReader
-from llama_index.core.query_engine import RetrieverQueryEngine
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
-from llama_index.core.utils import print_text
-
 # create response synthesizer
 from llama_index.core import get_response_synthesizer
-from llama_index.core.response_synthesizers import ResponseMode
-
 from llama_index.core.prompts.base import PromptTemplate
 from llama_index.core.prompts.prompt_type import PromptType
+from llama_index.core.query_engine import RetrieverQueryEngine
+from llama_index.core.response_synthesizers import ResponseMode
+from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
+from llama_index.core.utils import print_text
+from llama_index.readers.wikipedia import WikipediaReader
+
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+from utils.llm_env import OllamaEnv, OpenAIEnv
 
 
 def get_wiki_docs(wiki_pages):
@@ -26,7 +24,7 @@ def get_wiki_docs(wiki_pages):
     text_ids = [wiki.id_ for wiki in wiki_documents]
     doc_ids = [wiki.doc_id for wiki in wiki_documents]
     logging.info(
-        f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}'
+        f"Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}"
     )
     return wiki_documents
 
@@ -42,7 +40,8 @@ keyword_extract_prompt = (
     "---------------------\n"
     "{question}\n"
     "---------------------\n"
-    "KEYWORDS: ")
+    "KEYWORDS: "
+)
 keyword_extract_prompt_template = PromptTemplate(
     keyword_extract_prompt,
     prompt_type=PromptType.QUERY_KEYWORD_EXTRACT,
@@ -59,7 +58,8 @@ synonym_expand_prompt = (
     "---------------------\n"
     "KEYWORDS: {question}\n"
     "---------------------\n"
-    "SYNONYMS: ")
+    "SYNONYMS: "
+)
 
 # synonym_expand_prompt = (
 #     "Some keywords is provided below. Given the keywords, generate synonyms or possible form of keywords up to {max_keywords} in total.\n"
@@ -84,7 +84,7 @@ synonym_expand_prompt_template = PromptTemplate(
 
 
 def query(openai_env, question, query_engines, engine_names):
-    print_text(f'\nquestion: {question}\n', color='yellow')
+    print_text(f"\nquestion: {question}\n", color="yellow")
     if not isinstance(query_engines, list):
         query_engines = [query_engines]
     if not isinstance(engine_names, list):
@@ -94,38 +94,45 @@ def query(openai_env, question, query_engines, engine_names):
     for engine, name in zip(query_engines, engine_names):
         openai_env.clear_token_counter()
         answer = engine.query(question)
-        print_text(f'{name}: {answer}', color='blue')
+        print_text(f"{name}: {answer}", color="blue")
         openai_env.print_token_info()
         query_answer.append(answer)
         print()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--llm',
-                        choices=[
-                            'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b'
-                        ],
-                        type=str,
-                        help='llm, e.g. (llama2:7b, llama2:13b...)',
-                        required=True)
+    parser.add_argument(
+        "--llm",
+        choices=[
+            "chatgpt",
+            "llama2:7b",
+            "llama2:13b",
+            "llama2:70b",
+            "vicuna:7b",
+            "vicuna:13b",
+            "vicuna:33b",
+        ],
+        type=str,
+        help="llm, e.g. (llama2:7b, llama2:13b...)",
+        required=True,
+    )
 
-    parser.add_argument('--db', type=str, required=True, help='database name')
+    parser.add_argument("--db", type=str, required=True, help="database name")
 
     args = parser.parse_args()
     print(args)
 
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-    if args.llm == 'chatgpt':
+    if args.llm == "chatgpt":
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200)
 
     ##### NebulaGraph
     nebula_space_name = args.db
-    nebula_db = NebulaDB(nebula_space_name, './database/nebula.log')
+    nebula_db = NebulaDB(nebula_space_name, "./database/nebula.log")
     # nebula_db.clear()
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
@@ -133,10 +140,12 @@ if __name__ == '__main__':
     ##### Milvus
     milvus_collection_name = args.db
     milvus_dim = 1536
-    milvus_db = MilvusDB(milvus_collection_name,
-                         milvus_dim,
-                         overwrite=False,
-                         log_file='./database/milvus.log')
+    milvus_db = MilvusDB(
+        milvus_collection_name,
+        milvus_dim,
+        overwrite=False,
+        log_file="./database/milvus.log",
+    )
 
     milvus_db.show_all_collections()
     milvus_db.show_collections_stats()
@@ -145,7 +154,7 @@ if __name__ == '__main__':
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=keyword_extract_prompt_template,
         synonym_expand_template=synonym_expand_prompt_template,
@@ -154,7 +163,8 @@ if __name__ == '__main__':
     kg_query_engine = RetrieverQueryEngine.from_args(graph_rag_retriever)
 
     response_synthesizer = get_response_synthesizer(
-        response_mode=ResponseMode.TREE_SUMMARIZE)
+        response_mode=ResponseMode.TREE_SUMMARIZE
+    )
 
     question = "Tell me about Lebron James?"
 
@@ -168,4 +178,4 @@ if __name__ == '__main__':
 
     # question = "Please provide a detailed comparison of LeBron James' career performance with the Miami Heat and the Los Angeles Lakers, including his average statistics, awards and achievements, as well as his leadership and contributions to both teams."
 
-    query(llm_env, question, kg_query_engine, 'kg_query')
+    query(llm_env, question, kg_query_engine, "kg_query")

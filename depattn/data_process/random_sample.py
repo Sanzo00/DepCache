@@ -1,9 +1,9 @@
-import fire
 import json
 import random
 from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Union  # noqa
 
-from typing import Any, Dict, List, Union, Optional  # noqa
+import fire
 
 
 @dataclass
@@ -24,7 +24,7 @@ def write_jsonline(fp: str, obj: List[Any]):
             f.write(json.dumps(i, ensure_ascii=False) + "\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     args: Args = fire.Fire(component=Args)
     random.seed(42)
     ds = load_jsonline(fp=args.input)

@@ -1,16 +1,18 @@
-from utils.llm_env import OllamaEnv
-from data.rgb_info import get_rgb_instances
-import random
 import json
+import random
+
 from llama_index.core.utils import print_text
 
-if __name__ == '__main__':
+from data.rgb_info import get_rgb_instances
+from utils.llm_env import OllamaEnv
+
+if __name__ == "__main__":
 
     #  llm_env = OllamaEnv(llm_mode_name='llama3:8b', port=11434)
-    llm_env = OllamaEnv(llm_mode_name='llama2:70b', port=11434)
+    llm_env = OllamaEnv(llm_mode_name="llama2:70b", port=11434)
 
-    rgb_data = '/home/hdd/dataset/kg-data/rgb/en.json'
-    generate_rgb_data = '/home/hdd/dataset/kg-data/rgb/en_generate.json'
+    rgb_data = "/home/hdd/dataset/kg-data/rgb/en.json"
+    generate_rgb_data = "/home/hdd/dataset/kg-data/rgb/en_generate.json"
 
     rgb_instances = get_rgb_instances(rgb_data)
 
@@ -19,34 +21,31 @@ if __name__ == '__main__':
     rgb_instances_select = random.sample(rgb_instances, select)
 
     print(
-        f'sample {len(rgb_instances_select)} from rgb instance {len(rgb_instances)}',
+        f"sample {len(rgb_instances_select)} from rgb instance {len(rgb_instances)}",
     )
 
     rgb_instances_generate = []
     for instance in rgb_instances_select:
-        question = instance['query']
+        question = instance["query"]
         generate_question = llm_env.generate_same_question(question)
         if not generate_question:
-            print_text(f"wrong: {question}\n", 'red')
+            print_text(f"wrong: {question}\n", "red")
             continue
 
-        print(
-            f'question: {question}\ngenerate_question: {generate_question}\n')
+        print(f"question: {question}\ngenerate_question: {generate_question}\n")
 
         rgb_instances_generate.append(instance)
 
         generate_instance = instance.copy()
-        generate_instance['query'] = generate_question
+        generate_instance["query"] = generate_question
         rgb_instances_generate.append(generate_instance)
 
-    print(f'geneare rgb instance {len(rgb_instances_generate)}')
+    print(f"geneare rgb instance {len(rgb_instances_generate)}")
     for instance in rgb_instances_generate:
-        print(instance['query'])
+        print(instance["query"])
 
-    with open(generate_rgb_data, 'w', encoding='utf-8') as file:
+    with open(generate_rgb_data, "w", encoding="utf-8") as file:
         for instance in rgb_instances_generate:
             json.dump(instance, file, ensure_ascii=False)
-            file.write('\n')
-    print(
-        f'save {len(rgb_instances_generate)} instances to {generate_rgb_data}.'
-    )
+            file.write("\n")
+    print(f"save {len(rgb_instances_generate)} instances to {generate_rgb_data}.")

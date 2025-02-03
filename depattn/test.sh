@@ -1,4 +1,4 @@
-# ### train 
+# ### train
 # python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file cache/rgb/train.json --device 0 > ./log/train-llama-3-8b-instruct.log &
 
 # python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B --input_file cache/rgb/train.json --device 1 > ./log/train-llama-3-8b.log &
@@ -67,7 +67,7 @@
 
 
 
-# ### test 
+# ### test
 # python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file cache/rgb/test.json --device 0 > ./log/test-llama-3-8b-instruct.log &
 
 # python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B --input_file cache/rgb/test.json --device 1 > ./log/test-llama-3-8b.log &

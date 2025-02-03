@@ -1,18 +1,15 @@
-from utils import read_json
 import argparse
-from database import NebulaDB
 
-if __name__ == '__main__':
+from database import NebulaDB
+from utils import read_json
+
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--db',
-                        type=str,
-                        default=None,
-                        help='database name, e.g. test.')
-    parser.add_argument('--data',
-                        type=str,
-                        required=True,
-                        help='dataset name.')
+    parser.add_argument(
+        "--db", type=str, default=None, help="database name, e.g. test."
+    )
+    parser.add_argument("--data", type=str, required=True, help="dataset name.")
 
     args = parser.parse_args()
     if not args.db:
@@ -21,7 +18,7 @@ if __name__ == '__main__':
     print(args)
     graph_db = NebulaDB(space_name=args.db)
 
-    filename = f'/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json'
+    filename = f"/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json"
 
     triplet_from_file = read_json(filename)
     print(f"triplet_from_file: {len(triplet_from_file)}")

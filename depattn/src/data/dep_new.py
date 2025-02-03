@@ -1,25 +1,27 @@
 import gc
-import numpy as np
-from multiprocessing import Pool
 import multiprocessing
 import time
+from multiprocessing import Pool
+from typing import Dict, List, Literal, Optional, TypedDict  # noqa
+
+import numpy as np
 import torch
 from torch.nn import functional as F  # noqa
 from torch.utils.data import Dataset
 from transformers import AutoTokenizer, PreTrainedTokenizer  # noqa
 
-from typing import Dict, List, Optional, Literal, TypedDict  # noqa
 from depattn.trie import Trie
 
 
 def make_dep_attention_for_llama3_new(
-        ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
+    ins, tokenizer: PreTrainedTokenizer
+) -> torch.Tensor:
     # prompt = ins['prompt']
     # print_text(f'{prompt}\n', color='yellow')
-    block_input_ids = ins['input_ids']
-    block_num_tokens = ins['block_num_tokens']
-    block_node_orders = ins['block_node_orders']
-    dep_edges = ins['dep_edges']
+    block_input_ids = ins["input_ids"]
+    block_num_tokens = ins["block_num_tokens"]
+    block_node_orders = ins["block_node_orders"]
+    dep_edges = ins["dep_edges"]
     assert len(block_num_tokens) >= 4, f"{len(block_num_tokens)} {ins['id']}"
     # preamble, [graphs], query, generated
     assert len(dep_edges) + 3 == len(block_num_tokens)
@@ -31,18 +33,20 @@ def make_dep_attention_for_llama3_new(
     preamble_num_tokens = block_num_tokens[0]
     # preamble的下三角矩阵
     block_masks.append(
-        torch.tril(torch.ones((preamble_num_tokens, preamble_num_tokens),
-                              dtype=torch.bool),
-                   diagonal=0))
+        torch.tril(
+            torch.ones((preamble_num_tokens, preamble_num_tokens), dtype=torch.bool),
+            diagonal=0,
+        )
+    )
 
     # 根据图的结构计算每个sugraph的下三角矩阵
-    for num_tokens, dep_edge, node_order in zip(block_num_tokens[1:-2],
-                                                dep_edges, block_node_orders):
+    for num_tokens, dep_edge, node_order in zip(
+        block_num_tokens[1:-2], dep_edges, block_node_orders
+    ):
         # 检查graph节点的合法性
         u_nodes = [u for u, _ in dep_edge]
         v_nodes = [v for _, v in dep_edge]
-        assert min(u_nodes + v_nodes) == 0 and max(u_nodes +
-                                                   v_nodes) == num_tokens - 1
+        assert min(u_nodes + v_nodes) == 0 and max(u_nodes + v_nodes) == num_tokens - 1
         # 初始每个节点拥有与自己attention
         subgraph_mask = torch.eye(num_tokens, dtype=torch.bool)
         # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
@@ -58,42 +62,43 @@ def make_dep_attention_for_llama3_new(
     last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
 
     block_masks.append(
-        torch.tril(torch.ones((last_num_tokens, last_num_tokens),
-                              dtype=torch.bool),
-                   diagonal=0))
+        torch.tril(
+            torch.ones((last_num_tokens, last_num_tokens), dtype=torch.bool), diagonal=0
+        )
+    )
 
     attention_mask = torch.block_diag(*block_masks)
     assert attention_mask.size(1) == total_tokens
     # task关注所有
-    attention_mask[-last_num_tokens:, :total_tokens - last_num_tokens] = 1
+    attention_mask[-last_num_tokens:, : total_tokens - last_num_tokens] = 1
 
     # 每个block关注preamble
-    attention_mask[preamble_num_tokens:total_tokens -
-                   last_num_tokens, :preamble_num_tokens] = 1
+    attention_mask[
+        preamble_num_tokens : total_tokens - last_num_tokens, :preamble_num_tokens
+    ] = 1
 
-    #断言检查生成的掩码矩阵，循环检查每一个block(block内部没有验证，因为block内部也有注意力挖空的部分) 下三角除了自己和preamble是1，其他都是0
+    # 断言检查生成的掩码矩阵，循环检查每一个block(block内部没有验证，因为block内部也有注意力挖空的部分) 下三角除了自己和preamble是1，其他都是0
     block_token_offset = [0] + block_num_tokens
     block_token_offset = np.cumsum(block_token_offset).tolist()
     for b_idx, num_block in enumerate(block_num_tokens[1:-2], 1):
         start_idx = block_token_offset[b_idx]
         end_idx = block_token_offset[b_idx + 1]
+        assert torch.all(attention_mask[start_idx:end_idx, :preamble_num_tokens] == 1)
         assert torch.all(
-            attention_mask[start_idx:end_idx, :preamble_num_tokens] == 1)
-        assert torch.all(attention_mask[start_idx:end_idx,
-                                        preamble_num_tokens:start_idx] == 0)
+            attention_mask[start_idx:end_idx, preamble_num_tokens:start_idx] == 0
+        )
 
     attention_mask = attention_mask.to(dtype=torch.bfloat16)
     attention_mask = 1.0 - attention_mask
     attention_mask = attention_mask.masked_fill_(
-        mask=attention_mask.to(dtype=torch.bool),
-        value=torch.finfo(torch.bfloat16).min)
+        mask=attention_mask.to(dtype=torch.bool), value=torch.finfo(torch.bfloat16).min
+    )
     return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
 
 class DepAttentionRawDataset:
 
-    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer,
-                 max_length: int):
+    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer, max_length: int):
         self.fp = fp
         self.tokenizer = tokenizer
         self.raw_dataset = []
@@ -111,16 +116,16 @@ class DepAttentionRawDataset:
 
     def process_one_data(self, item):
         all_time = -time.time()
-        prompt = item['prompt']  # noqa
-        preamble = item['preamble']
-        query = item['query']
-        context = item['context']
+        prompt = item["prompt"]  # noqa
+        preamble = item["preamble"]
+        query = item["query"]
+        context = item["context"]
         # question = item['question']
-        answer = item['answer']
-        generated = item['generated']
+        answer = item["answer"]
+        generated = item["generated"]
 
-        if 'eos_token' in self.tokenizer.special_tokens_map:
-            eos_token = self.tokenizer.special_tokens_map['eos_token']
+        if "eos_token" in self.tokenizer.special_tokens_map:
+            eos_token = self.tokenizer.special_tokens_map["eos_token"]
 
             if not generated.endswith(eos_token):
                 generated += eos_token
@@ -128,15 +133,14 @@ class DepAttentionRawDataset:
         block_num_tokens = []
         dep_edges = []
         block_node_orders = []
-        sys_input_ids = self.tokenizer.encode(preamble,
-                                              add_special_tokens=False)
+        sys_input_ids = self.tokenizer.encode(preamble, add_special_tokens=False)
         block_num_tokens.append(len(sys_input_ids))
 
         # 计算每个子图的每个kg sequence的token
-        context_input_ids = [[
-            self.tokenizer.encode(seq, add_special_tokens=False)
-            for seq in subgraph
-        ] for subgraph in context]
+        context_input_ids = [
+            [self.tokenizer.encode(seq, add_special_tokens=False) for seq in subgraph]
+            for subgraph in context
+        ]
         # 将每个子图的dfs序列作为新的token序列
         context_dfs_input_ids = []
 
@@ -173,12 +177,10 @@ class DepAttentionRawDataset:
         #     dep_edges.append(dep_edge)
         #     block_node_orders.append(block_node_order)
 
-        query_input_ids = self.tokenizer.encode(query,
-                                                add_special_tokens=False)
+        query_input_ids = self.tokenizer.encode(query, add_special_tokens=False)
         block_num_tokens.append(len(query_input_ids))
 
-        ans_input_ids = self.tokenizer.encode(generated,
-                                              add_special_tokens=False)
+        ans_input_ids = self.tokenizer.encode(generated, add_special_tokens=False)
         block_num_tokens.append(len(ans_input_ids))
 
         # assert len(block_num_tokens) >= 4, f"{len(block_num_tokens)}, {item['id']}"
@@ -213,7 +215,7 @@ class DepAttentionRawDataset:
         # })
 
         return {
-            "id": item['id'],
+            "id": item["id"],
             "prompt": dep_prompt,
             "old_prompt": prompt,
             "answers": answer,
@@ -229,6 +231,7 @@ class DepAttentionRawDataset:
         self.raw_dataset.clear()
 
         from utils import read_json
+
         data = read_json(self.fp)
 
         data = data[:10]
@@ -257,36 +260,38 @@ class DepAttentionRawDataset:
             check_items.append(ret)
 
         for itema, itemb in zip(items, check_items):
-            assert itema['id'] == itemb['id']
-            assert itema['prompt'] == itemb['prompt']
-            assert itema['old_prompt'] == itemb['old_prompt']
-            assert itema['answers'] == itemb['answers']
-            assert itema['generated'] == itemb['generated']
-            assert itema['labels'] == itemb['labels']
-            assert itema['block_num_tokens'] == itemb['block_num_tokens']
-            assert itema['input_ids'] == itemb['input_ids']
-            assert itema['dep_edges'] == itemb['dep_edges']
-            assert itema['block_node_orders'] == itemb['block_node_orders']
+            assert itema["id"] == itemb["id"]
+            assert itema["prompt"] == itemb["prompt"]
+            assert itema["old_prompt"] == itemb["old_prompt"]
+            assert itema["answers"] == itemb["answers"]
+            assert itema["generated"] == itemb["generated"]
+            assert itema["labels"] == itemb["labels"]
+            assert itema["block_num_tokens"] == itemb["block_num_tokens"]
+            assert itema["input_ids"] == itemb["input_ids"]
+            assert itema["dep_edges"] == itemb["dep_edges"]
+            assert itema["block_node_orders"] == itemb["block_node_orders"]
 
-            print('input_ids, A:', itema['input_ids'][:3])
-            print('input_ids, B:', itemb['input_ids'][:3])
+            print("input_ids, A:", itema["input_ids"][:3])
+            print("input_ids, B:", itemb["input_ids"][:3])
 
-            print('dep_edges, A:', itema['dep_edges'][:3])
-            print('dep_edges, B:', itemb['dep_edges'][:3])
+            print("dep_edges, A:", itema["dep_edges"][:3])
+            print("dep_edges, B:", itemb["dep_edges"][:3])
 
-            print('block_node_orders, A:', itema['block_node_orders'][:3])
-            print('block_node_orders, B:', itemb['block_node_orders'][:3])
+            print("block_node_orders, A:", itema["block_node_orders"][:3])
+            print("block_node_orders, B:", itemb["block_node_orders"][:3])
 
-            print('answers, A:', itema['answers'][:3])
-            print('answers, B:', itemb['answers'][:3])
+            print("answers, A:", itema["answers"][:3])
+            print("answers, B:", itemb["answers"][:3])
 
     def load_dataset(self):
         # self.check_parall_process_data()
         from utils import get_date_now
+
         print("load_dataset time", get_date_now())
         self.raw_dataset.clear()
 
         from utils import read_json
+
         data = read_json(self.fp)
 
         items = []
@@ -299,10 +304,14 @@ class DepAttentionRawDataset:
         for item in results:
             items.append(item)
 
-        self.raw_dataset.extend([
-            i for i in items if len(i['input_ids']) < self.max_length
-            and len(i['block_num_tokens']) >= 4
-        ])
+        self.raw_dataset.extend(
+            [
+                i
+                for i in items
+                if len(i["input_ids"]) < self.max_length
+                and len(i["block_num_tokens"]) >= 4
+            ]
+        )
 
         #### old code for sequence process data
         # for item in tqdm(data, total=len(data), desc='load dataset...'):
@@ -428,44 +437,41 @@ class DepAttentionDataset(Dataset):
             gc.collect()
         item = self.dataset.raw_dataset[idx]
         attention_mask = make_dep_attention_for_llama3_new(
-            ins=self.dataset.raw_dataset[idx],
-            tokenizer=self.dataset.tokenizer)
+            ins=self.dataset.raw_dataset[idx], tokenizer=self.dataset.tokenizer
+        )
         return {
-            "attention_mask":
-            attention_mask,
-            "input_ids":
-            torch.tensor(data=[item["input_ids"]], dtype=torch.int64),
-            "labels":
-            torch.tensor(data=[
-                item["labels"] if not self.train_prompt else item["input_ids"]
-            ],
-                         dtype=torch.int64)
+            "attention_mask": attention_mask,
+            "input_ids": torch.tensor(data=[item["input_ids"]], dtype=torch.int64),
+            "labels": torch.tensor(
+                data=[item["labels"] if not self.train_prompt else item["input_ids"]],
+                dtype=torch.int64,
+            ),
         }
 
 
-def get_dataset(fp: str, tokenizer: PreTrainedTokenizer, max_length: int,
-                train_prompt: bool) -> DepAttentionDataset:
-    dataset = DepAttentionRawDataset(fp=fp,
-                                     tokenizer=tokenizer,
-                                     max_length=max_length)
+def get_dataset(
+    fp: str, tokenizer: PreTrainedTokenizer, max_length: int, train_prompt: bool
+) -> DepAttentionDataset:
+    dataset = DepAttentionRawDataset(fp=fp, tokenizer=tokenizer, max_length=max_length)
     dataset.load_dataset()
     return DepAttentionDataset(dataset=dataset, train_prompt=train_prompt)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     ################################################
     model_name = [
-        '/home/hdd/model/Meta-Llama-3-8B-Instruct',
-        '/home/hdd/model/Llama3.1-8B-Instruct-hf',
-        '/home/hdd/model/Mistral-7B-Instruct-v0.3',
-        '/home/hdd/model/Qwen2.5-7B-Instruct',
+        "/home/hdd/model/Meta-Llama-3-8B-Instruct",
+        "/home/hdd/model/Llama3.1-8B-Instruct-hf",
+        "/home/hdd/model/Mistral-7B-Instruct-v0.3",
+        "/home/hdd/model/Qwen2.5-7B-Instruct",
     ]
 
     for model in model_name:
 
         tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-            pretrained_model_name_or_path=model, use_fast=False)
+            pretrained_model_name_or_path=model, use_fast=False
+        )
         print(model)
         print(tokenizer.special_tokens_map)
         print()
@@ -486,12 +492,12 @@ if __name__ == '__main__':
 
     dep_edges = trie.dep_edge()
 
-    print('dfs_order', dfs_order)
-    print('dfs_order_input_id', dfs_order_input_id)
+    print("dfs_order", dfs_order)
+    print("dfs_order_input_id", dfs_order_input_id)
 
-    print('topo_order', topo_order)
-    print('topo_order_input_id', topo_order_input_id)
-    print('dep_edges', dep_edges)
+    print("topo_order", topo_order)
+    print("topo_order_input_id", topo_order_input_id)
+    print("dep_edges", dep_edges)
 
     node_pos = {x: i for i, x in enumerate(dfs_order)}
     new_dep_edges = []
@@ -499,4 +505,4 @@ if __name__ == '__main__':
         ii, jj = node_pos[i], node_pos[j]
         new_dep_edges.append((ii, jj))
         # print(ii, jj)
-    print('dep_edges', new_dep_edges)
+    print("dep_edges", new_dep_edges)

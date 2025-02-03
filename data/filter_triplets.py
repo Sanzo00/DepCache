@@ -16,19 +16,19 @@ def escape_str(value: str) -> str:
 
     patterns = {
         '"': " ",
-        '{': "",
-        '}': "",
+        "{": "",
+        "}": "",
     }
     for pattern in patterns:
         if pattern in value:
             value = value.replace(pattern, patterns[pattern])
     if value[0] == " " or value[-1] == " ":
         value = value.strip()
-    value = ' '.join(value.split())
+    value = " ".join(value.split())
     return value
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # questions, answers, documents, ids = get_tqa_train_instances()
     # tqa train has 78785 item
     # load 78785 questions.
@@ -40,19 +40,15 @@ if __name__ == '__main__':
     import argparse
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input",
-                        type=str,
-                        required=True)
-    parser.add_argument("--output",
-                        type=str,
-                        required=True)
+    parser.add_argument("--input", type=str, required=True)
+    parser.add_argument("--output", type=str, required=True)
     args = parser.parse_args()
     print(args)
 
     input_file = args.input
     output_file = args.output
 
-    from utils import read_json, save_to_json, file_exist
+    from utils import file_exist, read_json, save_to_json
 
     assert file_exist(input_file)
 
@@ -61,8 +57,8 @@ if __name__ == '__main__':
     for k, v in triplet_list.items():
         for doc_triplet in v:
             all_triplets.extend(doc_triplet)
-    
-    print('all triplets', len(all_triplets))
+
+    print("all triplets", len(all_triplets))
 
     filter_triplets = []
     for i, triplet in enumerate(all_triplets):
@@ -79,16 +75,14 @@ if __name__ == '__main__':
         triplet = tuple(escape_str(x) for x in triplet)
         triplet = tuple(x.capitalize() for x in triplet)
 
-        if any(elem.lower() in ['', 'null', 'none', "", "unknown"]
-               for elem in triplet):
+        if any(elem.lower() in ["", "null", "none", "", "unknown"] for elem in triplet):
             continue
-        if any(elem.lower().startswith('unknown') for elem in triplet):
+        if any(elem.lower().startswith("unknown") for elem in triplet):
             continue
         x, y, z = triplet
         if len(x) >= 256 or len(z) >= 256:
             continue
         filter_triplets.append(triplet)
-
 
     filter_triplets = [(str(x), str(y), str(z)) for x, y, z in filter_triplets]
     filter_triplets = list(set(filter_triplets))
