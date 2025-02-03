@@ -3,13 +3,15 @@
 # 🔨Setup
 
 ```bash
-
 # clone the repo
 git clone git@github.com:Sanzo00/rag-cache.git
+
+cd rag-cache
 
 # create python envrioment
 conda create --name rag-cache python=3.10.16 -y
 
+# activate environment
 conda activate rag-cache
 
 # install python package
@@ -20,11 +22,11 @@ pip install -r requirements.txt
 export PYTHONPATH=$PYTHONPATH:/your/path/rag-cache
 ```
 
-# VLLM-backend Setup
+# 📊 LLM inference serving backend (Optional)
 
 ```bash
-# checkout vllm-include branch
-# git checkout -b vllm-include origin/vllm-include
+# check if CUDA is correctly installed
+nvcc --version
 
 # set the environment variables of CUDA
 export CUDA_HOME=/usr/local/cuda-12.4 # change to your path
@@ -35,9 +37,30 @@ export LD_LIBRARY_PATH="${CUDA_HOME}/extras/CUPTI/lib64:$LD_LIBRARY_PATH"
 export LIBRARY_PATH=$CUDA_HOME/lib64:$LIBRARY_PATH
 export LD_LIBRARY_PATH=$CUDA_HOME/lib64:$LD_LIBRARY_PATH
 export CFLAGS="-I$CUDA_HOME/include $CFLAGS"
+```
 
-# clone the third_party repo
-git submodule update --init --recursive
+## SGLang backend setup
+
+```bash
+# clone the third_party sglang repo
+git submodule update --init --recursive third_party/sglang
+
+# install vllm from source
+cd third_party/sglang
+pip install sgl-kernel --force-reinstall --no-deps
+pip install -e "python[all]" --find-links https://flashinfer.ai/whl/cu124/torch2.4/flashinfer/
+```
+
+
+
+## VLLM backend setup
+
+```bash
+# checkout vllm-include branch
+# git checkout -b vllm-include origin/vllm-include
+
+# clone the third_party vllm repo
+git submodule update --init --recursive third_party/vllm
 
 # install base python package
 pip install -r requirements.txt
