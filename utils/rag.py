@@ -1,18 +1,15 @@
 # from utils.llm_env import LLMEnv
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from llama_index.core.utils import print_text
-from utils.llm_env import OllamaEnv
-# from llama_index.core.response_synthesizers import CompactAndRefine
-from utils import get_accuracy
-from utils.pruning import (semantic_pruning, semantic_pruning_triplets)
-# from llama_index.core.node_parser import SentenceSplitter
-# from llama_index.core import Document
-from data.rgb_info import get_rgb_questions_answer
-from data.squad_info import get_squad_info
+import argparse
+import datetime
+
 # from collections import Counter
 import json
-from database.entitiesdb import EntitiesDB
+import random
+import time
+
+from llama_index.core.utils import print_text
+from tqdm import tqdm
+
 # from llama_index.core.schema import (
 #     # BaseNode,
 #     # MetadataMode,
@@ -22,26 +19,29 @@ from database.entitiesdb import EntitiesDB
 # )
 # from utils.base import get_date_now
 from data.multihop_info import (
-    # get_multihop_questions_answer,
-    get_multihop_infer_questions_answer)
+    get_multihop_infer_questions_answer,
+)  # get_multihop_questions_answer,
 
-import datetime
-import time
-# from database.milvus import myMilvus
+# from llama_index.core.node_parser import SentenceSplitter
+# from llama_index.core import Document
+from data.rgb_info import get_rgb_questions_answer
+from data.squad_info import get_squad_info
+from database.entitiesdb import EntitiesDB
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
 
-from utils import checkanswer
-from utils.rag_env import RAGEnv
-from utils.llm_env import VllmEnv
-from utils.rag_env import GraphLLMEnv
-from utils.rag_env import VectorLLMEnv
-from utils.llm_env import EmbeddingEnv
+# from llama_index.core.response_synthesizers import CompactAndRefine
+from utils import checkanswer, get_accuracy
+from utils.llm_env import EmbeddingEnv, OllamaEnv, VllmEnv
+from utils.logger import Logger
+from utils.pruning import semantic_pruning, semantic_pruning_triplets
+from utils.rag_env import GraphLLMEnv, RAGEnv, VectorLLMEnv
+
 # from utils.base import RunInfo
 from utils.timer import Timer
-from utils.logger import Logger
-import argparse
 
-import random
-from tqdm import tqdm
+# from database.milvus import myMilvus
+
 
 random.seed(2000)
 
@@ -56,7 +56,7 @@ class RAG:
         # self.run_info = RunInfo()
         # self.timer = Timer()
         self.timer = Timer(verbose=True)
-        self.logger = Logger('logger', self.__class__.__name__)
+        self.logger = Logger("logger", self.__class__.__name__)
         self.count = 0
         self.cache = cache
 
@@ -83,42 +83,43 @@ class RAG:
 
     def run_one(self, id, question, answer, info):
 
-        with self.timer.timing('retrieve'):
+        with self.timer.timing("retrieve"):
             nodes = self.retrieve(question)
 
         nodes_text = [node.get_text() for node in nodes]
 
-        with self.timer.timing('generate'):
+        with self.timer.timing("generate"):
             # response = 'None'
-            response = self.rag_env.generate(query=question,
-                                             nodes=nodes,
-                                             mode=self.__class__.__name__)
+            response = self.rag_env.generate(
+                query=question, nodes=nodes, mode=self.__class__.__name__
+            )
 
-        retrieve_sum = self.timer.get_last_time(
-            'retrieve_extract_entities') + self.timer.get_last_time(
-                'retrieve_clean_rel_map') + self.timer.get_last_time(
-                    'retrieve_graph_postprocess') + self.timer.get_last_time(
-                        'retrieve_graph_query')
-        self.timer.add('retrieve_sum', retrieve_sum)
+        retrieve_sum = (
+            self.timer.get_last_time("retrieve_extract_entities")
+            + self.timer.get_last_time("retrieve_clean_rel_map")
+            + self.timer.get_last_time("retrieve_graph_postprocess")
+            + self.timer.get_last_time("retrieve_graph_query")
+        )
+        self.timer.add("retrieve_sum", retrieve_sum)
 
         # TODO: Sanzo: count generate time
         # generate_sum = self.timer.get_last_time('retrieve_extract_entities') + self.timer.get_last_time('retrieve_clean_rel_map') + self.timer.get_last_time('retrieve_graph_postprocess') + self.timer.get_last_time('retrieve_graph_query')
         # self.timer.add('retrieve_sum', retrieve_sum)
 
-        self.logger.add('id', id)
-        self.logger.add('question', question)
-        self.logger.add('answer', answer)
-        self.logger.add('response', response)
+        self.logger.add("id", id)
+        self.logger.add("question", question)
+        self.logger.add("answer", answer)
+        self.logger.add("response", response)
 
-        print_text(f"{info}, quesition_{id}: {question}\n", color='blue')
-        print_text(f"{info}, answer_{id}: {answer}\n", color='blue')
+        print_text(f"{info}, quesition_{id}: {question}\n", color="blue")
+        print_text(f"{info}, answer_{id}: {answer}\n", color="blue")
 
         if self.checkanswer:
             label = self.checkanswer(response, answer)
-            print_text(f"{info}, label_{id}: {label}\n", color='blue')
-            self.logger.add('label', label)
+            print_text(f"{info}, label_{id}: {label}\n", color="blue")
+            self.logger.add("label", label)
 
-        self.logger.add('nodes_text', nodes_text)
+        self.logger.add("nodes_text", nodes_text)
         self.count += 1
         return response
 
@@ -132,7 +133,7 @@ class RAG:
 
         results = []
 
-        print(f'count: {self.count}')
+        print(f"count: {self.count}")
         print(all_info.keys())
         print([len(v) for v in all_info.values()])
 
@@ -141,31 +142,31 @@ class RAG:
             results.append(data_dict)
 
         # TODO (sanzo): unified for different dataset
-        all_labels = [info['label'] for info in results]
+        all_labels = [info["label"] for info in results]
         accuracy = get_accuracy(all_labels, info=self.__class__.__name__)
 
         # summary prefill and decode time of generation step
-        prefill_times = self.logger.get_times('prefill_time')
-        decode_times = self.logger.get_times('decode_time')
+        prefill_times = self.logger.get_times("prefill_time")
+        decode_times = self.logger.get_times("decode_time")
 
         # print('prefill_time:', prefill_times)
         # print('decode_time:', decode_times)
 
-        self.timer.add_duration_list('prefill', prefill_times)
-        self.timer.add_duration_list('decode', decode_times)
+        self.timer.add_duration_list("prefill", prefill_times)
+        self.timer.add_duration_list("decode", decode_times)
 
         timer_summmry = self.timer.summary_dict()
 
         global_info = {
-            'accuracy': accuracy,
-            'num_question': self.count,
-            'backend': str(self.rag_env),
+            "accuracy": accuracy,
+            "num_question": self.count,
+            "backend": str(self.rag_env),
         }
         global_info.update(timer_summmry)
 
         results.insert(0, global_info)
 
-        with open(save_file, 'w') as file:
+        with open(save_file, "w") as file:
             json.dump(results, file, indent=2)
         print(f"save rag result to {save_file}")
 
@@ -350,9 +351,7 @@ class GraphRAG(RAG):
         checkanswer=None,
         cache=False,
     ):
-        super().__init__(rag_env=graph_env,
-                         checkanswer=checkanswer,
-                         cache=cache)
+        super().__init__(rag_env=graph_env, checkanswer=checkanswer, cache=cache)
 
         self.graph_env: GraphLLMEnv = graph_env
         self.db: NebulaDB = graph_db
@@ -367,26 +366,29 @@ class GraphRAG(RAG):
         self.triplet_embeddings = self.db.triplet_embeddings
 
         from manage.cache import KGCache
+
         if cache:
             self.kg_cache = KGCache()
 
         self.entities_db: EntitiesDB = EntitiesDB(
-            db_name=f'{graph_db.space_name}_entities',
+            db_name=f"{graph_db.space_name}_entities",
             entities=self.db.entities,
-            overwrite=False)
+            overwrite=False,
+        )
 
     def retrieve(self, question):
-        with self.timer.timing('retrieve_extract_entities'):
+        with self.timer.timing("retrieve_extract_entities"):
             q_embeddings = self.entities_db.get_embedding(question)
             ids, distances = self.entities_db.search(
-                q_embeddings, limit=self.embedding_match_num)
+                q_embeddings, limit=self.embedding_match_num
+            )
             # print(f'question: {question}')
             # print(f'ids: {ids}')
             # print(f'distances: {distances}')
             similary_entities = [self.entities_db.id2entity[id] for id in ids]
             # print(f"similary_entities: {similary_entities}")
             entities = similary_entities
-            self.logger.add('entities', entities)
+            self.logger.add("entities", entities)
 
         ########################################
         # with self.timer.timing('retrieve_extract_entities'):
@@ -421,8 +423,7 @@ class GraphRAG(RAG):
         if self.cache:
             entities, hit_entity_kgseqs = self.kg_cache.cache_hit(entities)
             query_results.update(hit_entity_kgseqs)
-            print_text(f'cache hit entities {len(hit_entity_kgseqs)}\n',
-                       color='orange')
+            print_text(f"cache hit entities {len(hit_entity_kgseqs)}\n", color="orange")
 
         # with self.timer.timing('retrieve_graph_query'):
         #     rel_map = self.db.get_rel_map(entities=entities,
@@ -435,12 +436,12 @@ class GraphRAG(RAG):
         #     print_text(f"{ent}: {len(rel_map[ent])}\n", color='red')
         # ################################
 
-        with self.timer.timing('retrieve_graph_query'):
+        with self.timer.timing("retrieve_graph_query"):
             all_rel_map = {}
             for entity in entities:
-                rel_map = self.db.get_rel_map(entities=[entity],
-                                              depth=self.depth,
-                                              limit=self.limit)
+                rel_map = self.db.get_rel_map(
+                    entities=[entity], depth=self.depth, limit=self.limit
+                )
                 all_rel_map.update(rel_map)
             rel_map = all_rel_map
 
@@ -450,7 +451,7 @@ class GraphRAG(RAG):
         #     print_text(f"{ent}: {len(rel_map[ent])}\n", color='red')
         ################################
 
-        with self.timer.timing('retrieve_clean_rel_map'):
+        with self.timer.timing("retrieve_clean_rel_map"):
             clean_rel_map = self.db.clean_rel_map(rel_map)
 
         if self.cache:
@@ -459,16 +460,15 @@ class GraphRAG(RAG):
         query_results.update(clean_rel_map)
 
         knowledge_sequence = self.db.get_knowledge_sequence(query_results)
-        self.logger.add('knowledge_sequence', knowledge_sequence)
+        self.logger.add("knowledge_sequence", knowledge_sequence)
 
         # print("##############################")
-        print_text(f"knowledge_sequence: {len(knowledge_sequence)}\n",
-                   color='red')
+        print_text(f"knowledge_sequence: {len(knowledge_sequence)}\n", color="red")
         # for kgseq in knowledge_sequence[:10]:
         #     print(kgseq)
         # print("##############################")
 
-        with self.timer.timing('retrieve_graph_postprocess'):
+        with self.timer.timing("retrieve_graph_postprocess"):
             if self.pruning:
                 nodes = self.postprocess(question, knowledge_sequence)
             else:
@@ -480,8 +480,7 @@ class GraphRAG(RAG):
             return []
         if len(knowledge_sequence) <= self.pruning:
             knowledge_sequence_dict = {"pruning": knowledge_sequence}
-            nodes = self.db.build_nodes(knowledge_sequence,
-                                        knowledge_sequence_dict)
+            nodes = self.db.build_nodes(knowledge_sequence, knowledge_sequence_dict)
             return nodes
 
         time_postprocess = -time.time()
@@ -492,16 +491,16 @@ class GraphRAG(RAG):
             question,
             knowledge_sequence,
             #    clean_rel_map,
-            topk=self.pruning)
+            topk=self.pruning,
+        )
         time_postprocess += time.time()
 
-        print_text(f'kg postprocess: {time_postprocess:.3f}\n', color='red')
+        print_text(f"kg postprocess: {time_postprocess:.3f}\n", color="red")
 
         pruning_knowledge_sequence = [rel for rel, _ in sorted_all_rel_scores]
         pruning_knowledge_dict = {"pruning": pruning_knowledge_sequence}
 
-        nodes = self.db.build_nodes(pruning_knowledge_sequence,
-                                    pruning_knowledge_dict)
+        nodes = self.db.build_nodes(pruning_knowledge_sequence, pruning_knowledge_dict)
         return nodes
 
     def postprocess2(self, question, knowledge_sequence):
@@ -509,14 +508,15 @@ class GraphRAG(RAG):
             return []
         time_postprocess = -time.time()
         kg_triplets = self.db.kg_seqs_to_triplets(knowledge_sequence)
-        kg_triplets = [' '.join(triplet) for triplet in kg_triplets]
+        kg_triplets = [" ".join(triplet) for triplet in kg_triplets]
 
         # sorted_all_rel_scores = semantic_pruning_triplets(question, kg_triplets, topk=self.pruning)
 
         ################ use embedding cache
         time_triplet_embedding = -time.time()
         embedding_idxs = [
-            self.triplet2id[triplet] for triplet in kg_triplets
+            self.triplet2id[triplet]
+            for triplet in kg_triplets
             if triplet in self.triplet2id
         ]
         print("embedding index num ", len(embedding_idxs))
@@ -527,10 +527,8 @@ class GraphRAG(RAG):
 
         time_pruning = -time.time()
         sorted_all_rel_scores = semantic_pruning_triplets(
-            question,
-            kg_triplets,
-            rel_embeddings=embeddings,
-            topk=self.pruning)
+            question, kg_triplets, rel_embeddings=embeddings, topk=self.pruning
+        )
         time_pruning += time.time()
         print(f"time_pruning cost {time_pruning}")
         ################
@@ -542,13 +540,12 @@ class GraphRAG(RAG):
         #                                        clean_rel_map,
         #                                        topk=self.pruning)
         # time_kg_pruning += time.time()
-        print_text(f'kg postprocess: {time_postprocess:.3f}\n', color='red')
+        print_text(f"kg postprocess: {time_postprocess:.3f}\n", color="red")
 
         pruning_knowledge_sequence = [rel for rel, _ in sorted_all_rel_scores]
         pruning_knowledge_dict = {"pruning": pruning_knowledge_sequence}
 
-        nodes = self.db.build_nodes(pruning_knowledge_sequence,
-                                    pruning_knowledge_dict)
+        nodes = self.db.build_nodes(pruning_knowledge_sequence, pruning_knowledge_dict)
         return nodes
 
 
@@ -561,18 +558,16 @@ class VectorRAG(RAG):
         cache: False,
         checkanswer=None,
     ):
-        super().__init__(rag_env=vector_env,
-                         checkanswer=checkanswer,
-                         cache=cache)
+        super().__init__(rag_env=vector_env, checkanswer=checkanswer, cache=cache)
         self.vector_env = vector_env
         self.vector_db = vector_db
 
     # def retrieve(self, question, run_info=None):
     def retrieve(self, question):
-        with self.timer.timing('embedding'):
+        with self.timer.timing("embedding"):
             embedding = self.vector_env.get_embedding(question)
 
-        with self.timer.timing('vector_query'):
+        with self.timer.timing("vector_query"):
             nodes = self.vector_db.retrieve_nodes(question, embedding)
 
         return nodes
@@ -585,7 +580,7 @@ class HybridRAG(RAG):
         vector_rag: VectorRAG,
         graph_rag: GraphRAG,
         # llm_env: LLMEnv,
-        combine_mode='AND',
+        combine_mode="AND",
         checkanswer=None,
     ):
         super().__init__(rag_env=graph_rag.rag_env, checkanswer=checkanswer)
@@ -601,11 +596,13 @@ class HybridRAG(RAG):
         self.combine_mode = combine_mode
 
     def retrieve(self, question):
-        vector_nodes = self.vector_rag.retrieve(question, )
+        vector_nodes = self.vector_rag.retrieve(
+            question,
+        )
         graph_nodes = self.graph_rag.retrieve(question)
 
         # time_combine = -time.time()
-        with self.timer.timing('combine'):
+        with self.timer.timing("combine"):
             nodes = self.knowledge_conbine(vector_nodes, graph_nodes)
         # time_combine += time.time()
         # self.run_info.insert(knowledge_conbine=time_combine)
@@ -630,17 +627,17 @@ class HybridRAG(RAG):
         combine_nodes = [all_ids[rid] for rid in combine_ids]
 
         print(
-            f'vector_nodes: {len(vector_ids)}, kg_nodes: {len(kg_ids)}, all_nodes: {len(all_ids)}, combine_nodes: {len(combine_ids)}'
+            f"vector_nodes: {len(vector_ids)}, kg_nodes: {len(kg_ids)}, all_nodes: {len(all_ids)}, combine_nodes: {len(combine_ids)}"
         )
 
         return combine_nodes
 
 
-def run(rag: RAG, questions, answers, name='rag', num=10):
+def run(rag: RAG, questions, answers, name="rag", num=10):
     if num == -1:
         num = len(questions)
     # for id in random.sample(range(1, 300), num):
-    for id in tqdm(range(1, num), 'Processing question'):
+    for id in tqdm(range(1, num), "Processing question"):
         rag.run_one(
             id,
             questions[id],
@@ -651,18 +648,16 @@ def run(rag: RAG, questions, answers, name='rag', num=10):
     current_datetime = datetime.datetime.now()
     datetime_string = current_datetime.strftime("%Y-%m-%d_%H-%M-%S")
 
-    rag.save_results(f'./log/{name}-{datetime_string}.log')
+    rag.save_results(f"./log/{name}-{datetime_string}.log")
     # vector_rag.save_results(f'./log/vector_rag-{datetime_string}.log')
     # hybrid_rag.save_results(f'./log/hybrid_rag-{datetime_string}.log')
 
 
 def graph_query(graph_rag: GraphRAG):
     question = "What is the name of Elon Musk's new AI company?"
-    entities = ['Elon musk', '2022', 'AI']
+    entities = ["Elon musk", "2022", "AI"]
 
-    rel_map = graph_rag.db.get_rel_map(entities=entities,
-                                       depth=2,
-                                       limit=1000000)
+    rel_map = graph_rag.db.get_rel_map(entities=entities, depth=2, limit=1000000)
 
     clean_rel_map = graph_rag.db.clean_rel_map(rel_map)
 
@@ -678,7 +673,7 @@ def graph_query(graph_rag: GraphRAG):
     return nodes
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Rag Workload")
 
@@ -686,17 +681,19 @@ if __name__ == '__main__':
         "--generate",
         type=str,
         help="generate model (e.g., llama2:13b, vllm_llama2:13b)",
-        default='llama2:13b')
-    parser.add_argument("--cache", action='store_true', help="vllm cache")
-    parser.add_argument("--entity",
-                        type=str,
-                        help="extract entity model (for GraphRAG)",
-                        default='gemma:7b-instruct')
-    parser.add_argument("--embed",
-                        type=str,
-                        help="embedding model",
-                        default='BAAI/bge-large-en-v1.5')
-    parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
+        default="llama2:13b",
+    )
+    parser.add_argument("--cache", action="store_true", help="vllm cache")
+    parser.add_argument(
+        "--entity",
+        type=str,
+        help="extract entity model (for GraphRAG)",
+        default="gemma:7b-instruct",
+    )
+    parser.add_argument(
+        "--embed", type=str, help="embedding model", default="BAAI/bge-large-en-v1.5"
+    )
+    parser.add_argument("--dataset", type=str, help="dataset", default="rgb")
     parser.add_argument("--num", type=int, help="number question", default=20)
     parser.add_argument("--pruning", type=int, help="", default=30)
 
@@ -719,7 +716,7 @@ if __name__ == '__main__':
 
     # entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
 
-    if 'vllm' in args.generate:
+    if "vllm" in args.generate:
         generate_llm = VllmEnv(
             llm_model_name=args.generate,
             tensor_parallel=1,
@@ -737,9 +734,9 @@ if __name__ == '__main__':
         # assert 'vllm' not in args.entity
         entity_llm = OllamaEnv(llm_model_name=args.entity, port=11434)
 
-    embed_model = EmbeddingEnv(embed_name=args.embed,
-                               embed_batch_size=20,
-                               device='cuda:1')
+    embed_model = EmbeddingEnv(
+        embed_name=args.embed, embed_batch_size=20, device="cuda:1"
+    )
 
     print("generate_llm", generate_llm)
     print("entity_llm", entity_llm)
@@ -747,23 +744,25 @@ if __name__ == '__main__':
 
     graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
 
-    db_name = 'rgb'
-    db_name = 'fb15k'
-    db_name = 'wikidata5m2'
-    db_name = 'multihop'
+    db_name = "rgb"
+    db_name = "fb15k"
+    db_name = "wikidata5m2"
+    db_name = "multihop"
     graph_db = NebulaDB(db_name)
     pruning = args.pruning
-    graph_rag = GraphRAG(graph_db=graph_db,
-                         graph_env=graph_env,
-                         limit=60,
-                         pruning=pruning,
-                         checkanswer=checkanswer)
+    graph_rag = GraphRAG(
+        graph_db=graph_db,
+        graph_env=graph_env,
+        limit=60,
+        pruning=pruning,
+        checkanswer=checkanswer,
+    )
 
     # graph_query(graph_rag)
     # exit(0)
 
     questions, answers = get_rgb_questions_answer()
-    _, questions, answers = get_squad_info(name='dev', num=1)
+    _, questions, answers = get_squad_info(name="dev", num=1)
 
     # questions, answers = get_multihop_questions_answer()
     questions, answers = get_multihop_infer_questions_answer()
@@ -771,11 +770,7 @@ if __name__ == '__main__':
     # questions = [q for qs in questions for q in qs]
     # answers = [[q] for qq in answers for q in qq]
 
-    run(graph_rag,
-        questions,
-        answers,
-        f'graph_rag_{args.generate}',
-        num=args.num)
+    run(graph_rag, questions, answers, f"graph_rag_{args.generate}", num=args.num)
 
     # vector_env = VectorLLMEnv(generate_llm=generate_llm,
     #                           embed_model=embed_model)

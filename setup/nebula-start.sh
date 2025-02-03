@@ -347,7 +347,7 @@ function install_nebula_graph_studio {
     # if [ -d "$WOKRING_PATH/nebula-graph-studio-$STUDIO_VERSION" ]; then
     #     rm -fr $WOKRING_PATH/nebula-graph-studio-$STUDIO_VERSION
     # fi
-    
+
     # 注释掉版本判断和下载解压部分
     # if [ $STUDIO_VERSION = "3.1.0" ]; then
     #     VERSION_FOLDER=""
@@ -479,11 +479,11 @@ function main {
     esac
     logger_info "Installing NebulaGraph $NEBULA_VERSION"
 
-    
+
     CURRENT_PATH="$pwd"
     # WOKRING_PATH="$HOME/.nebula-up"
     WOKRING_PATH="/home/hdd/dataset/.nebula-up"
-    
+
     mkdir -p $WOKRING_PATH && cd $WOKRING_PATH
     PLATFORM=$(get_platform)
     # CN_NETWORK=false

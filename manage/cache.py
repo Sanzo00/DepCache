@@ -1,17 +1,21 @@
-from database.milvus import MilvusDB
-# from database.nebulagraph import NebulaDB
-from utils.llm_env import EmbeddingEnv
-from collections import OrderedDict
-from llama_index.core.utils import print_text
 import time
+from collections import OrderedDict
+
+from llama_index.core.utils import print_text
+
+from database.milvus import MilvusDB
+
 # from ollama._client import (
 #     Client,
 #     # AsyncClient
 # )
-from utils.llm_env import OllamaEnv
+# from database.nebulagraph import NebulaDB
+from utils.llm_env import EmbeddingEnv, OllamaEnv
+
 # from llama_index.core import (
 #     Settings, )
 from utils.timer import Timer
+
 # from utils.rag_env import GraphLLMEnv
 
 
@@ -48,10 +52,10 @@ class Cache:
 
     def info(self):
         return {
-            'size': self.size,
-            'capacity': self.capacity,
-            'hit': self.hit,
-            'miss': self.miss
+            "size": self.size,
+            "capacity": self.capacity,
+            "hit": self.hit,
+            "miss": self.miss,
         }
 
     def get(self, key):
@@ -67,23 +71,20 @@ class Cache:
 
 class EmbedCache:
 
-    def __init__(self,
-                 db_name='EmbedCache',
-                 embed_name="BAAI/bge-large-en-v1.5",
-                 verbose=False):
+    def __init__(
+        self, db_name="EmbedCache", embed_name="BAAI/bge-large-en-v1.5", verbose=False
+    ):
         self.embed_model = EmbeddingEnv(embed_name=embed_name)
-        self.cache = MilvusDB(db_name,
-                              1024,
-                              overwrite=True,
-                              metric='COSINE',
-                              verbose=False)
+        self.cache = MilvusDB(
+            db_name, 1024, overwrite=True, metric="COSINE", verbose=False
+        )
         # Strong, Bounded, Eventually, Session
         self.cache.create(consistency_level="Session")
         self.verbose = verbose
         self.timer = Timer()
 
     def get_embedding(self, query):
-        with self.timer.timing('embedding'):
+        with self.timer.timing("embedding"):
             ret = self.embed_model.get_embedding(query)
 
         # time_cost = -time.time()
@@ -94,7 +95,7 @@ class EmbedCache:
         return ret
 
     def search(self, query_embedding, limit=3):
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             ids, distances = self.cache.search([query_embedding], limit=limit)
         # time_cost = -time.time()
         # ids, distances = self.cache.search([query_embedding], limit=limit)
@@ -104,7 +105,7 @@ class EmbedCache:
         return (ids, distances)
 
     def insert(self, id, query_embedding):
-        with self.timer.timing('search'):
+        with self.timer.timing("search"):
             self.cache.insert([[id], [query_embedding]])
 
         # time_cost = -time.time()
@@ -116,40 +117,46 @@ class EmbedCache:
 
 class VectorCache(Cache):
 
-    def __init__(self,
-                 vector_db_name,
-                 dim=1024,
-                 cache_name='cache_vector',
-                 verbose=False,
-                 threshold=0.9,
-                 capacity=100):
+    def __init__(
+        self,
+        vector_db_name,
+        dim=1024,
+        cache_name="cache_vector",
+        verbose=False,
+        threshold=0.9,
+        capacity=100,
+    ):
         super().__init__(capacity=capacity)
         self.db_name = cache_name
         self.embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
         self.embed_dim = 1024
         self.verbose = verbose
         # mapping the query_id to embedding
-        self.cache_index = MilvusDB(self.db_name,
-                                    self.embed_dim,
-                                    overwrite=True,
-                                    metric='COSINE',
-                                    verbose=verbose)
+        self.cache_index = MilvusDB(
+            self.db_name,
+            self.embed_dim,
+            overwrite=True,
+            metric="COSINE",
+            verbose=verbose,
+        )
         self.cache_index.create()
         self.threshold = threshold
 
         # use to query the nodes from vector database
         self.vector_db_name = vector_db_name
-        self.vector_db = MilvusDB(vector_db_name,
-                                  dim,
-                                  overwrite=False,
-                                  store=True,
-                                  verbose=verbose,
-                                  retriever=True)
+        self.vector_db = MilvusDB(
+            vector_db_name,
+            dim,
+            overwrite=False,
+            store=True,
+            verbose=verbose,
+            retriever=True,
+        )
         self.info()
 
     def info(self):
         print(
-            f'cache_info: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, id {self.id}, capacity {self.capacity}'
+            f"cache_info: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, id {self.id}, capacity {self.capacity}"
         )
 
     def get_embedding(self, query):
@@ -157,7 +164,7 @@ class VectorCache(Cache):
 
     def cache_miss(self, query, query_embedding):
         if self.verbose:
-            print('vector cache miss.')
+            print("vector cache miss.")
 
         # # for test
         # nodes = [query, query]
@@ -174,7 +181,7 @@ class VectorCache(Cache):
         self.cache_index.insert([[self.id], [query_embedding]])
 
         if self.verbose:
-            print(f'insert query ({self.id}, {query}) in vector cache')
+            print(f"insert query ({self.id}, {query}) in vector cache")
 
         self.id += 1
         return nodes
@@ -187,19 +194,19 @@ class VectorCache(Cache):
         assert len(ids) == len(distances)
 
         if self.verbose:
-            print(f'ids: {ids}, distances: {distances}')
+            print(f"ids: {ids}, distances: {distances}")
 
         if len(ids) == 0 or distances[0] < threshold:
             return []
 
         id, distance = ids[0], distances[0]
         if self.verbose:
-            print(f'There is a similar query {id}, distance {distance}')
+            print(f"There is a similar query {id}, distance {distance}")
 
         nodes = self.update(id)
 
         if self.verbose:
-            print(f'similar_nodes: {nodes}')
+            print(f"similar_nodes: {nodes}")
         return nodes
 
 
@@ -238,8 +245,7 @@ class KGCache(Cache):
         hit_entities = set(entities) & self.cache_entities
         miss_entities = set(entities) - self.cache_entities
         hit_entity_kgseqs = {
-            entity: self.entity_kgseqs[entity]
-            for entity in hit_entities
+            entity: self.entity_kgseqs[entity] for entity in hit_entities
         }
         return miss_entities, hit_entity_kgseqs
 
@@ -251,8 +257,9 @@ class KGCache(Cache):
 
     def info(self):
         print_text(
-            f'KGCache INFO: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, capacity {self.capacity}\n',
-            color='red')
+            f"KGCache INFO: cache_hit_rate {self.cache_hit_rate():.3f}, hit {self.hit}, miss {self.miss}, size {self.size}, capacity {self.capacity}\n",
+            color="red",
+        )
 
     def build_nodes(self, rel_maps):
         # all_rel_map = {}
@@ -262,25 +269,25 @@ class KGCache(Cache):
         nodes = self.kg_db.build_nodes(rel_maps, kg_seqs)
 
         if self.verbose:
-            print(f'rel_maps: {len(rel_maps)}')
-            print(f'kg_seqs: {len(kg_seqs)}')
-            print_text(f"\nnodes: {nodes}\n", color='blue')
+            print(f"rel_maps: {len(rel_maps)}")
+            print(f"kg_seqs: {len(kg_seqs)}")
+            print_text(f"\nnodes: {nodes}\n", color="blue")
 
         return nodes
 
     def get_entities(self, question):
-        with self.timer.timing('extract_entities'):
+        with self.timer.timing("extract_entities"):
             entities = self.graph_env.get_entities_without_synonmy(question)
             # entities = self.graph_env.get_entities(question)
         return entities
 
     def graph_query(self, entities):
-        with self.timer.timing('graph_query'):
-            rel_map = self.db.get_rel_map(entities=entities,
-                                          depth=self.depth,
-                                          limit=self.limit)
+        with self.timer.timing("graph_query"):
+            rel_map = self.db.get_rel_map(
+                entities=entities, depth=self.depth, limit=self.limit
+            )
 
-        with self.timer.timing('clean_rel_map'):
+        with self.timer.timing("clean_rel_map"):
             clean_rel_map = self.db.clean_rel_map(rel_map)
         return clean_rel_map
 
@@ -293,8 +300,7 @@ class KGCache(Cache):
 
         graph_query_results = self.graph_query(entities)
 
-        knowledge_sequence = self.db.get_knowledge_sequence(
-            graph_query_results)
+        knowledge_sequence = self.db.get_knowledge_sequence(graph_query_results)
 
         if len(knowledge_sequence) == 0:
             return []
@@ -303,11 +309,10 @@ class KGCache(Cache):
         clean_rel_map = None
         rel_map = None
 
-        with self.timer.timing('graph_postprocess'):
+        with self.timer.timing("graph_postprocess"):
 
             if self.pruning:
-                nodes = self.postprocess(question, knowledge_sequence,
-                                         clean_rel_map)
+                nodes = self.postprocess(question, knowledge_sequence, clean_rel_map)
             else:
                 nodes = self.db.build_nodes(knowledge_sequence, rel_map)
 
@@ -325,10 +330,10 @@ class KGCache(Cache):
                 filter_entities.append(entity)
 
         if self.verbose:
-            print(f'get entities: {entities}')
-            print(f'filter_entities: {filter_entities}')
-            print(f'cache_results: {cache_results}')
-            print(f'cache_results: {cache_results.keys()}')
+            print(f"get entities: {entities}")
+            print(f"filter_entities: {filter_entities}")
+            print(f"cache_results: {cache_results}")
+            print(f"cache_results: {cache_results.keys()}")
 
         return (filter_entities, cache_results)
 
@@ -336,15 +341,15 @@ class KGCache(Cache):
     #     return self.kg_db.get_entities(query)
 
     def cache_miss(self, entities):
-        rel_map = self.kg_db.get_rel_map(entities=entities,
-                                         depth=self.depth,
-                                         limit=self.limit)
+        rel_map = self.kg_db.get_rel_map(
+            entities=entities, depth=self.depth, limit=self.limit
+        )
         clean_rel_map = self.kg_db.clean_rel_map(rel_map)
 
         if self.verbose:
-            print(f'cache miss (entities): {entities}')
-            print(f'cache miss (rel_map): {clean_rel_map}')
-            print(f'cache miss (rel_map): {clean_rel_map.keys()}')
+            print(f"cache miss (entities): {entities}")
+            print(f"cache miss (rel_map): {clean_rel_map}")
+            print(f"cache miss (rel_map): {clean_rel_map.keys()}")
 
         for k, v in clean_rel_map.items():
             self.insert(k, v)
@@ -365,11 +370,11 @@ class KGCache(Cache):
         end_time = time.time()
 
         if self.verbose:
-            print_text(prompt + '\n', color='yellow')
-            print_text(ret['response'] + '\n', color='green')
-            print(f'llm cost {end_time - start_time}')
+            print_text(prompt + "\n", color="yellow")
+            print_text(ret["response"] + "\n", color="green")
+            print(f"llm cost {end_time - start_time}")
 
-        return ret['response']
+        return ret["response"]
 
     # TODO async
     def update_synonyms_map(self, words):
@@ -392,25 +397,25 @@ class KGCache(Cache):
             "keyword: Lebron James\n"
             "SYNONYMS: LeBron James, King James, LBJ, The Chosen One, The Akron Hammer\n"
             "------------\n"
-            f"keyword: {keyword}\n")
+            f"keyword: {keyword}\n"
+        )
 
-        ret = self.small_llm(self.small_model, self.ollama_client,
-                             synonym_prompt)
+        ret = self.small_llm(self.small_model, self.ollama_client, synonym_prompt)
         # ret = self.keyword_llm.complete(synonym_prompt).text
 
-        idx = ret.upper().find('SYNONYMS: ') + len('SYNONYMS: ')
+        idx = ret.upper().find("SYNONYMS: ") + len("SYNONYMS: ")
 
         response = ret[idx:].strip()
 
-        if '\n' in response:
-            response = response[:response.index('\n')]
-            print('n in response', response)
+        if "\n" in response:
+            response = response[: response.index("\n")]
+            print("n in response", response)
 
-        synonyms = set(map(str.capitalize, response.split(', ')))
+        synonyms = set(map(str.capitalize, response.split(", ")))
 
         # if self.verbose:
         #     print(f'synonyms: {keyword} => {synonyms}')
-        print(f'synonyms: {keyword} => {synonyms}')
+        print(f"synonyms: {keyword} => {synonyms}")
 
         return synonyms
 
@@ -429,43 +434,45 @@ class KGCache(Cache):
             # "question: Please compare Jordan and James\n"
             # "KEYWORDS: Jordan, James, compare\n"
             # "------------\n"
-            f"question: {question}\n")
+            f"question: {question}\n"
+        )
 
         # ret = self.small_llm(self.keyword_model, self.ollama_keyword_client, keyword_prompt)
         ret = self.keyword_llm.complete(keyword_prompt).text
         # print(ret)
         # print(type(ret))
-        idx = ret.upper().find('KEYWORDS: ') + len('keywords: ')
+        idx = ret.upper().find("KEYWORDS: ") + len("keywords: ")
 
         response = ret[idx:].strip()
 
-        if '\n' in response:
-            response = response[:response.index('\n')]
-            print('n in response', response)
+        if "\n" in response:
+            response = response[: response.index("\n")]
+            print("n in response", response)
 
-        keywords = set(map(str.capitalize, response.split(', ')))
+        keywords = set(map(str.capitalize, response.split(", ")))
 
         # if self.verbose:
         #     print(f'question: {question}, keywords: {keywords}')
-        print(f'question: {question}, keywords: {keywords}')
+        print(f"question: {question}, keywords: {keywords}")
 
         return keywords
 
 
 class KnowledgeManagement:
 
-    def __init__(self,
-                 db_name,
-                 capacity=10000,
-                 verbose=False,
-                 keyword_model='llama2:70b',
-                 similar_threshhold=0.8):
+    def __init__(
+        self,
+        db_name,
+        capacity=10000,
+        verbose=False,
+        keyword_model="llama2:70b",
+        similar_threshhold=0.8,
+    ):
 
         self.db_name = db_name
-        self.vector_cache = VectorCache(db_name,
-                                        threshold=similar_threshhold,
-                                        capacity=capacity,
-                                        verbose=verbose)
+        self.vector_cache = VectorCache(
+            db_name, threshold=similar_threshhold, capacity=capacity, verbose=verbose
+        )
 
         # cache kg query result
         self.kg_cache = KGCache(
@@ -501,20 +508,22 @@ class KnowledgeManagement:
         # vector cache miss
         vector_cache_miss_time = -time.time()
         if len(vector_nodes) == 0:
-            vector_nodes = self.vector_cache.cache_miss(
-                query_str, query_embedding)
+            vector_nodes = self.vector_cache.cache_miss(query_str, query_embedding)
         vector_cache_miss_time += time.time()
 
-        all_vector_time = vector_embedding_time + vector_search_time + vector_cache_miss_time
+        all_vector_time = (
+            vector_embedding_time + vector_search_time + vector_cache_miss_time
+        )
 
         print_text(
-            f'vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n',
-            color='green')
+            f"vector cost {all_vector_time:.3f}, embedding {vector_embedding_time:.3f}, search {vector_search_time:.3f}, cache_miss {vector_cache_miss_time:.3f}\n",
+            color="green",
+        )
 
         return vector_nodes
 
     def graph_query_analysis(self, query_str):
-        with self.timer.timing('extract_entities'):
+        with self.timer.timing("extract_entities"):
             entities = self.kg_cache.get_entities(query_str)
             print("entities", entities)
 
@@ -524,22 +533,23 @@ class KnowledgeManagement:
         # kg_extract_time += time.time()
         synonmys = None
 
-        print_text(f'get_entities query: {query_str}\nsynonmys: {synonmys}\n',
-                   color='red')
+        print_text(
+            f"get_entities query: {query_str}\nsynonmys: {synonmys}\n", color="red"
+        )
 
         kg_search_time = -time.time()
         filter_keyword, rel_maps = self.kg_cache.get(synonmys)
         kg_search_time += time.time()
-        print_text(f'search_nodes_cache: {len(rel_maps)}\n', color='red')
+        print_text(f"search_nodes_cache: {len(rel_maps)}\n", color="red")
         print_text(
-            f'serarch cache, cost {kg_search_time:.9f} miss {len(filter_keyword)}, all {len(synonmys)}\n',
-            color='red')
+            f"serarch cache, cost {kg_search_time:.9f} miss {len(filter_keyword)}, all {len(synonmys)}\n",
+            color="red",
+        )
 
         kg_cache_miss_time = -time.time()
         if len(filter_keyword) > 0:
             clean_rel_map = self.kg_cache.cache_miss(filter_keyword)
-            print_text(f'search_nodes_cache_miss: {len(clean_rel_map)}\n',
-                       color='red')
+            print_text(f"search_nodes_cache_miss: {len(clean_rel_map)}\n", color="red")
             rel_maps.update(clean_rel_map)
         kg_cache_miss_time += time.time()
 
@@ -564,11 +574,12 @@ class KnowledgeManagement:
 
 def test_vector_cache():
     from utils.llm_env import OllamaEnv
-    OllamaEnv(llm_mode_name='llama2:7b', timeout=200)
 
-    vector_cache = VectorCache('test', verbose=True)
+    OllamaEnv(llm_mode_name="llama2:7b", timeout=200)
 
-    query_list = ["hello world", "hello 123", 'good bye', 'hello world']
+    vector_cache = VectorCache("test", verbose=True)
+
+    query_list = ["hello world", "hello 123", "good bye", "hello world"]
 
     for query in query_list:
         embedding = vector_cache.get_embedding(query)
@@ -583,7 +594,7 @@ def test_embedding_cache():
 
     vector_cache = EmbedCache(verbose=True)
 
-    query_list = ["hello world", "hello 123", 'good bye', 'hello world']
+    query_list = ["hello world", "hello 123", "good bye", "hello world"]
 
     for i, query in enumerate(query_list):
         embedding = vector_cache.get_embedding(query)
@@ -593,7 +604,7 @@ def test_embedding_cache():
 
 
 def test_kg_cache():
-    kg_cache = KGCache('test', verbose=True)
+    kg_cache = KGCache("test", verbose=True)
     query_list = ["tell me about James", "Tell me about Lebron James"]
     for query in query_list:
         entities = kg_cache.extract_keyword(query)
@@ -606,13 +617,13 @@ def test_kg_cache():
 
 
 def test_keyword_synonyms():
-    OllamaEnv(llm_mode_name='llama2:70b')
+    OllamaEnv(llm_mode_name="llama2:70b")
 
-    kg_cache = KGCache('test', True)
+    kg_cache = KGCache("test", True)
 
     question_list = [
         "tell me about and Sanzo James and Sanzo Jordan.",
-        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted."
+        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted.",
     ]
 
     for question in question_list:
@@ -622,13 +633,13 @@ def test_keyword_synonyms():
 
 
 def test_keyword_multi_synonyms():
-    OllamaEnv(llm_mode_name='llama2:70b')
+    OllamaEnv(llm_mode_name="llama2:70b")
 
-    kg_cache = KGCache('test', True)
+    kg_cache = KGCache("test", True)
 
     question_list = [
         "tell me about and Sanzo James and Sanzo Jordan.",
-        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted."
+        "TAIPEI: At least nine people were killed and more than 800 injured Wednesday (Apr 3) by a powerful earthquake in Taiwan that damaged dozens of buildings and prompted tsunami warnings that extended to Japan and the Philippines before being lifted.",
     ]
 
     for question in question_list:
@@ -640,21 +651,21 @@ def test_keyword_multi_synonyms():
 
 
 def test_get_relmap():
-    kg_cache = KGCache('test', True)
+    kg_cache = KGCache("test", True)
 
-    entities = ['Lebron James']
+    entities = ["Lebron James"]
     rel_map = kg_cache.kg_db.get_rel_map(entities=entities, depth=2, limit=30)
-    print(f'entities: {entities}\nrel_map: {rel_map}\n')
+    print(f"entities: {entities}\nrel_map: {rel_map}\n")
 
-    entities = ['Lebron james']
+    entities = ["Lebron james"]
     rel_map = kg_cache.kg_db.get_rel_map(entities=entities, depth=2, limit=30)
-    print(f'entities: {entities}\nrel_map: {rel_map}\n')
+    print(f"entities: {entities}\nrel_map: {rel_map}\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
-    model_name = 'llama2:7b'
-    model_name = 'gemma:2b'
+    model_name = "llama2:7b"
+    model_name = "gemma:2b"
 
     # test_keyword_synonyms()
     # test_keyword_multi_synonyms()

@@ -1,23 +1,13 @@
-from llama_index.graph_stores.neo4j import Neo4jGraphStore
-from llama_index.vector_stores.neo4jvector import Neo4jVectorStore
-import time
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
-from llama_index.core.schema import (
-    # BaseNode,
-    # MetadataMode,
-    NodeWithScore,
-    QueryBundle,
-    TextNode,
-)
-from llama_index.core import (
-    # Document,
-    Settings,
-    KnowledgeGraphIndex,
-    StorageContext,
-    VectorStoreIndex,
-)
+
+from llama_index.core import Settings  # Document,
+from llama_index.core import KnowledgeGraphIndex, StorageContext, VectorStoreIndex
 from llama_index.core.ingestion import run_transformations
+from llama_index.core.schema import NodeWithScore  # BaseNode,; MetadataMode,
+from llama_index.core.schema import QueryBundle, TextNode
+from llama_index.graph_stores.neo4j import Neo4jGraphStore
 
 # from llama_index.core.vector_stores.types import (
 #     MetadataFilters,
@@ -26,6 +16,7 @@ from llama_index.core.ingestion import run_transformations
 #     VectorStoreQueryResult,
 # )
 from llama_index.readers.wikipedia import WikipediaReader
+from llama_index.vector_stores.neo4jvector import Neo4jVectorStore
 
 
 class MyNeo4jGraphStore(Neo4jGraphStore):
@@ -40,12 +31,14 @@ class MyNeo4jGraphStore(Neo4jGraphStore):
         edge_label: str = "Relation",
         **kwargs: Any,
     ) -> None:
-        super().__init__(username=username,
-                         password=password,
-                         url=url,
-                         database=database,
-                         node_label=node_label,
-                         kwargs=kwargs)
+        super().__init__(
+            username=username,
+            password=password,
+            url=url,
+            database=database,
+            node_label=node_label,
+            kwargs=kwargs,
+        )
         self.edge_label = edge_label
 
     def get(self, subj: str) -> List[List[str]]:
@@ -63,10 +56,9 @@ class MyNeo4jGraphStore(Neo4jGraphStore):
             data = session.run(prepared_statement, {"subj": subj})
             return [record.values() for record in data]
 
-    def get_rel_map(self,
-                    subjs: Optional[List[str]] = None,
-                    depth: int = 2,
-                    limit: int = 30) -> Dict[str, List[List[str]]]:
+    def get_rel_map(
+        self, subjs: Optional[List[str]] = None, depth: int = 2, limit: int = 30
+    ) -> Dict[str, List[List[str]]]:
         """Get flat rel map."""
         # The flat means for multi-hop relation path, we could get
         # knowledge like: subj -> rel -> obj -> rel -> obj -> rel -> obj.
@@ -113,7 +105,7 @@ class MyNeo4jGraphStore(Neo4jGraphStore):
         if value[0] == " " or value[-1] == " ":
             value = value.strip()
 
-        value = re.sub(r'\s+', ' ', value)
+        value = re.sub(r"\s+", " ", value)
 
         return value
 
@@ -141,33 +133,30 @@ class MyNeo4jGraphStore(Neo4jGraphStore):
 
         with self._driver.session(database=self._database) as session:
             rel = rel.replace(" ", "_").upper()
-            session.run(prepared_statement, {
-                "subj": subj,
-                "obj": obj,
-                "rel": rel
-            })
+            session.run(prepared_statement, {"subj": subj, "obj": obj, "rel": rel})
 
 
 class Neo4jVectorDB:
 
-    def __init__(self,
-                 embed_dim,
-                 username='neo4j',
-                 password='12345678',
-                 ip='bolt://localhost',
-                 port=7689):
+    def __init__(
+        self,
+        embed_dim,
+        username="neo4j",
+        password="12345678",
+        ip="bolt://localhost",
+        port=7689,
+    ):
         # self.username = username
         # self.password = password
         # self.username = username
         # self.database=database
-        self.url = f'{ip}:{port}'
+        self.url = f"{ip}:{port}"
         self.store = Neo4jVectorStore(username, password, self.url, embed_dim)
         self.index = VectorStoreIndex.from_vector_store(self.store)
         # print('index', self.index, self.index.index_struct)
         self.retriever = self.index.as_retriever()
 
-        self.storage_context = StorageContext.from_defaults(
-            vector_store=self.store)
+        self.storage_context = StorageContext.from_defaults(vector_store=self.store)
 
     def get_vector_store_index(self):
         return self.index
@@ -179,7 +168,7 @@ class Neo4jVectorDB:
 
     def count(self):
         # ret =
-        self.query('match(n) return count(n)')
+        self.query("match(n) return count(n)")
         # print(ret)
         # self.print_resp(ret)
         # return ret
@@ -197,11 +186,11 @@ class Neo4jVectorDB:
 
     def dims(self):
         print("#####################")
-        print('dims:', self.store.embedding_dimension)
+        print("dims:", self.store.embedding_dimension)
         print("#####################")
 
     def clear(self):
-        self.query('match(n) detach delete n')
+        self.query("match(n) detach delete n")
 
     def insert_documents(self, docs):
         nodes = run_transformations(
@@ -214,9 +203,9 @@ class Neo4jVectorDB:
         # self.index.from_documents(docs, self.storage_context)
 
     def insert_nodes(self, nodes):
-        self.index._add_nodes_to_index(index_struct=self.index.index_struct,
-                                       nodes=nodes,
-                                       show_progress=True)
+        self.index._add_nodes_to_index(
+            index_struct=self.index.index_struct, nodes=nodes, show_progress=True
+        )
 
     def retrieve_nodes(self, query, embedding) -> List[NodeWithScore]:
         query_bundle = QueryBundle(query_str=query, embedding=embedding)
@@ -229,24 +218,21 @@ class Neo4jVectorDB:
 
 class Neo4jGraphDB:
 
-    def __init__(self,
-                 username='neo4j',
-                 password='12345678',
-                 ip='bolt://localhost',
-                 port=7688):
+    def __init__(
+        self, username="neo4j", password="12345678", ip="bolt://localhost", port=7688
+    ):
         # self.username = username
         # self.password = password
         # self.username = username
         # self.database=database
-        self.url = f'{ip}:{port}'
+        self.url = f"{ip}:{port}"
 
         # self.store = Neo4jGraphStore(username, password, self.url)
         self.store = MyNeo4jGraphStore(username, password, self.url)
         # self.index = KnowledgeGraphIndex.from_vector_store(self.store)
         # print('index', self.index, self.index.index_struct)
 
-        self.storage_context = StorageContext.from_defaults(
-            graph_store=self.store)
+        self.storage_context = StorageContext.from_defaults(graph_store=self.store)
 
     def info(self):
         self.num_nodes()
@@ -268,19 +254,19 @@ class Neo4jGraphDB:
 
     def node_labels(self):
         self.query(
-            'MATCH (n) RETURN DISTINCT labels(n) AS node_labels, COUNT(*) AS count'
+            "MATCH (n) RETURN DISTINCT labels(n) AS node_labels, COUNT(*) AS count"
         )
 
     def edge_labels(self):
         self.query(
-            'MATCH ()-[r]->() RETURN DISTINCT type(r) AS relationshipType, COUNT(*) AS count'
+            "MATCH ()-[r]->() RETURN DISTINCT type(r) AS relationshipType, COUNT(*) AS count"
         )
 
     def num_nodes(self):
-        self.query('MATCH (n) RETURN COUNT(n) AS num_nodes')
+        self.query("MATCH (n) RETURN COUNT(n) AS num_nodes")
 
     def num_edges(self):
-        self.query('MATCH ()-[r]->() RETURN COUNT(r) AS num_edges')
+        self.query("MATCH ()-[r]->() RETURN COUNT(r) AS num_edges")
 
     def edges(self, limit=10):
         query = f"""
@@ -291,8 +277,7 @@ class Neo4jGraphDB:
 
         edges = []
         for record in result:
-            edges.append(
-                (record["source"], record["relationship"], record["target"]))
+            edges.append((record["source"], record["relationship"], record["target"]))
             print(edges[-1])
         return edges
 
@@ -306,13 +291,13 @@ class Neo4jGraphDB:
 
     def dims(self):
         print("#####################")
-        print('dims:', self.store.embedding_dimension)
+        print("dims:", self.store.embedding_dimension)
         print("#####################")
 
     def clear(self):
         # ret =
         # clearn nodes and edges
-        self.query('match(n) detach delete n')
+        self.query("match(n) detach delete n")
         # self.query('match(n) with n limit 100000 detach delete n')
         # self.query(f"""
         # MATCH (n)
@@ -328,12 +313,14 @@ class Neo4jGraphDB:
         self.query("CALL apoc.schema.assert({}, {}) YIELD label, key")
 
         # clear node labels
-        self.query("""
+        self.query(
+            """
         CALL db.labels() YIELD label
         WITH label WHERE label IS NOT NULL
         CALL apoc.schema.assert({[label]: []}, {}) YIELD label, key
         RETURN label, key
-        """)
+        """
+        )
 
     # def clear_database(self):
     #     # 删除所有节点和关系
@@ -382,9 +369,9 @@ class Neo4jGraphDB:
         # self.index.from_documents(docs, self.storage_context)
 
     def insert_nodes(self, nodes):
-        self.index._add_nodes_to_index(index_struct=self.index.index_struct,
-                                       nodes=nodes,
-                                       show_progress=True)
+        self.index._add_nodes_to_index(
+            index_struct=self.index.index_struct, nodes=nodes, show_progress=True
+        )
 
     def set_retriever(self, llm_env, limit=10):
         pass
@@ -403,17 +390,20 @@ class Neo4jGraphDB:
             for rel in rels:
                 n_rel = len(rel)
                 assert n_rel % 2 == 0
-                output = f'{ent} ' + ' '.join(
-                    [f'-{rel[i]}-> {rel[i+1]}' for i in range(0, n_rel, 2)])
+                output = f"{ent} " + " ".join(
+                    [f"-{rel[i]}-> {rel[i+1]}" for i in range(0, n_rel, 2)]
+                )
                 # print(output)
                 all_knowledge_seq.append(output)
 
         return all_knowledge_seq
 
-    def _build_nodes(self,
-                     knowledge_sequence: List[str],
-                     rel_map: Optional[Dict[Any, Any]] = None,
-                     graph_traversal_depth=2) -> List[NodeWithScore]:
+    def _build_nodes(
+        self,
+        knowledge_sequence: List[str],
+        rel_map: Optional[Dict[Any, Any]] = None,
+        graph_traversal_depth=2,
+    ) -> List[NodeWithScore]:
         if len(knowledge_sequence) == 0:
             return []
 
@@ -425,7 +415,8 @@ class Neo4jGraphDB:
             f"`subject -[predicate]->, object, <-[predicate_next_hop]-,"
             f" object_next_hop ...`"
             f" extracted based on key entities as subject:\n"
-            f"{_new_line_char.join(knowledge_sequence)}")
+            f"{_new_line_char.join(knowledge_sequence)}"
+        )
 
         rel_node_info = {
             "kg_rel_map": rel_map,
@@ -436,13 +427,15 @@ class Neo4jGraphDB:
         # if self._graph_schema != "":
         #     rel_node_info["kg_schema"] = {"schema": self._graph_schema}
         #     metadata_keys.append("kg_schema")
-        node = NodeWithScore(node=TextNode(
-            text=context_string,
-            score=1.0,
-            metadata=rel_node_info,
-            excluded_embed_metadata_keys=metadata_keys,
-            excluded_llm_metadata_keys=metadata_keys,
-        ))
+        node = NodeWithScore(
+            node=TextNode(
+                text=context_string,
+                score=1.0,
+                metadata=rel_node_info,
+                excluded_embed_metadata_keys=metadata_keys,
+                excluded_llm_metadata_keys=metadata_keys,
+            )
+        )
         return [node]
 
     def upsert_triplet(self, triplet: Tuple[str, str, str]):
@@ -457,7 +450,7 @@ def get_wiki_docs(wiki_pages, verbose=False):
     doc_ids = [wiki.doc_id for wiki in wiki_documents]
     if verbose:
         print(
-            f'Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}'
+            f"Loaded {len(wiki_documents)} documents, text ids: {text_ids}, doc ids: {doc_ids}, text length: {text_length}, tot text: {sum(text_length)}"
         )
     return wiki_documents
 
@@ -473,7 +466,7 @@ def test_insert_triplets(neo4j_graph_db, n_triplets):
         if i % 10000 == 0:
             time_cost += time.time()
 
-            print(f'inset {i}: {x}, {y}, {z}, time_cost {time_cost:.3f}')
+            print(f"inset {i}: {x}, {y}, {z}, time_cost {time_cost:.3f}")
             neo4j_graph_db.num_nodes()
             neo4j_graph_db.num_edges()
             time_cost = -time.time()
@@ -520,15 +513,15 @@ def test_graph_query():
     # exit(0)
 
     # test_insert_triplets(neo4j_graph_db, 10000000)
-    ret = neo4j_graph_db.db.upsert_triplet('Philz', 'love', 'sanzo')
-    ret = neo4j_graph_db.db.upsert_triplet('Sanzo', 'love', 'xxx yy ')
-    ret = neo4j_graph_db.db.upsert_triplet('philz', 'love', 'Sanzo')
-    ret = neo4j_graph_db.db.upsert_triplet('Yang', 'at', ' phiLz ')
+    ret = neo4j_graph_db.db.upsert_triplet("Philz", "love", "sanzo")
+    ret = neo4j_graph_db.db.upsert_triplet("Sanzo", "love", "xxx yy ")
+    ret = neo4j_graph_db.db.upsert_triplet("philz", "love", "Sanzo")
+    ret = neo4j_graph_db.db.upsert_triplet("Yang", "at", " phiLz ")
 
-    ret = neo4j_graph_db.db.get_rel_map(['Philz'])
+    ret = neo4j_graph_db.db.get_rel_map(["Philz"])
     print(ret)
 
-    ret = neo4j_graph_db.db.get_rel_map(['yang'])
+    ret = neo4j_graph_db.db.get_rel_map(["yang"])
     print(ret)
 
     # wiki_pages = ["Lebron James", "Justin Bieber"]
@@ -554,12 +547,10 @@ def test_graph_query():
     print(response)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from utils.llm_env import OllamaEnv
-    OllamaEnv(llm_mode_name='llama2:7b',
-              timeout=200,
-              port=11435,
-              embed_batch_size=1)
+
+    OllamaEnv(llm_mode_name="llama2:7b", timeout=200, port=11435, embed_batch_size=1)
 
     test_vector_query()
     # test_graph_query()

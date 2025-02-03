@@ -9,7 +9,7 @@
 
 
 # rgb
-python rag.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct  --ent 10 --limit 30 --dataset rgb 
+python rag.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct  --ent 10 --limit 30 --dataset rgb
 python rag.py --model /home/hdd/model/Qwen2.5-32B-Instruct  --ent 10 --limit 30 --dataset rgb
 
 # multihop

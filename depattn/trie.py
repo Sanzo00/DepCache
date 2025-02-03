@@ -1,5 +1,6 @@
+from typing import Dict, List, Literal, Optional, Set, Tuple, TypedDict  # noqa
+
 import networkx as nx
-from typing import Dict, List, Tuple, Set, Optional, Literal, TypedDict  # noqa
 
 from depattn.graph_utils import dfs_find_ancestors
 
@@ -8,8 +9,8 @@ class Trie:
 
     def __init__(self, idx=-1):
         self.graph = nx.DiGraph()
-        self.root = 'root'
-        self.node_idx = {'root': idx}
+        self.root = "root"
+        self.node_idx = {"root": idx}
         self.idx = idx + 1
         self.graph.add_node(idx, input_id=idx)
         self.leaf = []
@@ -39,16 +40,18 @@ class Trie:
             old_node_nums = self.graph.number_of_nodes()
             old_edge_nums = self.graph.number_of_edges()
             self.graph.remove_node(self.node_idx[self.root])
-            assert self.graph.number_of_edges(
-            ) == old_edge_nums - 1, f'old_edge_num {old_edge_nums}, new_edge_num {self.graph.number_of_edges()}'
-            assert self.graph.number_of_nodes(
-            ) == old_node_nums - 1, f'old_node_num {old_node_nums}, new_node_num {self.graph.number_of_nodes()}'
+            assert (
+                self.graph.number_of_edges() == old_edge_nums - 1
+            ), f"old_edge_num {old_edge_nums}, new_edge_num {self.graph.number_of_edges()}"
+            assert (
+                self.graph.number_of_nodes() == old_node_nums - 1
+            ), f"old_node_num {old_node_nums}, new_node_num {self.graph.number_of_nodes()}"
             self.root = None
         else:
-            print('alrealdy remove the root node.')
+            print("alrealdy remove the root node.")
 
     def insert(self, input_ids: List[int]):
-        assert self.root, 'root has been remove, please rebuild the trie!'
+        assert self.root, "root has been remove, please rebuild the trie!"
         curr_node = self.root
         curr_node_idx = self.node_idx[curr_node]
         for input_id in input_ids:
@@ -81,20 +84,19 @@ class Trie:
             if self.root:
                 self.remove_root()
             self.topo_order_cache = list(
-                nx.lexicographical_topological_sort(self.graph))
+                nx.lexicographical_topological_sort(self.graph)
+            )
         return self.topo_order_cache
 
     def dfs_order_input_ids(self):
         dfs_nodes = self.dfs_order()
-        dfs_input_ids = [
-            self.graph.nodes[node_id]['input_id'] for node_id in dfs_nodes
-        ]
+        dfs_input_ids = [self.graph.nodes[node_id]["input_id"] for node_id in dfs_nodes]
         return dfs_input_ids
 
     def topo_order_input_ids(self):
         topo_nodes = self.topo_order()
         topo_input_ids = [
-            self.graph.nodes[node_id]['input_id'] for node_id in topo_nodes
+            self.graph.nodes[node_id]["input_id"] for node_id in topo_nodes
         ]
         return topo_input_ids
 
@@ -103,9 +105,9 @@ class Trie:
             self.remove_root()
         reverse_subgraph = self.graph.reverse()
         topo_order = self.topo_order()
-        ancestor_graph = nx.transitive_closure_dag(reverse_subgraph,
-                                                   topo_order=list(
-                                                       reversed(topo_order)))
+        ancestor_graph = nx.transitive_closure_dag(
+            reverse_subgraph, topo_order=list(reversed(topo_order))
+        )
         return [e for e in ancestor_graph.edges]
 
     def dep_edge_dfs(self):
@@ -113,8 +115,9 @@ class Trie:
         if self.root:
             self.remove_root()
         # print(self.graph.nodes())
-        ancestors_dict = {node: {node}
-                          for node in self.graph.nodes()}  # 每个节点的初始祖先是自己
+        ancestors_dict = {
+            node: {node} for node in self.graph.nodes()
+        }  # 每个节点的初始祖先是自己
         visited = set()
 
         for node in self.graph.nodes():

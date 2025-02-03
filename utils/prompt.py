@@ -1,12 +1,17 @@
-from llama_index.core.prompts.base import PromptTemplate
-from llama_index.core.prompts.prompt_type import PromptType
-# from litellm import completion
-from llama_index.core.utils import print_text
 # from utils.llm_env import OllamaEnv
 import json
+
+from llama_index.core.prompts.base import PromptTemplate
+from llama_index.core.prompts.prompt_type import PromptType
+
+# from litellm import completion
+from llama_index.core.utils import print_text
+
+from utils.base import extract_json_str
+
 # import re
 from utils.timer import Timer
-from utils.base import extract_json_str
+
 # llama_summarize_prompt = (
 #     "A passage is provided below along with a user query. Summarize the passage concisely, capturing the main points "
 #     "and essential details relevant to the query while avoiding unnecessary information. Ensure the summary is "
@@ -30,7 +35,8 @@ llama_QA_system_prompt = (
     "1. Never directly reference the given context in your answer.\n"
     "2. Avoid statements like 'Based on the context, ...' or 'The context information ...' or anything along those lines.\n"
     "Context information is below.\n"
-    "---------------------\n")
+    "---------------------\n"
+)
 
 llama_QA_prompt = (
     f"{llama_QA_system_prompt} "
@@ -39,7 +45,8 @@ llama_QA_prompt = (
     # "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
     "Given the context information and not prior knowledge, please answer the question based on the context. The answer to the question is a word or entity. If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation.\n"
     "Question: {query}\n"
-    "Answer:\n")
+    "Answer:\n"
+)
 # for multihop question
 # "Below is a question followed by some context from different sources. Please answer the question based on the context. The answer to the question is a word or entity. If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation."
 
@@ -72,7 +79,8 @@ llama_QA_graph_prompt = (
     "Given the context information and not prior knowledge, answer the query. Note that only answer questions without explanation.\n"
     "Query: {query}\n"
     # "Given the context information answer the query.\n"
-    "Answer:")
+    "Answer:"
+)
 
 llama_QA_graph_prompt_template = PromptTemplate(
     llama_QA_graph_prompt,
@@ -92,7 +100,7 @@ A question is provided below. Given the question, extract up to {max_keywords} k
 
 Your final response must be in the following comma-separated format: 'KEYWORDS: <keywords>
 
-### Example: 
+### Example:
 **Input:**
 Question: "What is the capital of France?"
 
@@ -100,13 +108,13 @@ Question: "What is the capital of France?"
 Keywords: capital, France
 
 ### Task:
-Your task is to extract keywords from the question, only response the results, do not say any word or explain. 
+Your task is to extract keywords from the question, only response the results, do not say any word or explain.
 
 **Input:**
 Question: "{question}"
 
 **Output:**
-Keywords: 
+Keywords:
 """
 
 llama_keyword_extract_prompt = (
@@ -117,7 +125,8 @@ llama_keyword_extract_prompt = (
     # "Only response the results, do not say any word or explain.\n"
     "---------------------\n"
     "question: {question}\n"
-    "---------------------\n")
+    "---------------------\n"
+)
 
 llama_keyword_extract_prompt_template = PromptTemplate(
     llama_keyword_extract_prompt,
@@ -134,7 +143,8 @@ gemma_extract_prompt = (
     "question: {question}\n"
     "---------------------\n"
     "<end_of_turn>\n"
-    "<start_of_turn>model\n")
+    "<start_of_turn>model\n"
+)
 
 gemma_keyword_extract_prompt_template = PromptTemplate(
     gemma_extract_prompt,
@@ -155,7 +165,8 @@ llama_synonym_expand_prompt = (
     "Note, result should be in one-line, only response the results, do not say any word or explain.\n"
     "---------------------\n"
     "KEYWORDS: {question}\n"
-    "---------------------\n")
+    "---------------------\n"
+)
 
 llama_synonym_expand_prompt_template = PromptTemplate(
     llama_synonym_expand_prompt,
@@ -222,7 +233,8 @@ generate_similary_question_prompt = (
     "Similar Question: Which team secured the championship?\n"
     "---------------------\n"
     "Original Question: {question}, please generate a similar question.\n"
-    "Note, the answer should start with 'Similar Question: ''.\n")
+    "Note, the answer should start with 'Similar Question: ''.\n"
+)
 
 generate_similary_question_prompt_template = PromptTemplate(
     generate_similary_question_prompt,
@@ -245,7 +257,7 @@ Your final response must be a single JSON object in the following format and sho
 }}
 ```
 
-### Example: 
+### Example:
 **Input:**
 Question: “What is the capital of France?”
 
@@ -280,7 +292,7 @@ Your final response must be a single JSON object in the following format and sho
 }}
 ```
 
-### Example: 
+### Example:
 **Input:**
 Question: “What is the capital of France?”
 
@@ -327,39 +339,38 @@ def test_generate_question_from_content(llm):
 
     prompt = generate_question_prompt_template.format(content=content)
     response = llm.complete(prompt).text
-    print_text(f'{prompt}\n', color='yellow')
-    print_text(f'{response}\n', color='green')
+    print_text(f"{prompt}\n", color="yellow")
+    print_text(f"{response}\n", color="green")
 
 
 def test_generate_same_question(llm):
 
     questions = [
-        'How much did Avatar: The Way of Water earn in its debut weekend at U.S.?',
-        'When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?',
-        'What movie won the Oscar for Best Animated Film in 2023?',
-        'Who discovered asteroid 2022 YG?',
-        'Which team won the Peach Bowl 2022?',
-        'Which team won the 2023 Desert Hockey Classic?',
-        'What is the price of Microsoft 365 Basic per month?',
+        "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?",
+        "When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?",
+        "What movie won the Oscar for Best Animated Film in 2023?",
+        "Who discovered asteroid 2022 YG?",
+        "Which team won the Peach Bowl 2022?",
+        "Which team won the 2023 Desert Hockey Classic?",
+        "What is the price of Microsoft 365 Basic per month?",
     ]
 
     for question in questions:
-        prompt = generate_similary_question_prompt_template.format(
-            question=question)
+        prompt = generate_similary_question_prompt_template.format(question=question)
         response = llm.complete(prompt).text
-        print_text(f'{prompt}\n', color='yellow')
-        print_text(f'{response}\n', color='green')
+        print_text(f"{prompt}\n", color="yellow")
+        print_text(f"{response}\n", color="green")
 
 
 def test_extract_keyword(llm):
     questions = [
-        'How much did Avatar: The Way of Water earn in its debut weekend at U.S.?',
-        'When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?',
-        'What movie won the Oscar for Best Animated Film in 2023?',
-        'Who discovered asteroid 2022 YG?',
-        'Which team won the Peach Bowl 2022?',
-        'Which team won the 2023 Desert Hockey Classic?',
-        'What is the price of Microsoft 365 Basic per month?',
+        "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?",
+        "When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?",
+        "What movie won the Oscar for Best Animated Film in 2023?",
+        "Who discovered asteroid 2022 YG?",
+        "Which team won the Peach Bowl 2022?",
+        "Which team won the 2023 Desert Hockey Classic?",
+        "What is the price of Microsoft 365 Basic per month?",
     ]
 
     # llama3_2_keyword_extract_prompt = (
@@ -386,11 +397,12 @@ def test_extract_keyword(llm):
         # prompt = llama3_keyword_synonyms_prompt_template.format(
         #     question=question, max_keywords=5)
 
-        prompt = llama3_keyword_prompt_template.format(question=question,
-                                                       max_keywords=5)
+        prompt = llama3_keyword_prompt_template.format(
+            question=question, max_keywords=5
+        )
         # prompt = llama3_keyword_extract_prompt.format(question=question, max_keywords=5)
 
-        with timer.timing('extract keywords'):
+        with timer.timing("extract keywords"):
             # output = llm.complete(prompt)
             # output = extract_json_str(output)
             # parsed_output = json.loads(output)
@@ -405,11 +417,12 @@ def test_extract_keyword(llm):
                     output = llm.complete(prompt)
                     output = extract_json_str(output)
                     parsed_output = json.loads(output)
-                    assert 'Keywords' in parsed_output or 'Synonyms' in parsed_output
+                    assert "Keywords" in parsed_output or "Synonyms" in parsed_output
                     keywords_list = parsed_output.get("Keywords", [])
                     synonyms_list = [
-                        synonym for synonyms in parsed_output.get(
-                            "Synonyms", {}).values() for synonym in synonyms
+                        synonym
+                        for synonyms in parsed_output.get("Synonyms", {}).values()
+                        for synonym in synonyms
                     ]
 
                     print("Keywords:", keywords_list)
@@ -425,11 +438,12 @@ def test_extract_keyword(llm):
 # Make sure the target and source of edges match an existing node.
 # Do not include the markdown triple quotes above and below the JSON, jump straight into it with a curly bracket.
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # llm_env = OllamaEnv(llm_mode_name=args.llm, port=args.port)
     from utils.llm_env import OllamaEnv
+
     # llm_env = OllamaEnv(llm_mode_name='llama3.1:70b', port=11434)
-    llm_env = OllamaEnv(llm_model_name='llama3.2:3b', port=11434)
+    llm_env = OllamaEnv(llm_model_name="llama3.2:3b", port=11434)
     # llm_env = OllamaEnv(llm_model_name='llama3.2:3b', port=11434)
     # llm_env = OllamaEnv(llm_model_name='llama3.1:70b', port=11434)
     test_extract_keyword(llm_env)

@@ -1,4 +1,3 @@
-#!/usr/bin/env python
 # --coding:utf-8--
 
 # Copyright (c) 2020 vesoft inc. All rights reserved.
@@ -9,7 +8,6 @@ from typing import Dict
 
 import pandas as pd
 import prettytable
-
 from nebula3.data.DataObject import Value, ValueWrapper
 from nebula3.data.ResultSet import ResultSet
 

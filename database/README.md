@@ -28,7 +28,7 @@ ResultSet(keys: ['Type', 'Name', 'Count'], values: ["Tag", "entity", 352],["Edge
 | Space |   vertices   |  352  |
 | Space |    edges     |  334  |
 +-------+--------------+-------+
-[WARNING] PyMilvus: 
+[WARNING] PyMilvus:
 
 === stat of test                   ===
 
@@ -125,7 +125,7 @@ python db-tool.py --dim 1024 --db webqsp  --create kg
 python data/triplet_csv.py --data webqsp
 
 # 3. use nebula-importer to insert triplet
-./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml 
+./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml
 
 
 
@@ -133,4 +133,4 @@ python data/triplet_csv.py --data webqsp
 ```
 
 1. create a new graph db
-2. 
+2.

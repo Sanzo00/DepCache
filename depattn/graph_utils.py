@@ -1,11 +1,12 @@
+from typing import Dict, List, Literal, Optional, Set, Tuple, TypedDict  # noqa
+
 import networkx as nx
-from typing import Dict, List, Tuple, Set, Optional, Literal, TypedDict  # noqa
 
 
 # compute the ancestors nodes of each node
-def dfs_find_ancestors(graph: nx.DiGraph, node: int,
-                       ancestors_dict: Dict[int, Set[int]],
-                       visited: Set[int]) -> None:
+def dfs_find_ancestors(
+    graph: nx.DiGraph, node: int, ancestors_dict: Dict[int, Set[int]], visited: Set[int]
+) -> None:
 
     if node in visited:
         return

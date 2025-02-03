@@ -1,11 +1,11 @@
-from utils.base import parse_num, parse_str, file_exist
+from utils.base import file_exist, parse_num, parse_str
 
 
 def parse_log(log_file):
 
-    q_list = parse_str(log_file, start='start processing query_')
+    q_list = parse_str(log_file, start="start processing query_")
 
-    ret = parse_num(log_file, 'label_', int, 100)
+    ret = parse_num(log_file, "label_", int, 100)
     q_id = [x[0] for x in ret]
     q_ans = [x[1:] for x in ret]
     return q_list, q_id, q_ans
@@ -13,7 +13,7 @@ def parse_log(log_file):
 
 def parse_log_with_mode(base_log_path, mode, info, num_log=10):
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         # print(log_path)
         if not file_exist(log_path):
             continue
@@ -21,20 +21,20 @@ def parse_log_with_mode(base_log_path, mode, info, num_log=10):
         acc = parse_num(log_path, mode, float, 1)
         if len(acc) == 0:
             continue
-        print(info + f'-{i}.log', acc)
+        print(info + f"-{i}.log", acc)
     print()
 
 
 def parse_log_retrive_time(base_log_path, mode, info, num_log=10):
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             continue
 
         acc = parse_num(log_path, mode, float, 1)
         if len(acc) == 0:
             continue
-        print(info + f'-{i}.log', round(sum(acc), 2))
+        print(info + f"-{i}.log", round(sum(acc), 2))
     print()
 
 
@@ -49,101 +49,96 @@ def sum_split_list(input_list):
 def parse_log_time_cost(base_log_path, info, num_log=10):
 
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             # print(f'{log_path} not exist!')
             continue
 
-        time_list = parse_num(log_path, mode='time cost ', num=3)
+        time_list = parse_num(log_path, mode="time cost ", num=3)
         if len(time_list) == 0:
             continue
 
         ret = sum_split_list(time_list)
-        print(info + f'-{i}.log;', 'time_cost, retrieve, generate:', ret)
+        print(info + f"-{i}.log;", "time_cost, retrieve, generate:", ret)
     print()
 
 
 def parse_log_vector_time_cost(base_log_path, info, num_log=10):
 
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             continue
 
-        time_list = parse_num(log_path,
-                              mode=': embedding ',
-                              start='retrieve',
-                              num=3)
+        time_list = parse_num(log_path, mode=": embedding ", start="retrieve", num=3)
 
         if len(time_list) == 0:
             continue
 
         ret = sum_split_list(time_list)
-        print(info + f'-{i}.log;', 'retrieve, embedding, query:', ret)
+        print(info + f"-{i}.log;", "retrieve, embedding, query:", ret)
     print()
 
 
 def parse_log_kg_time_cost(base_log_path, info, num_log=10):
 
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             continue
 
-        time_list = parse_num(log_path,
-                              mode='build_node',
-                              start='retrieve',
-                              num=4)
+        time_list = parse_num(log_path, mode="build_node", start="retrieve", num=4)
         if len(time_list) == 0:
             continue
 
         ret = sum_split_list(time_list)
-        print(info + f'-{i}.log;', 'retrieve, extract, query, build_node: ',
-              ret)
+        print(info + f"-{i}.log;", "retrieve, extract, query, build_node: ", ret)
     print()
 
 
 def parse_vector_cost(base_log_path, info, num_log=10):
 
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             continue
 
-        time_list = parse_num(log_path, mode='vector cost', num=4)
+        time_list = parse_num(log_path, mode="vector cost", num=4)
         if len(time_list) == 0:
             continue
 
         ret = sum_split_list(time_list)
-        print(info + f'-{i}.log;',
-              'vector_cost, embedding, search, cache_miss: ', ret)
+        print(info + f"-{i}.log;", "vector_cost, embedding, search, cache_miss: ", ret)
     print()
 
 
 def parse_kg_cost(base_log_path, info, num_log=10):
 
     for i in range(num_log):
-        log_path = base_log_path + f'-{i}.log'
+        log_path = base_log_path + f"-{i}.log"
         if not file_exist(log_path):
             continue
 
-        time_list = parse_num(log_path, mode='kg cost', num=5)
+        time_list = parse_num(log_path, mode="kg cost", num=5)
         if len(time_list) == 0:
             continue
 
         ret = sum_split_list(time_list)
-        print(info + f'-{i}.log;',
-              'kg_cost, keyword, search, cache_miss, build_node: ', ret)
+        print(
+            info + f"-{i}.log;",
+            "kg_cost, keyword, search, cache_miss, build_node: ",
+            ret,
+        )
     print()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # parse accuracy
-    model = 'llama2:70b'
-    model = 'llama2:13b'
-    model = 'command-r:35b'
-    model = 'gemma:7b-instruct'
-    sim = '_1.0'
+    model = "llama2:70b"
+    model = "llama2:13b"
+    model = "command-r:35b"
+    model = "gemma:7b-instruct"
+    sim = "_1.0"
     # parse_log_with_mode(f'./log/kg-query/baseline_kg_{model}_{db}', 'accuracy:', 'baseline_kg')
     # parse run time
     # parse_log_with_mode('./log/kg-query/baseline_vector_{model}', 'engine, run_time', 'baseline_vector')
@@ -153,30 +148,39 @@ if __name__ == '__main__':
 
     # time cost 1.79: retrieve 0.36 generate 1.43
 
-    for model in ('gemma:7b-instruct', 'llama2:13b'):
-        for db in ['rgb_llama2_70b', 'kelm_1m', 'kelm_2m', 'kelm_5m']:
-            parse_log_time_cost(f'./log/kg-query/baseline_kg_{model}_{db}',
-                                f'{model}_{db}-kg')
-            parse_log_kg_time_cost(f'./log/kg-query/baseline_kg_{model}_{db}',
-                                   f'{model}_{db}-kg')
-
+    for model in ("gemma:7b-instruct", "llama2:13b"):
+        for db in ["rgb_llama2_70b", "kelm_1m", "kelm_2m", "kelm_5m"]:
             parse_log_time_cost(
-                f'./log/kg-query/baseline_vector_kg_{model}_{db}',
-                f'{model}_{db}-vector-kg')
-            parse_log_vector_time_cost(
-                f'./log/kg-query/baseline_vector_kg_{model}_{db}',
-                f'{model}_{db}-vector-kg')
+                f"./log/kg-query/baseline_kg_{model}_{db}", f"{model}_{db}-kg"
+            )
             parse_log_kg_time_cost(
-                f'./log/kg-query/baseline_vector_kg_{model}_{db}',
-                f'{model}_{db}-vector-kg')
+                f"./log/kg-query/baseline_kg_{model}_{db}", f"{model}_{db}-kg"
+            )
 
             parse_log_time_cost(
-                f'./log/kg-query/cache_vector_kg_{model}{sim}_{db}',
-                f'{model}_{db}-cache-vector-kg')
+                f"./log/kg-query/baseline_vector_kg_{model}_{db}",
+                f"{model}_{db}-vector-kg",
+            )
+            parse_log_vector_time_cost(
+                f"./log/kg-query/baseline_vector_kg_{model}_{db}",
+                f"{model}_{db}-vector-kg",
+            )
+            parse_log_kg_time_cost(
+                f"./log/kg-query/baseline_vector_kg_{model}_{db}",
+                f"{model}_{db}-vector-kg",
+            )
+
+            parse_log_time_cost(
+                f"./log/kg-query/cache_vector_kg_{model}{sim}_{db}",
+                f"{model}_{db}-cache-vector-kg",
+            )
             # parse_log_retrive_time(f'./log/kg-query/cache_vector_kg_{model}{sim}_{db}',
             # 'custom_retrieve', f'{model}_{db}-cache-vector-kg')
             parse_vector_cost(
-                f'./log/kg-query/cache_vector_kg_{model}{sim}_{db}',
-                f'{model}_{db}-cache-vector-kg')
-            parse_kg_cost(f'./log/kg-query/cache_vector_kg_{model}{sim}_{db}',
-                          f'{model}_{db}-cache-vector-kg')
+                f"./log/kg-query/cache_vector_kg_{model}{sim}_{db}",
+                f"{model}_{db}-cache-vector-kg",
+            )
+            parse_kg_cost(
+                f"./log/kg-query/cache_vector_kg_{model}{sim}_{db}",
+                f"{model}_{db}-cache-vector-kg",
+            )

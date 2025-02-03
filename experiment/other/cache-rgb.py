@@ -1,43 +1,42 @@
 # import logging
 # import sys
+# from collections import OrderedDict
+import argparse
+import json
 import os
 import time
-
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv
-from utils.llm_env import OllamaEnv
-# from utils.extract import extract_triplets
-
-from llama_index.core.utils import print_text
-# from llama_index.readers.wikipedia import WikipediaReader
-from llama_index.core.query_engine import RetrieverQueryEngine
+from typing import List
 
 from llama_index.core.indices.query.schema import QueryBundle
+
+# from llama_index.readers.wikipedia import WikipediaReader
+from llama_index.core.query_engine import RetrieverQueryEngine
+from llama_index.core.retrievers import BaseRetriever  # KGTableRetriever,
+from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever
 from llama_index.core.schema import NodeWithScore
-from llama_index.core.retrievers import (
-    BaseRetriever,
-    VectorIndexRetriever,
-    # KGTableRetriever,
-    KnowledgeGraphRAGRetriever,
-)
-from typing import List
+from llama_index.core.utils import print_text
+
+from data.rgb_info import checkanswer
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+
+# import uuid
+# from multiprocessing import Pool
+from manage.cache import KnowledgeManagement
+from utils.base import file_exist
+from utils.llm_env import OllamaEnv, OpenAIEnv
+
+# from utils.extract import extract_triplets
+
+
 # from llama_index.core.response_synthesizers import ResponseMode
 # from llama_index.core import (
 # Document,
 # get_response_synthesizer)
 
-import json
-# import uuid
-# from multiprocessing import Pool
-from manage.cache import KnowledgeManagement
-# from collections import OrderedDict
-import argparse
 # import multiprocessing
 # import numpy as np
 
-from utils.base import file_exist
-from data.rgb_info import checkanswer
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
@@ -46,14 +45,16 @@ from data.rgb_info import checkanswer
 class CustomRetriever(BaseRetriever):
     """Custom retriever that performs both Vector search and Knowledge Graph search"""
 
-    def __init__(self,
-                 db_name,
-                 vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KnowledgeGraphRAGRetriever,
-                 mode: str = "OR",
-                 similar_threshhold=0.8,
-                 verbose=False,
-                 keyword_model='llama2:70b') -> None:
+    def __init__(
+        self,
+        db_name,
+        vector_retriever: VectorIndexRetriever,
+        kg_retriever: KnowledgeGraphRAGRetriever,
+        mode: str = "OR",
+        similar_threshhold=0.8,
+        verbose=False,
+        keyword_model="llama2:70b",
+    ) -> None:
         """Init params."""
 
         self._vector_retriever = vector_retriever
@@ -64,8 +65,9 @@ class CustomRetriever(BaseRetriever):
         self.cache_optim = similar_threshhold >= 0
         self.verbose = verbose
 
-        self.knowledge_layer = KnowledgeManagement(db_name=db_name,
-                                                   keyword_model=keyword_model)
+        self.knowledge_layer = KnowledgeManagement(
+            db_name=db_name, keyword_model=keyword_model
+        )
 
     def info(self):
         self.knowledge_layer.info()
@@ -89,7 +91,7 @@ class CustomRetriever(BaseRetriever):
             combine_ids = vector_ids.union(kg_ids)
 
         print(
-            f'vector_nodes: {len(vector_ids)}, kg_nodes: {len(kg_ids)}, all_nodes: {len(all_ids)}, combine_nodes: {len(combine_ids)}'
+            f"vector_nodes: {len(vector_ids)}, kg_nodes: {len(kg_ids)}, all_nodes: {len(all_ids)}, combine_nodes: {len(combine_ids)}"
         )
 
         combine_nodes = [all_ids[rid] for rid in combine_ids]
@@ -99,7 +101,7 @@ class CustomRetriever(BaseRetriever):
         """Retrieve nodes given query."""
 
         if self.verbose:
-            print(f'query_bundle: {query_bundle}')
+            print(f"query_bundle: {query_bundle}")
         # print(f'query_bundle query_str: {query_bundle.query_str}')
         # print(f'query_bundle image_path: {query_bundle.image_path}')
         # print(f'query_bundle custom_embedding_strs: {query_bundle.custom_embedding_strs}')
@@ -107,12 +109,11 @@ class CustomRetriever(BaseRetriever):
         # exit(-1)
 
         retrieve_time = -time.time()
-        vector_nodes, kg_nodes = self.knowledge_layer.query_analysis(
-            query_bundle)
+        vector_nodes, kg_nodes = self.knowledge_layer.query_analysis(query_bundle)
         retrieve_time += time.time()
 
         if self.verbose:
-            print(f'custom_retrieve time {retrieve_time:.3f}')
+            print(f"custom_retrieve time {retrieve_time:.3f}")
             # print(f'vec_nodes', vector_nodes)
             # print(f'kg_nodes', kg_nodes)
 
@@ -121,11 +122,7 @@ class CustomRetriever(BaseRetriever):
         return combine_nodes
 
 
-def multi_rag_query(llm_env,
-                    questions,
-                    query_engines,
-                    engine_names,
-                    verbose=False):
+def multi_rag_query(llm_env, questions, query_engines, engine_names, verbose=False):
 
     if not isinstance(questions, list):
         questions = [questions]
@@ -137,7 +134,8 @@ def multi_rag_query(llm_env,
         engine_names = [engine_names]
 
     assert len(query_engines) == len(
-        engine_names), "the number of query_engine and engine_name must equal!"
+        engine_names
+    ), "the number of query_engine and engine_name must equal!"
 
     query_answer = []
     for question in questions:
@@ -149,9 +147,8 @@ def multi_rag_query(llm_env,
             answer_list.append(answer.response)
 
             if verbose:
-                print_text(f'\nquestion: {question} ({name})\n',
-                           color='yellow')
-                print_text(f'response: {answer}', color='yellow')
+                print_text(f"\nquestion: {question} ({name})\n", color="yellow")
+                print_text(f"response: {answer}", color="yellow")
                 print()
         query_answer.append(answer_list)
     return query_answer
@@ -168,8 +165,8 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
         llm_env.print_token_info()
 
     if verbose:
-        print_text(f'\nquestion: {question} ({engine_name})\n', color='yellow')
-        print_text(f'response: {answer}', color='yellow')
+        print_text(f"\nquestion: {question} ({engine_name})\n", color="yellow")
+        print_text(f"response: {answer}", color="yellow")
         print()
 
     return answer.response
@@ -178,7 +175,7 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
 def get_accuracy(results):
     tt = 0
     for i in results:
-        label = i['label']
+        label = i["label"]
         if 0 not in label and 1 in label:
             tt += 1
     return tt / len(results)
@@ -203,7 +200,7 @@ def get_kg_query_engine(llm_env, db):
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -213,11 +210,9 @@ def get_kg_query_engine(llm_env, db):
     return kg_query_engine
 
 
-def get_vector_kg_query_engine(llm_env,
-                               db,
-                               dim,
-                               vector_cache_similarity,
-                               keyword_model='llama2:70b'):
+def get_vector_kg_query_engine(
+    llm_env, db, dim, vector_cache_similarity, keyword_model="llama2:70b"
+):
     nebula_db = NebulaDB(db)
     nebula_db.show_edges(limits=10)
     nebula_db.count_edges()
@@ -226,7 +221,7 @@ def get_vector_kg_query_engine(llm_env,
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -244,14 +239,17 @@ def get_vector_kg_query_engine(llm_env,
         db,
         vector_retriever,
         graph_rag_retriever,
-        mode='OR',
+        mode="OR",
         similar_threshhold=vector_cache_similarity,
         verbose=True,
-        keyword_model=keyword_model)
+        keyword_model=keyword_model,
+    )
 
     custom_retriever.knowledge_layer.kg_cache.kg_db.set_retriever(llm_env)
 
-    custom_query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
+    custom_query_engine = RetrieverQueryEngine(
+        retriever=custom_retriever,
+    )
 
     return custom_query_engine, custom_retriever
 
@@ -264,15 +262,15 @@ def rgb_test(prediction_filename, query_engine, engine_name, retriever=None):
 
     # read rgb data
     instances = []
-    with open(rgb_data_path, 'r') as f:
+    with open(rgb_data_path, "r") as f:
         for line in f:
             instances.append(json.loads(line))
 
     # instances = instances[:10]
-    print(f'instances: {len(instances)}')
+    print(f"instances: {len(instances)}")
 
-    all_query = [instance['query'] for instance in instances]
-    print(f'all_query: {len(all_query)}')
+    all_query = [instance["query"] for instance in instances]
+    print(f"all_query: {len(all_query)}")
 
     # read already compute result
     useddata = {}
@@ -280,104 +278,105 @@ def rgb_test(prediction_filename, query_engine, engine_name, retriever=None):
         with open(prediction_filename) as f:
             for line in f:
                 data = json.loads(line)
-                useddata[str(data['id']) + data['type']] = data
+                useddata[str(data["id"]) + data["type"]] = data
 
     results = []
     # run_time only counts the time spent by query_engine
     run_time = 0
-    with open(prediction_filename, 'w') as f:
+    with open(prediction_filename, "w") as f:
         for instance in instances:
-            id, query, answer = instance['id'], instance['query'], instance[
-                'answer']
+            id, query, answer = instance["id"], instance["query"], instance["answer"]
             k = str(id) + engine_name
 
-            if k in useddata and query == useddata[k][
-                    'query'] and answer == useddata[k]['answer']:
+            if (
+                k in useddata
+                and query == useddata[k]["query"]
+                and answer == useddata[k]["answer"]
+            ):
                 results.append(useddata[k])
-                f.write(json.dumps(useddata[k], ensure_ascii=False) + '\n')
+                f.write(json.dumps(useddata[k], ensure_ascii=False) + "\n")
                 continue
 
             try:
-                print_text(f'start processing query_{id}: {query}\n',
-                           color='yellow')
+                print_text(f"start processing query_{id}: {query}\n", color="yellow")
                 query_time = -time.time()
-                prediction = rag_query(llm_env,
-                                       query,
-                                       query_engine,
-                                       engine_name,
-                                       verbose=True)
+                prediction = rag_query(
+                    llm_env, query, query_engine, engine_name, verbose=True
+                )
                 query_time += time.time()
                 run_time += query_time
 
                 print_text(
-                    f'query: {id}, query_time: {query_time}, run_time: {run_time}',
-                    color='red')
+                    f"query: {id}, query_time: {query_time}, run_time: {run_time}",
+                    color="red",
+                )
 
                 label = checkanswer(prediction, answer)
 
                 print_text(
-                    f'\nquestion_{id}: {query}\n\nprediction_{id}: {prediction}\n\nanswer_{id}: {answer}\n\nlabel_{id}: {label}\n',
-                    color='yellow')
+                    f"\nquestion_{id}: {query}\n\nprediction_{id}: {prediction}\n\nanswer_{id}: {answer}\n\nlabel_{id}: {label}\n",
+                    color="yellow",
+                )
 
                 newinstance = {
-                    'id': instance['id'],
-                    'type': engine_name,
-                    'query': query,
-                    'answer': answer,
-                    'label': label,
-                    'prediction': prediction,
+                    "id": instance["id"],
+                    "type": engine_name,
+                    "query": query,
+                    "answer": answer,
+                    "label": label,
+                    "prediction": prediction,
                 }
                 results.append(newinstance)
-                f.write(json.dumps(newinstance, ensure_ascii=False) + '\n')
+                f.write(json.dumps(newinstance, ensure_ascii=False) + "\n")
 
             except Exception as e:
-                print_text(f"Query Error: id {id}, query {query}, error {e}\n",
-                           color='red')
+                print_text(
+                    f"Query Error: id {id}, query {query}, error {e}\n", color="red"
+                )
                 continue
 
     acc = get_accuracy(results)
-    print(f'{engine_name}, accuracy: {acc:.2%}')
-    print(f'{engine_name}, run_time: {run_time:.2f}s')
+    print(f"{engine_name}, accuracy: {acc:.2%}")
+    print(f"{engine_name}, run_time: {run_time:.2f}s")
     if retriever:
         retriever.info()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--mode',
-                        type=str,
-                        required=True,
-                        help='mode: kg, vector, vector_kg')
+    parser.add_argument(
+        "--mode", type=str, required=True, help="mode: kg, vector, vector_kg"
+    )
     # parser.add_argument('--cache', action='store_true', help='Use cache mode')
-    parser.add_argument('--vec_similar',
-                        type=float,
-                        default=0.8,
-                        help='vector cache similar')
-    parser.add_argument('--db',
-                        required=True,
-                        type=str,
-                        help='database name, such as --db test')
-    parser.add_argument('--llm',
-                        choices=[
-                            'chatgpt',
-                            'llama2:7b',
-                            'llama2:13b',
-                            'llama2:70b',
-                            'vicuna:7b',
-                            'vicuna:13b',
-                            'vicuna:33b',
-                            'gemma:7b',
-                            'gemma:2b',
-                            'gemma:7b-text',
-                            'gemma:7b-instruct',
-                            'qwen:7b',
-                            'qwen:7b-text',
-                            'qwen:7b-chat',
-                            'command-r:35b',
-                        ],
-                        type=str,
-                        help='llm, e.g. (llama2:7b, llama2:13b...)',
-                        required=True)
+    parser.add_argument(
+        "--vec_similar", type=float, default=0.8, help="vector cache similar"
+    )
+    parser.add_argument(
+        "--db", required=True, type=str, help="database name, such as --db test"
+    )
+    parser.add_argument(
+        "--llm",
+        choices=[
+            "chatgpt",
+            "llama2:7b",
+            "llama2:13b",
+            "llama2:70b",
+            "vicuna:7b",
+            "vicuna:13b",
+            "vicuna:33b",
+            "gemma:7b",
+            "gemma:2b",
+            "gemma:7b-text",
+            "gemma:7b-instruct",
+            "qwen:7b",
+            "qwen:7b-text",
+            "qwen:7b-chat",
+            "command-r:35b",
+        ],
+        type=str,
+        help="llm, e.g. (llama2:7b, llama2:13b...)",
+        required=True,
+    )
 
     args = parser.parse_args()
     print(args)
@@ -386,10 +385,10 @@ if __name__ == '__main__':
     database_name = args.db
 
     print(
-        f'engine_name: {engine_name}, database_name: {database_name}, vector cache similarly: {args.vec_similar}'
+        f"engine_name: {engine_name}, database_name: {database_name}, vector cache similarly: {args.vec_similar}"
     )
 
-    if args.llm == 'chatgpt':
+    if args.llm == "chatgpt":
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200)
@@ -402,25 +401,30 @@ if __name__ == '__main__':
     similar_threshhold = args.vec_similar
 
     home_dir = os.path.expanduser("~")
-    prediction_filename = f'{home_dir}/rag-cache/experiment/log/cache_{args.mode}_{args.llm}.json'
-    print(f'prediction_filename: {prediction_filename}')
+    prediction_filename = (
+        f"{home_dir}/rag-cache/experiment/log/cache_{args.mode}_{args.llm}.json"
+    )
+    print(f"prediction_filename: {prediction_filename}")
 
-    if engine_name == 'kg':
+    if engine_name == "kg":
         kg_query_engine = get_kg_query_engine(llm_env, database_name)
         rgb_test(prediction_filename, kg_query_engine, "kg_engine")
 
-    elif engine_name == 'vector':
+    elif engine_name == "vector":
         vec_query_engine = get_vector_query_engine(database_name, llm_env.dim)
         rgb_test(prediction_filename, vec_query_engine, "vector_engine")
 
-    elif engine_name == 'vector_kg':
+    elif engine_name == "vector_kg":
         vector_kg_query_engine, custom_retriever = get_vector_kg_query_engine(
-            llm_env, database_name, llm_env.dim, similar_threshhold, args.llm)
+            llm_env, database_name, llm_env.dim, similar_threshhold, args.llm
+        )
 
-        rgb_test(prediction_filename,
-                 vector_kg_query_engine,
-                 "vector_kg_engine",
-                 retriever=custom_retriever)
+        rgb_test(
+            prediction_filename,
+            vector_kg_query_engine,
+            "vector_kg_engine",
+            retriever=custom_retriever,
+        )
 
         # questions = ['What is the new venture launched by Tiger Woods and Rory McIlroy?', 'What is the new company by Lebron James and Rocy McIlroy?', "Who won the women's singles Australian Open 2022?"]
         # rag_query(llm_env, questions[0], vector_kg_query_engine, 'vector_kg_engine')

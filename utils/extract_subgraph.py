@@ -1,15 +1,17 @@
+import numpy as np
 from scipy.sparse import csr_matrix
 from sklearn.preprocessing import normalize
-import numpy as np
+
 from utils.llm_env import EmbeddingEnv
+
 # from llama_index.core.utils import print_text
 
 MAX_FACTS = 5000000
 MAX_ITER = 20
 RESTART = 0.8
 MAX_ENT = 500
-NOTFOUNDSCORE = 0.
-EXPONENT = 2.
+NOTFOUNDSCORE = 0.0
+EXPONENT = 2.0
 MAX_SEEDS = 1
 DECOMPOSE_PPV = True
 SEED_WEIGHTING = True
@@ -32,7 +34,7 @@ def personalized_pagerank(seed, W):
     r = restart_prob * seed
     s_ovr = np.copy(r)
     for _ in range(MAX_ITER):
-        r_new = (1. - restart_prob) * (W.transpose().dot(r))
+        r_new = (1.0 - restart_prob) * (W.transpose().dot(r))
         s_ovr = s_ovr + r_new
         delta = abs(r_new.sum())
         if delta < 1e-5:
@@ -45,10 +47,9 @@ def get_subgraph(entities, multigraph_W, max_ent=30):
     """Get subgraph describing a neighbourhood around given entities."""
     seed = np.zeros((multigraph_W.shape[0], 1))
     if not SEED_WEIGHTING:
-        seed[entities] = 1. / len(set(entities))
+        seed[entities] = 1.0 / len(set(entities))
     else:
-        seed[entities] = np.expand_dims(np.arange(len(entities), 0, -1),
-                                        axis=1)
+        seed[entities] = np.expand_dims(np.arange(len(entities), 0, -1), axis=1)
         seed = seed / seed.sum()
     ppr = personalized_pagerank(seed, multigraph_W)
 
@@ -63,13 +64,13 @@ def get_subgraph(entities, multigraph_W, max_ent=30):
     zero_idx = np.where(ppr[extracted_ents] < 1e-6)[0]
     # print('zero_idx', zero_idx)
     if zero_idx.shape[0] > 0:
-        extracted_ents = extracted_ents[:zero_idx[0]]
-        extracted_scores = extracted_scores[:zero_idx[0]]
+        extracted_ents = extracted_ents[: zero_idx[0]]
+        extracted_scores = extracted_scores[: zero_idx[0]]
 
     submat = multigraph_W[extracted_ents, :]
     submat = submat[:, extracted_ents]
     row_idx, col_idx = submat.nonzero()
-    print('subgraph edges:', len(row_idx))
+    print("subgraph edges:", len(row_idx))
 
     return extracted_ents, extracted_scores
 
@@ -86,7 +87,7 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
     # triplets, rel_to_entities = db.two_hop_parse_multi_query(all_rels)
 
     triplets = list(set(triplets))
-    print('triplets:', len(triplets))
+    print("triplets:", len(triplets))
 
     entity_to_idx = {}
     idx_to_entity = {}
@@ -128,7 +129,7 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
     entities = [ent for ent in entities if ent in entity_set]
     entities_id = [entity_to_idx[ent] for ent in entities]
 
-    print('entities:', entities)
+    print("entities:", entities)
 
     all_row_ones, all_col_ones = [], []
     all_edge_value = []
@@ -140,9 +141,9 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
     for triplet in triplets:
         ent1, rel, ent2 = triplet
         rel_embeddings = embed_model.get_text_embedding(rel)
-        score = np.dot(question_embedding,
-                       rel_embeddings) / (np.linalg.norm(question_embedding) *
-                                          np.linalg.norm(rel_embeddings))
+        score = np.dot(question_embedding, rel_embeddings) / (
+            np.linalg.norm(question_embedding) * np.linalg.norm(rel_embeddings)
+        )
         score = np.power(score, EXPONENT)
 
         all_row_ones.append(entity_to_idx[ent1])
@@ -153,16 +154,17 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
         all_col_ones.append(entity_to_idx[ent1])
         all_edge_value.append(score)
 
-    adj_mat = csr_matrix((np.array(all_edge_value),
-                          (np.array(all_row_ones), np.array(all_col_ones))),
-                         shape=(num_entities, num_entities))
+    adj_mat = csr_matrix(
+        (np.array(all_edge_value), (np.array(all_row_ones), np.array(all_col_ones))),
+        shape=(num_entities, num_entities),
+    )
     adj_mat = normalize(adj_mat, norm="l1", axis=1)
-    extracted_ents, extracted_scores = get_subgraph(entities_id,
-                                                    adj_mat,
-                                                    max_ent=max_ent)
+    extracted_ents, extracted_scores = get_subgraph(
+        entities_id, adj_mat, max_ent=max_ent
+    )
     extracted_ents = set(idx_to_entity[ent] for ent in extracted_ents)
 
-    print('extracted_ents', extracted_ents)
+    print("extracted_ents", extracted_ents)
 
     # print('extracted_ents', extracted_ents)
     filter_rels = []
@@ -178,14 +180,14 @@ def filter_pr_rels(question, entities, triplets, rel_to_entities, max_ent=30):
 
     for rel in filter_rels:
         print(rel)
-    print('filter_rels', len(filter_rels))
-    print('extracted_ents', extracted_ents)
+    print("filter_rels", len(filter_rels))
+    print("extracted_ents", extracted_ents)
 
     for rel in filter_triplets:
         print(rel)
-    print('filter_triplets', len(filter_triplets))
+    print("filter_triplets", len(filter_triplets))
 
-    print('triplets_num', len(filter_triplets), len(triplets))
+    print("triplets_num", len(filter_triplets), len(triplets))
     # print(filter_triplets)
     # print('filter_triplets', len(filter_triplets))
     return filter_rels, filter_triplets

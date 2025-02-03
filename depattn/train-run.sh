@@ -66,5 +66,3 @@
 python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B-Instruct  --input_file ./cache/Meta-Llama-3-8B-Instruct/rgb_ent10_pruning30_gpt.json_0-300 --device 0 &
 
 python dep_generate.py --model_name /home/hdd/model/Meta-Llama-3-8B-Instruct  --input_file ./cache/Meta-Llama-3-8B-Instruct/multihop_ent10_pruning30_gpt.json_0-200 --device 1 &
-
-

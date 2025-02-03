@@ -3,24 +3,23 @@
 # from itext2kg import iText2KG
 # from langchain_community.embeddings import HuggingFaceBgeEmbeddings
 # from pydantic import BaseModel, Field
+import argparse
+import json
 import os
 import re
-import json
 import time
-import argparse
+from typing import Dict, List
+
+from llama_index.core import Document, Settings
+from llama_index.core.ingestion import run_transformations
+from llama_index.core.schema import MetadataMode
 from tqdm import tqdm
-from typing import List, Dict
+
 from data.rgb_info import get_rgb_docs
+from utils.base import create_dir, get_date_now
 from utils.llm_env import OllamaEnv
 from utils.logger import Logger
 from utils.timer import Timer
-from utils.base import get_date_now, create_dir
-from llama_index.core.ingestion import run_transformations
-from llama_index.core import (
-    Document,
-    Settings,
-)
-from llama_index.core.schema import MetadataMode
 
 prompt_template_str = """
 #### Process
@@ -129,7 +128,7 @@ def llm_extract(llm, context):
             output = llm.complete(prompt_template_str.format(context=context))
             output = extract_json_str(output)
             parsed_output = json.loads(output)
-            assert 'entities' in parsed_output and 'triplets' in parsed_output
+            assert "entities" in parsed_output and "triplets" in parsed_output
             return parsed_output
         except Exception as e:
             print(f"JSON format error: {e}")
@@ -142,9 +141,8 @@ def extract_triplets(llm, dataset, nodes, pid, start, end):
     nodes = nodes[start:end]
     print(f"process [{start}:{end}] texts...")
 
-    create_dir(f'./logs/{dataset}')
-    logger = Logger(
-        log_name=f'./logs/{dataset}/build_kg_{pid}-{get_date_now()}.json')
+    create_dir(f"./logs/{dataset}")
+    logger = Logger(log_name=f"./logs/{dataset}/build_kg_{pid}-{get_date_now()}.json")
 
     timer = Timer()
 
@@ -156,42 +154,44 @@ def extract_triplets(llm, dataset, nodes, pid, start, end):
             output = llm_extract(llm, context=text)
 
         if isinstance(output, str):
-            logger.add(f'doc_{start+i}_text', None)
-            logger.add(f'doc_{start+i}_entity', None)
-            logger.add(f'doc_{start+i}_triplet', None)
+            logger.add(f"doc_{start+i}_text", None)
+            logger.add(f"doc_{start+i}_entity", None)
+            logger.add(f"doc_{start+i}_triplet", None)
             continue
 
         entity_label = {}
-        if isinstance(output['entities'], List):
-            for entities in output['entities']:
+        if isinstance(output["entities"], List):
+            for entities in output["entities"]:
                 for entity_type, names in entities.items():
                     for name in names:
                         if not isinstance(name, str) or not isinstance(
-                                entity_type, str):
+                            entity_type, str
+                        ):
                             continue
-                        entity_label[
-                            name.capitalize()] = entity_type.capitalize()
+                        entity_label[name.capitalize()] = entity_type.capitalize()
 
         else:
-            assert isinstance(output['entities'], Dict)
-            for entity_type, names in output['entities'].items():
+            assert isinstance(output["entities"], Dict)
+            for entity_type, names in output["entities"].items():
                 for name in names:
-                    if not isinstance(name, str) or not isinstance(
-                            entity_type, str):
+                    if not isinstance(name, str) or not isinstance(entity_type, str):
                         continue
                     entity_label[name.capitalize()] = entity_type.capitalize()
 
         logger.update(timer.duration_dict)
         logger.save()
 
-        triplets = [[
-            phrase.capitalize() if isinstance(phrase, str) else phrase
-            for phrase in triplet
-        ] for triplet in output['triplets']]
+        triplets = [
+            [
+                phrase.capitalize() if isinstance(phrase, str) else phrase
+                for phrase in triplet
+            ]
+            for triplet in output["triplets"]
+        ]
 
-        logger.add(f'doc_{start+i}_text', text)
-        logger.add(f'doc_{start+i}_entity', entity_label)
-        logger.add(f'doc_{start+i}_triplet', triplets)
+        logger.add(f"doc_{start+i}_text", text)
+        logger.add(f"doc_{start+i}_entity", entity_label)
+        logger.add(f"doc_{start+i}_triplet", triplets)
 
     logger.update(timer.duration_dict)
     logger.save()
@@ -200,8 +200,7 @@ def extract_triplets(llm, dataset, nodes, pid, start, end):
 def extract_json_str(text: str) -> str:
     """Extract JSON string from text."""
     # NOTE: this regex parsing is taken from langchain.output_parsers.pydantic
-    match = re.search(r"\{.*\}", text.strip(),
-                      re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    match = re.search(r"\{.*\}", text.strip(), re.MULTILINE | re.IGNORECASE | re.DOTALL)
     if not match:
         raise ValueError(f"Could not extract json string from output: {text}")
     return match.group()
@@ -210,77 +209,90 @@ def extract_json_str(text: str) -> str:
 def read_govreport_data(report_data_path):
     # read arxiv data
     text_list = []
-    with open(report_data_path, 'r') as f:
+    with open(report_data_path, "r") as f:
         data_set = json.load(f)
 
     for instance in data_set:
-        text_list.append(instance['source'])
+        text_list.append(instance["source"])
 
     alpha_count = sum([len(x) for x in text_list])
-    word_count = sum([len(x.split(' ')) for x in text_list])
+    word_count = sum([len(x.split(" ")) for x in text_list])
     print(
-        f'text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+        f"text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}"
     )
 
     # build do1cument for llamaindex
     report_docs = [Document(text=t) for t in text_list]
-    print(f'all_report_docs: {len(report_docs)}')
+    print(f"all_report_docs: {len(report_docs)}")
     return report_docs
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(
-        description=
-        "Process some entities and triplets for knowledge extraction.")
-
-    parser.add_argument('--llm',
-                        choices=[
-                            'rebel', 'openie', 'chatgpt', 'chatgpt',
-                            'llama2:7b', 'llama2:13b', 'llama2:70b',
-                            'vicuna:7b', 'vicuna:13b', 'vicuna:33b',
-                            'llama3:8b', 'llama3.1:70b'
-                        ],
-                        type=str,
-                        default='llama3.1:70b',
-                        help='llm model.')
+        description="Process some entities and triplets for knowledge extraction."
+    )
 
     parser.add_argument(
-        '--data',
+        "--llm",
         choices=[
-            'test', 'rgb', 'crag_task1', 'bio', 'report', 'multihop',
-            'dragonball', "raldata", "integrationrgb"
+            "rebel",
+            "openie",
+            "chatgpt",
+            "chatgpt",
+            "llama2:7b",
+            "llama2:13b",
+            "llama2:70b",
+            "vicuna:7b",
+            "vicuna:13b",
+            "vicuna:33b",
+            "llama3:8b",
+            "llama3.1:70b",
+        ],
+        type=str,
+        default="llama3.1:70b",
+        help="llm model.",
+    )
+
+    parser.add_argument(
+        "--data",
+        choices=[
+            "test",
+            "rgb",
+            "crag_task1",
+            "bio",
+            "report",
+            "multihop",
+            "dragonball",
+            "raldata",
+            "integrationrgb",
         ],
         type=str,
         required=True,
         # default='test',
-        help='process dataset')
+        help="process dataset",
+    )
 
     parser.add_argument(
-        '--chunk_size',
+        "--chunk_size",
         type=int,
         default=512,
     )
     parser.add_argument(
-        '--chunk_overlap',
+        "--chunk_overlap",
         type=int,
         default=20,
     )
 
-    parser.add_argument('--pid',
-                        type=int,
-                        required=True,
-                        help='Specify the process ID for tracking.')
+    parser.add_argument(
+        "--pid", type=int, required=True, help="Specify the process ID for tracking."
+    )
 
-    parser.add_argument('--start',
-                        type=int,
-                        required=True,
-                        help='document start position.')
+    parser.add_argument(
+        "--start", type=int, required=True, help="document start position."
+    )
 
-    parser.add_argument('--end',
-                        type=int,
-                        required=True,
-                        help='document end position.')
+    parser.add_argument("--end", type=int, required=True, help="document end position.")
 
     args = parser.parse_args()
     print(args)
@@ -289,15 +301,14 @@ if __name__ == '__main__':
     Settings.chunk_size = args.chunk_size
     Settings.chunk_overlap = args.chunk_overlap
     transformations = Settings.transformations
-    print('chunk_size:', Settings.chunk_size, 'chunk_overlap:',
-          Settings.chunk_overlap)
+    print("chunk_size:", Settings.chunk_size, "chunk_overlap:", Settings.chunk_overlap)
 
     docs = None
 
-    if args.data == 'integrationrgb':
-        data_file = '/home/hdd/dataset/rag-data/rgb/en_int.json'
+    if args.data == "integrationrgb":
+        data_file = "/home/hdd/dataset/rag-data/rgb/en_int.json"
         docs = get_rgb_docs(data_file)
-    elif args.data == 'report':
+    elif args.data == "report":
         report_data_path = "/home/hdd/dataset/rag-data/summary/usgovreport_data.json"
         docs = read_govreport_data(report_data_path)
     else:
@@ -309,7 +320,7 @@ if __name__ == '__main__':
         show_progress=True,
     )
 
-    print(f'docs: {len(docs)}, nodes: {len(nodes)}')
+    print(f"docs: {len(docs)}, nodes: {len(nodes)}")
 
     # exit(0)
 

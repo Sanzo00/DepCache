@@ -1,6 +1,6 @@
+import statistics
 import time
 from collections import defaultdict
-import statistics
 
 
 class TimerCtx:
@@ -36,20 +36,24 @@ class Timer:
         for key in self.duration_dict:
             data = self.duration_dict[key][skip:]
             # print(data)
-            avg_dict[key], std_dict[key] = statistics.mean(
-                data), statistics.stdev(data) if len(data) > 1 else 0
-        s = '\ntimer summary:\n' + "\n".join(
-            "%6.2fs %6.2fs %5d %s" %
-            (avg_dict[key], std_dict[key], self.count_dict[key], key)
-            for key in self.duration_dict)
+            avg_dict[key], std_dict[key] = statistics.mean(data), (
+                statistics.stdev(data) if len(data) > 1 else 0
+            )
+        s = "\ntimer summary:\n" + "\n".join(
+            "%6.2fs %6.2fs %5d %s"
+            % (avg_dict[key], std_dict[key], self.count_dict[key], key)
+            for key in self.duration_dict
+        )
         return s
 
     def summary_dict(self, skip=3):
         avg_std_dist = {}
         for key in self.duration_dict:
             data = self.duration_dict[key][skip:]
-            avg_std_dist[f'{key}_avg_std'] = '%.2fs %.2fs' % (statistics.mean(
-                data), statistics.stdev(data) if len(data) > 1 else 0)
+            avg_std_dist[f"{key}_avg_std"] = "%.2fs %.2fs" % (
+                statistics.mean(data),
+                statistics.stdev(data) if len(data) > 1 else 0,
+            )
         return avg_std_dist
 
     def detail(self):
@@ -58,13 +62,21 @@ class Timer:
         detail_dict = {}
         for key in self.duration_dict:
             data = self.duration_dict[key]
-            avg_dict[key], std_dict[key] = statistics.mean(
-                data), statistics.stdev(data) if len(data) > 1 else 0
-            detail_dict[key] = ' '.join("%6.2f" % x for x in data)
-        s = '\ntimer summary:\n' + "\n".join(
-            "%6.2fs %6.2fs %5d %s \ndetail: %s \n--------------" %
-            (avg_dict[key], std_dict[key], self.count_dict[key], key,
-             detail_dict[key]) for key in self.duration_dict)
+            avg_dict[key], std_dict[key] = statistics.mean(data), (
+                statistics.stdev(data) if len(data) > 1 else 0
+            )
+            detail_dict[key] = " ".join("%6.2f" % x for x in data)
+        s = "\ntimer summary:\n" + "\n".join(
+            "%6.2fs %6.2fs %5d %s \ndetail: %s \n--------------"
+            % (
+                avg_dict[key],
+                std_dict[key],
+                self.count_dict[key],
+                key,
+                detail_dict[key],
+            )
+            for key in self.duration_dict
+        )
         return s
 
     def add_duration_list(self, key, values):
@@ -97,25 +109,25 @@ class Timer:
         return
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     timer = Timer()
 
-    with timer.timing('task1'):
+    with timer.timing("task1"):
         time.sleep(1)
 
-    with timer.timing('task1'):
+    with timer.timing("task1"):
         time.sleep(2)
 
-    with timer.timing('task1'):
+    with timer.timing("task1"):
         time.sleep(1)
 
-    timer.start('task2')
+    timer.start("task2")
     time.sleep(2)
-    timer.stop('task2')
+    timer.stop("task2")
 
-    timer.start('task2')
+    timer.start("task2")
     time.sleep(1)
-    timer.stop('task2')
+    timer.stop("task2")
 
     print(timer.summary())
     print(timer.detail())

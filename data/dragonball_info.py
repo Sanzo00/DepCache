@@ -1,9 +1,10 @@
 # import argparse
 import json
 import os
-from utils import file_exist
+
 # from llama_index.core import Document
 from data.paths import DRAGONBALL_DATAPATH
+from utils import file_exist
 
 
 def get_dragonball_questions_answer():
@@ -17,20 +18,20 @@ def get_dragonball_questions_answer():
 
     query_type_st = set()
     # query_type: {'Factual Question', 'Multi-document Information Integration Question', 'Multi-document Comparison Question', 'Summarization Question', 'Irrelevant Unsolvable Question', 'Multi-document Time Sequence Question', 'Summary Question', 'Multi-hop Reasoning Question'}
-    with open(data_path, 'r', encoding='utf-8') as f:
+    with open(data_path, "r", encoding="utf-8") as f:
         for line in f:
             data = json.loads(line)
-            domain = data['domain']  # noqa F841
-            language = data['language']
-            if language == 'zh':
+            domain = data["domain"]  # noqa F841
+            language = data["language"]
+            if language == "zh":
                 continue
-            query = data['query']
-            query_type_st.add(query['query_type'])
-            if query['query_type'] not in ['Factual Question']:
+            query = data["query"]
+            query_type_st.add(query["query_type"])
+            if query["query_type"] not in ["Factual Question"]:
                 continue
-            ground_truth = data['ground_truth']
-            question = query['content']
-            answer = ground_truth['content']
+            ground_truth = data["ground_truth"]
+            question = query["content"]
+            answer = ground_truth["content"]
             # print(domain, language, question)
             # print(answer)
             # print()
@@ -43,13 +44,12 @@ def get_dragonball_questions_answer():
     return questions, answers
 
 
-def get_dragonball_info(*args,
-                        data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
+def get_dragonball_info(*args, data_file="/home/hdd/dataset/kg-data/rgb/en.json"):
     print(data_file)
     assert file_exist(data_file), f"{data_file} not exist!"
     results = {arg: [] for arg in args}
 
-    with open(data_file, 'r') as f:
+    with open(data_file, "r") as f:
         for line in f:
             line_data = json.loads(line)
             for arg in args:
@@ -58,7 +58,7 @@ def get_dragonball_info(*args,
     return [results[arg] for arg in args]
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     questions, answers = get_dragonball_questions_answer()
     print(f"questions: {len(questions)}")

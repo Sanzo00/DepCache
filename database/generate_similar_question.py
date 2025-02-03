@@ -6,20 +6,22 @@
 
 # from llama_index.llms.openai import OpenAI
 import json
-from utils.llm_env import OllamaEnv
+
 from calcualte_similarity import calculate_similarity
+from utils.llm_env import OllamaEnv
 
 # from llama_index.core import download_loader
 
 template = (
     "You are an assistant in generating similar text. \n"
-    "From the given question \"{query}\", generate {num} related questions that a user might also ask on the same topic.\n"
+    'From the given question "{query}", generate {num} related questions that a user might also ask on the same topic.\n'
     "Format each question as follows:\n"
     "Q1: [First related question]\n"
     "Q2: [Second related question]\n"
     "Q3: [Third related question]\n"
     "Q4: [Fourth related question]\n"
-    "Q5: [Fifth related question]\n")
+    "Q5: [Fifth related question]\n"
+)
 
 query = "What is the capital of France?"
 formatted_template = template.format(query=query, num="five")
@@ -33,15 +35,15 @@ def generate_question(llm, prompt=formatted_template):
 
 
 def parse_response(response: str):
-    lines = response.split('\n')
+    lines = response.split("\n")
 
     similar_questions = []
 
     for line in lines:
-        if line.strip().startswith('Q'):
+        if line.strip().startswith("Q"):
             # Find the position of the colon
-            colon_pos = line.find(':')
-            question = line[colon_pos + 1:].strip()
+            colon_pos = line.find(":")
+            question = line[colon_pos + 1 :].strip()
             similar_questions.append(question)
 
     return similar_questions
@@ -50,7 +52,7 @@ def parse_response(response: str):
 # entities = self.llm_env.get_entities(question)
 
 
-#从语义相似度和提取三元组相似度上来检查similar_question是否符合标准
+# 从语义相似度和提取三元组相似度上来检查similar_question是否符合标准
 def check_similarity(llm_env, similar_question, query_entities):
     label = False
     similarity_score = calculate_similarity(similar_question, query)
@@ -71,12 +73,8 @@ def check_similarity(llm_env, similar_question, query_entities):
 
 
 # remain_num 代表还需要几个相似的问题， n代表递归的深度
-def check_and_regenerate(llm_env,
-                         response_list: list,
-                         query,
-                         remain_num=3,
-                         n=0):
-    #强制递归深度不能大于10，防止一直调用大模型
+def check_and_regenerate(llm_env, response_list: list, query, remain_num=3, n=0):
+    # 强制递归深度不能大于10，防止一直调用大模型
     if n > 5:
         return []
 
@@ -99,12 +97,13 @@ def check_and_regenerate(llm_env,
         response_list2 = parse_response(response)
 
         return similar_list + check_and_regenerate(
-            llm_env, response_list2, query, diff, n=n + 1)
+            llm_env, response_list2, query, diff, n=n + 1
+        )
 
 
 def get_test_question_list(question_data_dir):
     question_list = []
-    with open(question_data_dir, 'r') as f:
+    with open(question_data_dir, "r") as f:
         for line in f:
             question_list.append(json.loads(line))
     return question_list
@@ -113,7 +112,7 @@ def get_test_question_list(question_data_dir):
 def get_last_processed_id(file_path):
     try:
         question_list = []
-        with open(file_path, 'r') as f:
+        with open(file_path, "r") as f:
             for line in f:
                 question_list.append(json.loads(line))
         print(question_list)
@@ -125,61 +124,53 @@ def get_last_processed_id(file_path):
 
 def process_rgb(rgb_path, llm_env, output_json_path):
     question_list = get_test_question_list(rgb_path)
-    with open(output_json_path, 'a') as json_file:
+    with open(output_json_path, "a") as json_file:
         last_processed_id = get_last_processed_id(output_json_path)
         print(last_processed_id)
         if last_processed_id is not None:
-            for question in question_list[last_processed_id + 1:]:
-                id = question['id']
-                query = question['query']
+            for question in question_list[last_processed_id + 1 :]:
+                id = question["id"]
+                query = question["query"]
                 template = (
                     "You are an assistant in generating similar text. \n"
-                    "From the given question \"{query}\", generate {num} related questions that a user might also ask on the same topic.\n"
+                    'From the given question "{query}", generate {num} related questions that a user might also ask on the same topic.\n'
                     "Format each question as follows:\n"
                     "Q1: [First related question]\n"
                     "Q2: [Second related question]\n"
                     "Q3: [Third related question]\n"
                     "Q4: [Fourth related question]\n"
-                    "Q5: [Fifth related question]\n")
+                    "Q5: [Fifth related question]\n"
+                )
                 formatted_template = template.format(query=query, num="five")
                 response = generate_question(llm, formatted_template)
                 response_list = parse_response(response)
-                similar_list = check_and_regenerate(llm_env, response_list,
-                                                    query)
-                result = {
-                    "id": id,
-                    "query": query,
-                    "similar_list": similar_list
-                }
-                json_file.write(json.dumps(result) + '\n')
+                similar_list = check_and_regenerate(llm_env, response_list, query)
+                result = {"id": id, "query": query, "similar_list": similar_list}
+                json_file.write(json.dumps(result) + "\n")
 
         else:
             for question in question_list:
-                id = question['id']
-                query = question['query']
+                id = question["id"]
+                query = question["query"]
                 template = (
                     "You are an assistant in generating similar text. \n"
-                    "From the given question \"{query}\", generate {num} related questions that a user might also ask on the same topic.\n"
+                    'From the given question "{query}", generate {num} related questions that a user might also ask on the same topic.\n'
                     "Format each question as follows:\n"
                     "Q1: [First related question]\n"
                     "Q2: [Second related question]\n"
                     "Q3: [Third related question]\n"
                     "Q4: [Fourth related question]\n"
-                    "Q5: [Fifth related question]\n")
+                    "Q5: [Fifth related question]\n"
+                )
                 formatted_template = template.format(query=query, num="five")
                 response = generate_question(llm, formatted_template)
                 response_list = parse_response(response)
-                similar_list = check_and_regenerate(llm_env, response_list,
-                                                    query)
-                result = {
-                    "id": id,
-                    "query": query,
-                    "similar_list": similar_list
-                }
-                json_file.write(json.dumps(result) + '\n')
+                similar_list = check_and_regenerate(llm_env, response_list, query)
+                result = {"id": id, "query": query, "similar_list": similar_list}
+                json_file.write(json.dumps(result) + "\n")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     rgb_path = "/home/hdd/dataset/rag-data/rgb/en.json"
     llm_env = OllamaEnv(llm_mode_name="llama2:70b", port=11434)
     llm = llm_env.llm

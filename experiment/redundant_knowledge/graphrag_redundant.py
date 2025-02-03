@@ -1,49 +1,37 @@
 # import datetime
-from utils.rag import (
-    RAG,
-    GraphRAG,
-    # VectorRAG, HybridRAG
-)
+import argparse
+import json
+
+# from data.multihop_info import get_multihop_questions_answer
+from data.dragonball_info import get_dragonball_questions_answer
+from data.multihop_info import (
+    get_multihop_infer_questions_answer,
+)  # get_multihop_questions_answer,; multihop_checkanswer,
+from data.musique_info import get_musique_info
+
 # from transformers import AutoTokenizer
 from data.rgb_info import get_rgb_questions_answer
-from utils import checkanswer
-from data.multihop_info import (
-    # get_multihop_questions_answer,
-    #                             multihop_checkanswer,
-    get_multihop_infer_questions_answer)
-from utils.llm_env import (
-    OllamaEnv,
-    # EmbeddingEnv,
-    # VllmEnv
-)
-from utils.rag_env import (
-    GraphLLMEnv,
-    #   VectorLLMEnv
-)
-from utils.base import get_date_now
-from utils.base import generate_sample_idx
+from data.squad_info import get_squad_info
+from data.webqsp import get_webqsp_questions_answers
+
 # from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
 
-import argparse
-import json
-# from utils.base import read_json
-# import re
+# import random
+from utils import checkanswer, file_exist
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
-from utils.base import create_dir
+from utils.base import create_dir, generate_sample_idx, get_date_now
+from utils.llm_env import OllamaEnv  # EmbeddingEnv,; VllmEnv
+from utils.rag import RAG, GraphRAG  # VectorRAG, HybridRAG
+from utils.rag_env import GraphLLMEnv  # VectorLLMEnv
 
-from data.squad_info import get_squad_info
-# from data.multihop_info import get_multihop_questions_answer
-from data.dragonball_info import get_dragonball_questions_answer
-from data.webqsp import get_webqsp_questions_answers
-from data.musique_info import get_musique_info
-# import random
-from utils import file_exist
+# from utils.base import read_json
+# import re
 
 
-def run(questions, answers, rag: RAG, log_file='rag'):
+def run(questions, answers, rag: RAG, log_file="rag"):
 
     # import random
     # random.seed(2000)
@@ -53,16 +41,16 @@ def run(questions, answers, rag: RAG, log_file='rag'):
     assert len(questions) == len(answers)
     log_time = get_date_now()
 
-    create_dir('./log')
+    create_dir("./log")
     for id in range(len(questions)):
         rag.run_one(
             id,
             questions[id],
             answers[id],
-            'graphrag',
+            "graphrag",
         )
         if id > 3:
-            rag.save_results(f'{log_file}-{log_time}')
+            rag.save_results(f"{log_file}-{log_time}")
     run_logs = rag.save_results(log_file)
     return run_logs
 
@@ -78,7 +66,6 @@ QA_graph_prompt = (
     "2. Avoid statements like 'Based on the context, ...' or 'The context information ...' or anything along those lines.\n"
     # "Context information is below.\n"
     "The following are knowledge sequence in max depth 2 in the form of `subject predicate, object, predicate_next_hop, object_next_hop ...` extracted based on key entities as subject:\n"
-
     # "The following are knowledge sequence in max depth 2 in the form of directed graph like:\n"
     # "`subject -[predicate]->, object, <-[predicate_next_hop]-, object_next_hop ...` extracted based on key entities as subject:\n"
     "---------------------\n"
@@ -92,11 +79,12 @@ QA_graph_prompt = (
     # "Also, list the contextual information you used in your answer.\n\n"
     "Also, list the knowledge sequence you used in your answer, start with 'Knowledge sequence used:'.\n\n"
     "Query: {query}\n"
-    "Answer:")
+    "Answer:"
+)
 
 
 def get_entities(filename):
-    with open(filename, 'r', encoding='utf-8') as file:
+    with open(filename, "r", encoding="utf-8") as file:
         triplets = json.load(file)
     l_entities = [str(x) for x, _, _ in triplets]
     r_entities = [str(x) for _, _, x in triplets]
@@ -107,24 +95,26 @@ def get_entities(filename):
 
 def test_question(questions, answers, args):
     entity_llm = OllamaEnv(llm_model_name=args.entity)
-    generate_llm = OllamaEnv(llm_model_name=args.generate,
-                             QA_graph_prompt_template=QA_graph_prompt)
+    generate_llm = OllamaEnv(
+        llm_model_name=args.generate, QA_graph_prompt_template=QA_graph_prompt
+    )
 
     print("generate_llm", generate_llm)
     print("entity_llm", entity_llm)
-    print(f'QA template: {generate_llm.QA_graph_prompt_template}\n')
+    print(f"QA template: {generate_llm.QA_graph_prompt_template}\n")
 
     graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
     graph_db = NebulaDB(args.db)
-    graph_rag = GraphRAG(graph_db=graph_db,
-                         graph_env=graph_env,
-                         limit=-1,
-                         pruning=pruning,
-                         checkanswer=checkanswer)
+    graph_rag = GraphRAG(
+        graph_db=graph_db,
+        graph_env=graph_env,
+        limit=-1,
+        pruning=pruning,
+        checkanswer=checkanswer,
+    )
     #  checkanswer=rag_checkanswer)
 
-    run(questions, answers, graph_rag,
-        f'{args.generate}_{pruning}_{args.dataset}')
+    run(questions, answers, graph_rag, f"{args.generate}_{pruning}_{args.dataset}")
 
     # test_question(
     #     questions=[
@@ -137,26 +127,26 @@ def test_question(questions, answers, args):
     # )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Rag Workload")
 
-    parser.add_argument("--generate",
-                        type=str,
-                        help="generate model",
-                        default='llama3.1:70b')
+    parser.add_argument(
+        "--generate", type=str, help="generate model", default="llama3.1:70b"
+    )
     # default='llama2:70b')
-    parser.add_argument("--entity",
-                        type=str,
-                        help="extract entity model (for GraphRAG)",
-                        default='gemma:2b-instruct')
+    parser.add_argument(
+        "--entity",
+        type=str,
+        help="extract entity model (for GraphRAG)",
+        default="gemma:2b-instruct",
+    )
     # default='llama3.2:1b')
 
-    parser.add_argument("--embed",
-                        type=str,
-                        help="embedding model",
-                        default='BAAI/bge-large-en-v1.5')
-    parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
+    parser.add_argument(
+        "--embed", type=str, help="embedding model", default="BAAI/bge-large-en-v1.5"
+    )
+    parser.add_argument("--dataset", type=str, help="dataset", default="rgb")
     parser.add_argument("--db", type=str, help="database", default=None)
     parser.add_argument("--num", type=int, help="number question", default=-1)
 
@@ -179,25 +169,25 @@ if __name__ == '__main__':
 
     pruning = args.pruning
 
-    if args.dataset == 'rgb':
+    if args.dataset == "rgb":
         questions, answers = get_rgb_questions_answer()
-    elif args.dataset == 'multihop':
+    elif args.dataset == "multihop":
         # questions, _ = get_multihop_questions_answer()
         # questions, answers = get_multihop_questions_answer()
         questions, answers = get_multihop_infer_questions_answer()
-    elif args.dataset == 'dragonball':
+    elif args.dataset == "dragonball":
         questions, answers = get_dragonball_questions_answer()
-    elif args.dataset == 'webqsp':
-        questions, answers = get_webqsp_questions_answers(name='validation')
-    elif args.dataset == 'squad':
+    elif args.dataset == "webqsp":
+        questions, answers = get_webqsp_questions_answers(name="validation")
+    elif args.dataset == "squad":
         # _, questions, answers = get_squad_info(name='train')
-        _, questions, answers = get_squad_info(name='dev', num=1)
+        _, questions, answers = get_squad_info(name="dev", num=1)
         questions = [q for qs in questions for q in qs]
         answers = [[q] for qs in answers for q in qs]
-    elif args.dataset == 'musique':
+    elif args.dataset == "musique":
         # _, questions, answers = get_musique_info()
         # train 19938; dev 2417;
-        _, questions, answers = get_musique_info(name='dev', num=150)
+        _, questions, answers = get_musique_info(name="dev", num=150)
         answers = [[q] for q in answers]
         # for q in answers:
         #     assert isinstance(q[0], str)
@@ -205,12 +195,13 @@ if __name__ == '__main__':
         raise NotImplementedError
     # print(questions[0])
     # print(answers[0])
-    print(f'question {len(questions)}, answers {len(answers)}')
+    print(f"question {len(questions)}, answers {len(answers)}")
     # questions = questions[:5]
     # answers = answers[:5]
 
     all_entities = get_entities(
-        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
+        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+    )
 
     if args.num != -1 and len(questions) > args.num:
         sample_idx = generate_sample_idx(len(questions), args.num)
@@ -223,22 +214,23 @@ if __name__ == '__main__':
     # Run graphrag to get the log file in json format
 
     # log_file = f'./log/{args.generate}_{pruning}_{args.dataset}.json'
-    log_file = f'./log/{args.dataset}_ent{args.entnum}_limit{args.limit}_pruning{pruning}_{args.generate}.json'
+    log_file = f"./log/{args.dataset}_ent{args.entnum}_limit{args.limit}_pruning{pruning}_{args.generate}.json"
 
     if file_exist(log_file):
-        print(f'{log_file} is exist.')
+        print(f"{log_file} is exist.")
     else:
         entity_llm = OllamaEnv(llm_model_name=args.entity)
-        generate_llm = OllamaEnv(llm_model_name=args.generate,
-                                 QA_graph_prompt_template=QA_graph_prompt,
-                                 port=11435)
+        generate_llm = OllamaEnv(
+            llm_model_name=args.generate,
+            QA_graph_prompt_template=QA_graph_prompt,
+            port=11435,
+        )
 
         print("generate_llm", generate_llm)
         print("entity_llm", entity_llm)
-        print(f'QA template: {generate_llm.QA_graph_prompt_template}\n')
+        print(f"QA template: {generate_llm.QA_graph_prompt_template}\n")
 
-        graph_env = GraphLLMEnv(generate_llm=generate_llm,
-                                entity_llm=entity_llm)
+        graph_env = GraphLLMEnv(generate_llm=generate_llm, entity_llm=entity_llm)
         graph_db = NebulaDB(args.db)
         graph_rag = GraphRAG(
             graph_db=graph_db,
@@ -247,6 +239,7 @@ if __name__ == '__main__':
             embedding_match_num=args.entnum,
             #  pruning=0,
             pruning=args.pruning,
-            checkanswer=checkanswer)
+            checkanswer=checkanswer,
+        )
 
         run_logs = run(questions, answers, graph_rag, log_file)

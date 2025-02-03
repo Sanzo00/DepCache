@@ -7,7 +7,3 @@ python rag_workload.py --generate vllm_llama2:13b --dataset rgb --vector_topk 5 
 
 python rag_workload.py --generate vllm_yi:34b --dataset rgb --vector_topk 5 --vllm_memory 0.8
 ```
-
-
-
-
