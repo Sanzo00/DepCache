@@ -1,17 +1,19 @@
-import os
 import json
+import os
 import random
-from utils.base import file_exist
-from data.paths import KELM_DATAPATH
+
 import networkx as nx
 
+from data.paths import KELM_DATAPATH
+from utils.base import file_exist
+
 name2num = {
-    '10k': 10000,
-    '100k': 100000,
-    '500k': 500000,
-    '1m': 1000000,
-    '5m': 5000000,
-    '10m': 10000000,
+    "10k": 10000,
+    "100k": 100000,
+    "500k": 500000,
+    "1m": 1000000,
+    "5m": 5000000,
+    "10m": 10000000,
 }
 
 
@@ -28,35 +30,34 @@ def kelm_filter_triplets(triplets):
             # filter_triplets.append([x, y, p])
             # filter_triplets.append([y, p, z])
             # filter_triplets.append([x, f'{p} {z}', y])
-            filter_triplets.append((x, f'{p} {z}', y))
+            filter_triplets.append((x, f"{p} {z}", y))
 
         else:
             filter_triplets.append(tuple(triple))
 
-    print(f'before filter has {len(triplets)} triplets.')
+    print(f"before filter has {len(triplets)} triplets.")
     filter_triplets = list(set(filter_triplets))
-    print(
-        f'after filter the same triplet last {len(filter_triplets)} triplets.')
+    print(f"after filter the same triplet last {len(filter_triplets)} triplets.")
     return filter_triplets
 
 
-def kelm_get_triplets(name='train'):
+def kelm_get_triplets(name="train"):
     # for name in ['train', 'validation', 'test']:
-    json_file = os.path.join(KELM_DATAPATH, f'quadruples-{name}.json')
+    json_file = os.path.join(KELM_DATAPATH, f"quadruples-{name}.json")
     if file_exist(json_file):
         triplets = kelm_load_triplets(json_file)
         return triplets
 
-    data_file = os.path.join(KELM_DATAPATH, f'quadruples-{name}.tsv')
+    data_file = os.path.join(KELM_DATAPATH, f"quadruples-{name}.tsv")
     assert file_exist(data_file)
 
     triplets = []
-    with open(data_file, 'r', encoding='utf-8') as file:
+    with open(data_file, "r", encoding="utf-8") as file:
         for line in file:
             data = json.loads(line.strip())
             # sentence = data["sentence"]
             # serialized_triples = data["serialized_triples"]
-            triplets += data['triples']
+            triplets += data["triples"]
     # print(f'parse {len(triplets)} triples from {data_file}.')
 
     triplets = kelm_filter_triplets(triplets)
@@ -65,14 +66,14 @@ def kelm_get_triplets(name='train'):
 
 
 def kelm_save_triplets(filename, all_triplets):
-    with open(filename, 'w', encoding='utf-8') as file:
+    with open(filename, "w", encoding="utf-8") as file:
         # todo(Sanzo): remove indent to compress filesize
         json.dump(all_triplets, file, ensure_ascii=False, indent=2)
-        print(f'save {len(all_triplets)} triples to {filename}.')
+        print(f"save {len(all_triplets)} triples to {filename}.")
 
 
 def kelm_load_triplets(filename):
-    with open(filename, 'r', encoding='utf-8') as f:
+    with open(filename, "r", encoding="utf-8") as f:
         loaded_triples = json.load(f)
 
     loaded_triples = [tuple(triplet) for triplet in loaded_triples]
@@ -82,9 +83,9 @@ def kelm_load_triplets(filename):
 
 
 def get_all_triplets():
-    train_triplets = kelm_get_triplets(name='train')
-    val_triplets = kelm_get_triplets(name='validation')
-    test_triplets = kelm_get_triplets(name='test')
+    train_triplets = kelm_get_triplets(name="train")
+    val_triplets = kelm_get_triplets(name="validation")
+    test_triplets = kelm_get_triplets(name="test")
     triplets = train_triplets + val_triplets + test_triplets
     triplets = list(set(triplets))
     return triplets
@@ -151,8 +152,8 @@ def kelm_load_graph(sample=None):
     print(f"node number: {num_nodes}, edge number: {num_edges}")
 
     ##################################
-    #Son Heung-min#Hamburger SV#
-    #['member of sports team', 'end time 01 January 2013', 'start time 01 January 2010']#
+    # Son Heung-min#Hamburger SV#
+    # ['member of sports team', 'end time 01 January 2013', 'start time 01 January 2010']#
     # src = 'Son Heung-min'
     # dst = 'Hamburger SV'
     # edges = G.get_edge_data(src, dst) # {id: {relationship: data}}
@@ -176,18 +177,23 @@ def kelm_load_graph(sample=None):
     for node, deg in degree_list_sorted:
         if len(sub_edges) >= subgraph_edge_nums:
             break
-        sub_edges += [[
-            u, rel, v
-        ] for u, v, _, rels in G.out_edges(node, data=True, keys=True)
-                      for _, rel in rels.items()]
+        sub_edges += [
+            [u, rel, v]
+            for u, v, _, rels in G.out_edges(node, data=True, keys=True)
+            for _, rel in rels.items()
+        ]
 
-        sub_edges += [[
-            u, rel, v
-        ] for u, v, _, rels in G.in_edges(node, data=True, keys=True)
-                      for _, rel in rels.items()]
+        sub_edges += [
+            [u, rel, v]
+            for u, v, _, rels in G.in_edges(node, data=True, keys=True)
+            for _, rel in rels.items()
+        ]
 
-        assert (len(G.out_edges(node, data=True, keys=True)) +
-                len(G.in_edges(node, data=True, keys=True)) == deg)
+        assert (
+            len(G.out_edges(node, data=True, keys=True))
+            + len(G.in_edges(node, data=True, keys=True))
+            == deg
+        )
 
         # print(len(sub_edges), len(G.out_edges(node, data=True, keys=True)), len(G.in_edges(node, data=True, keys=True)))
 
@@ -200,7 +206,7 @@ def kelm_load_graph(sample=None):
     print(f"node number: {num_nodes}, edge number: {num_edges}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     # parse 10918092 triples from KELM-corpus/quadruples-train.tsv.
     # after filter the same triplet last 9347229 triplets.
@@ -215,13 +221,14 @@ if __name__ == '__main__':
     # save 1346982 triples to KELM-corpus/quadruples-test.json.
 
     from utils.timer import Timer
+
     timer = Timer(verbose=True)
 
     # kelm kg info: 4852662 entities, 11373439 triplets
     # with timer.timing('load kelm'):
     #     kelm_info()
 
-    with timer.timing('convert networkx'):
+    with timer.timing("convert networkx"):
         # kelm_load_graph()
         kelm_load_graph(sample=0.1)
 

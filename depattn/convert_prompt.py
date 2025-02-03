@@ -1,8 +1,14 @@
-from utils import read_json, save_to_json
+import argparse
 
-from depattn.prompt_template import (llama_preamble, llama_query,
-                                     qwen_preamble, qwen_query,
-                                     mistral_preamble, mistral_query)
+from depattn.prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
+from utils import read_json, save_to_json
 
 if __name__ == "__main__":
     # # 输入和输出 JSON 文件路径
@@ -17,13 +23,9 @@ if __name__ == "__main__":
     # replace_template("qwen", tqa_known_path, output_json_path_qwen)
     # print("Qwen 模板替换完成。")
 
-    import argparse
     parser = argparse.ArgumentParser()
 
-    parser.add_argument('--input',
-                        type=str,
-                        required=True,
-                        help='dataset name.')
+    parser.add_argument("--input", type=str, required=True, help="dataset name.")
 
     args = parser.parse_args()
 
@@ -36,10 +38,10 @@ if __name__ == "__main__":
 
     gpt_data = read_json(gpt_prompt_file)
 
-    model_list = ['mistral', 'qwen', 'llama3', 'llama3.1']
+    model_list = ["mistral", "qwen", "llama3", "llama3.1"]
 
     for model in model_list:
-        output_prompt_file = gpt_prompt_file + '_' + model
+        output_prompt_file = gpt_prompt_file + "_" + model
         data = []
         for item in gpt_data:
 
@@ -55,14 +57,14 @@ if __name__ == "__main__":
             else:
                 raise NotImplementedError
 
-            question = item['question']
-            knowledge_sequences_str = item['context_str']
-            item['preamble'] = preamble
-            item['query'] = query.format(question=question)
-            prompt = preamble + knowledge_sequences_str + item['query']
-            item['prompt'] = prompt
-            if 'generated' not in item:
-                item['generated'] = 'generated'
+            question = item["question"]
+            knowledge_sequences_str = item["context_str"]
+            item["preamble"] = preamble
+            item["query"] = query.format(question=question)
+            prompt = preamble + knowledge_sequences_str + item["query"]
+            item["prompt"] = prompt
+            if "generated" not in item:
+                item["generated"] = "generated"
             data.append(item)
 
         save_to_json(output_prompt_file, data)

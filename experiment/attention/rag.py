@@ -1,18 +1,20 @@
-#!/usr/bin/env python3
 """Given a data file with questions and retrieval results to use, run Bloom to get responses.
 
 Currently supports `mosaicml/mpt-30b-instruct` and `mosaicml/mpt-30b`.
 
 The retrieval results are used in the exact order that they're given.
 """
+
 # from llama_index.core.utils import print_text
 import argparse
 import logging
 import random
-from data.rgb_info import get_rgb_questions_answer
-from database.nebulagraph import NebulaDB
-from database.entitiesdb import EntitiesDB
+
 from llama_index.core.utils import print_text
+
+from data.rgb_info import get_rgb_questions_answer
+from database.entitiesdb import EntitiesDB
+from database.nebulagraph import NebulaDB
 
 logger = logging.getLogger(__name__)
 random.seed(0)
@@ -23,12 +25,9 @@ random.seed(0)
 # logger.info("Loading model and tokenizer...")
 
 
-def retrieve(question,
-             db: NebulaDB,
-             entities_db: EntitiesDB,
-             limit=10,
-             depth=2,
-             entnum=20):
+def retrieve(
+    question, db: NebulaDB, entities_db: EntitiesDB, limit=10, depth=2, entnum=20
+):
 
     # retrieve_extract_entities
     q_embeddings = entities_db.get_embedding(question)
@@ -40,8 +39,8 @@ def retrieve(question,
     # print(f"similary_entities: {similary_entities}")
     entities = similary_entities
 
-    print_text(f"question: {question}\n", color='red')
-    print_text(f"entities: {entities}\n", color='red')
+    print_text(f"question: {question}\n", color="red")
+    print_text(f"entities: {entities}\n", color="red")
 
     all_rel_map = {}
     for entity in entities:
@@ -80,37 +79,37 @@ def graphrag(args, num=10):
 
     questions, answers = questions[:num], answers[:num]
 
-    entities_db: EntitiesDB = EntitiesDB(db_name='rgb_entities',
-                                         entities=graph_db.entities,
-                                         overwrite=False)
+    entities_db: EntitiesDB = EntitiesDB(
+        db_name="rgb_entities", entities=graph_db.entities, overwrite=False
+    )
     data = []
     for i, (question, answer) in enumerate(zip(questions, answers)):
-        knowledge_sequences = retrieve(question,
-                                       graph_db,
-                                       entities_db,
-                                       entnum=args.ent,
-                                       limit=args.limit)
+        knowledge_sequences = retrieve(
+            question, graph_db, entities_db, entnum=args.ent, limit=args.limit
+        )
         # knowledge_sequences = [[seq + '\n' for seq in kg_seqs] for kg_seqs in knowledge_sequences]
         knowledge_sequences = [
-            '\n'.join(kg_seqs) + '\n' for kg_seqs in knowledge_sequences
+            "\n".join(kg_seqs) + "\n" for kg_seqs in knowledge_sequences
         ]
         contexts = []
         logger.info("knowledge_sequences")
         for i, kg_seqs in enumerate(knowledge_sequences):
-            kg_seqs = kg_seqs.replace(' -', ' ').replace('_', ' ').replace(
-                '-> ', ' ').replace(' <-', ' ').replace('- ', ' ')
+            kg_seqs = (
+                kg_seqs.replace(" -", " ")
+                .replace("_", " ")
+                .replace("-> ", " ")
+                .replace(" <-", " ")
+                .replace("- ", " ")
+            )
             contexts.append(kg_seqs)
-            print(f'kg {i} has {len(kg_seqs)} seqs')
+            print(f"kg {i} has {len(kg_seqs)} seqs")
             print(kg_seqs)
             print()
 
         # contexts = '\n'.join(contexts)
-        data.append({
-            "id": i,
-            "context": contexts,
-            "question": question,
-            "answer": answer
-        })
+        data.append(
+            {"id": i, "context": contexts, "question": question, "answer": answer}
+        )
 
         # prompt = format_llama_instruct_prompt(contexts, question)
 
@@ -124,18 +123,17 @@ if __name__ == "__main__":
 
     logging.basicConfig(
         level=logging.INFO,
-        format=
-        "%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s")
+        format="%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s",
+    )
 
     parser.add_argument("--model", type=str, default="llama2:13b")
-    parser.add_argument("--ent",
-                        type=int,
-                        default=10,
-                        help="number of entities")
-    parser.add_argument("--limit",
-                        type=int,
-                        default=10,
-                        help='number of triples retrieved for each entity')
+    parser.add_argument("--ent", type=int, default=10, help="number of entities")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=10,
+        help="number of triples retrieved for each entity",
+    )
     args = parser.parse_args()
 
     print(args)

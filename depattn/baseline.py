@@ -2,28 +2,27 @@
 import argparse
 import logging
 import random  # noqa
+
+import torch
+
 # from data.rgb_info import get_rgb_questions_answer
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
-# from sklearn.model_selection import train_test_split
+from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    GenerationConfig,
+    PreTrainedTokenizer,
+)
 
 # from transformers.cache_utils import DynamicCache
 # from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import (
-    # LlamaRotaryEmbedding, LlamaConfig,
-    LlamaForCausalLM)
-from transformers import (
-    AutoTokenizer,
-    PreTrainedTokenizer,
-    AutoModelForCausalLM,
-    #   PreTrainedModel,
-    GenerationConfig,
-    # set_seed,
-    # AutoConfig
-)
+    LlamaForCausalLM,
+)  # LlamaRotaryEmbedding, LlamaConfig,
 
-import torch
+# from sklearn.model_selection import train_test_split
 
 
 def load_llm(model_name):
@@ -31,48 +30,57 @@ def load_llm(model_name):
         pretrained_model_name_or_path=model_name,
         torch_dtype=torch.bfloat16,
         # device_map=f"cuda:{device}",
-        attn_implementation="sdpa").cuda()
+        attn_implementation="sdpa",
+    ).cuda()
     # attn_implementation="flash_attention_2")
     model.eval()
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=model_name, use_fast=False)
+        pretrained_model_name_or_path=model_name, use_fast=False
+    )
 
     return model, tokenizer
 
 
-def llm_generate(prompt, model: LlamaForCausalLM,
-                 tokenizer: PreTrainedTokenizer):
+def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer):
     input_ids = tokenizer.encode(prompt, add_special_tokens=False)
     input_ids = torch.tensor(data=[input_ids], dtype=torch.int64).cuda()
     input_length = input_ids.size(-1)
 
-    generation_config = GenerationConfig(do_sample=False,
-                                         temperature=0,
-                                         repetition_penalty=1.0,
-                                         num_beams=1,
-                                         eos_token_id=tokenizer.eos_token_id,
-                                         max_new_tokens=20,
-                                         stop_strings=[
-                                             '<|im_end|>', "<|eot_id|>",
-                                             "<|end_of_text|>", "<|endoftext|>"
-                                         ])
+    generation_config = GenerationConfig(
+        do_sample=False,
+        temperature=0,
+        repetition_penalty=1.0,
+        num_beams=1,
+        eos_token_id=tokenizer.eos_token_id,
+        max_new_tokens=20,
+        stop_strings=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+    )
     outputs = model.generate(
         input_ids=input_ids,
         generation_config=generation_config,
         use_cache=True,
         eos_token_id=[tokenizer.eos_token_id],
-        tokenizer=tokenizer
+        tokenizer=tokenizer,
     )
 
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
-from utils import get_accuracy, checkanswer
 
 import sys
-sys.path.append('.')
 
-from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query, qwen_preamble, qwen_query
+from utils import checkanswer, get_accuracy
+
+sys.path.append(".")
+
+from prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
 
 
 def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
@@ -87,30 +95,28 @@ def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
         query = qwen_query
     else:
         raise NotImplementedError
-    
+
     from tqdm import tqdm
+
     all_labels = []
     data = []
     for i, item in enumerate(tqdm(graphrag_data, total=len(graphrag_data))):
-        question = item['question']
-        context = item['context']
-        answer = item['answer']
+        question = item["question"]
+        context = item["context"]
+        answer = item["answer"]
         # TODO(sanzo): remove this if
-        if 'context_str' not in item:
-            context_str = ''.join(
-            [''.join(kg_seqs) for kg_seqs in context])
+        if "context_str" not in item:
+            context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
         else:
-            context_str = item['context_str']
+            context_str = item["context_str"]
 
         knowledge_sequences_str = context_str
 
         query_ = query.format(question=question)
         prompt = preamble + knowledge_sequences_str + query_
 
-        generate = llm_generate(prompt=prompt,
-                                model=model,
-                                tokenizer=tokenizer)
-        
+        generate = llm_generate(prompt=prompt, model=model, tokenizer=tokenizer)
+
         # answer = [answer]
         label = checkanswer(generate, answer)
         all_labels.append(label)
@@ -118,19 +124,19 @@ def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
 
         # print_text(f'{prompt}\n', color='yellow')
         # print_text(f'query_{i}: {query_}\n', color='blue')
-        print_text(f'question_{i}: {question}\n', color='yellow')
-        print_text(f'response_{i}: {generate}\n', color='green')
-        print_text(f'answer_{i}: {answer}\n', color='green')
-        print_text(f'label_{i}: {label}\n', color='red')
-        print_text(f'accuracy_{i}: {accuracy}\n', color='red')
+        print_text(f"question_{i}: {question}\n", color="yellow")
+        print_text(f"response_{i}: {generate}\n", color="green")
+        print_text(f"answer_{i}: {answer}\n", color="green")
+        print_text(f"label_{i}: {label}\n", color="red")
+        print_text(f"accuracy_{i}: {accuracy}\n", color="red")
 
-        item['preamble'] = preamble
-        item['query'] = query_
-        item['answer'] = answer
-        item['generated'] = generate
-        item['label'] = label
-        item['prompt'] = prompt
-        item['accuracy'] = accuracy
+        item["preamble"] = preamble
+        item["query"] = query_
+        item["answer"] = answer
+        item["generated"] = generate
+        item["label"] = label
+        item["prompt"] = prompt
+        item["accuracy"] = accuracy
         data.append(item)
         save_to_json(file_path=log_file, data=data)
 
@@ -145,43 +151,45 @@ if __name__ == "__main__":
 
     logging.basicConfig(
         level=logging.INFO,
-        format=
-        "%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s")
+        format="%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s",
+    )
 
-    parser.add_argument("--model",
-                        type=str,
-                        default="/home/hdd/model/Meta-Llama-3-8B-Instruct")
-    parser.add_argument('--device', type=int, default=0)
+    parser.add_argument(
+        "--model", type=str, default="/home/hdd/model/Meta-Llama-3-8B-Instruct"
+    )
+    parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--dataset", type=str, default="rgb")
     # parser.add_argument("--db", type=str, default=None)
-    parser.add_argument("--ent",
-                        type=int,
-                        default=10,
-                        help="number of entities")
-    parser.add_argument("--limit",
-                        type=int,
-                        default=30,
-                        help='number of triples retrieved for each entity')
-    parser.add_argument("--pruning",
-                        type=int,
-                        default=-1,
-                        help='number of triples retrieved for each entity')
-    
+    parser.add_argument("--ent", type=int, default=10, help="number of entities")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=30,
+        help="number of triples retrieved for each entity",
+    )
+    parser.add_argument(
+        "--pruning",
+        type=int,
+        default=-1,
+        help="number of triples retrieved for each entity",
+    )
+
     args = parser.parse_args()
 
     print(args)
     torch.cuda.set_device(args.device)
     model, tokenizer = load_llm(args.model)
-    model_name = args.model.split('/')[-1]
+    model_name = args.model.split("/")[-1]
 
-    from utils import file_exist, read_json, save_to_json, get_date_now, create_dir
-    create_dir(f'./cache/{model_name}')
+    from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
+
+    create_dir(f"./cache/{model_name}")
     if args.pruning > 0:
-        data_file = f'./cache/{args.dataset}_ent{args.ent}_pruning{args.pruning}.json'
-        log_file = f'./cache/{model_name}/{args.dataset}_ent{args.ent}_pruning{args.pruning}_baseline_{get_date_now()}.json'
+        data_file = f"./cache/{args.dataset}_ent{args.ent}_pruning{args.pruning}.json"
+        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_pruning{args.pruning}_baseline_{get_date_now()}.json"
     else:
-        data_file = f'./cache/{args.dataset}_ent{args.ent}_limit{args.limit}.json'
-        log_file = f'./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json'
+        data_file = f"./cache/{args.dataset}_ent{args.ent}_limit{args.limit}.json"
+        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json"
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
     print(f"load from {data_file}")

@@ -1,28 +1,28 @@
 import gc
-from dataclasses import dataclass  # noqa
-from multiprocessing import Pool
 import multiprocessing
 import time
+from dataclasses import dataclass  # noqa
+from multiprocessing import Pool
+from typing import Dict, List, Literal, Optional, TypedDict  # noqa
+
 import torch
 from torch import nn  # noqa
 from torch.nn import functional as F  # noqa
 from torch.utils.data import Dataset
 from transformers import AutoTokenizer, PreTrainedTokenizer  # noqa
 
-from typing import Dict, List, Optional, Literal, TypedDict  # noqa
-# from llama_index.core.utils import print_text
-# import networkx as nx
-
-from utils import get_date_now
-from depattn.trie import Trie
 # from utils import read_json
 from depattn.dep_prompt import DepPrompt
+from depattn.trie import Trie
+from utils import get_date_now
+
+# from llama_index.core.utils import print_text
+# import networkx as nx
 
 
 class DepPromptAttentionRawDataset:
 
-    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer,
-                 max_length: int):
+    def __init__(self, fp: str, tokenizer: PreTrainedTokenizer, max_length: int):
         self.fp = fp
         self.tokenizer = tokenizer
         self.raw_dataset = []
@@ -32,24 +32,26 @@ class DepPromptAttentionRawDataset:
         all_time = -time.time()
 
         # prompt = item['prompt']  # noqa
-        preamble = item['preamble']
-        context = item['context']
-        query = item['query']
+        preamble = item["preamble"]
+        context = item["context"]
+        query = item["query"]
         # answer = item['answer']
         # question = item['question']
-        generated = item['generated']
+        generated = item["generated"]
 
-        if 'eos_token' in self.tokenizer.special_tokens_map:
-            eos_token = self.tokenizer.special_tokens_map['eos_token']
+        if "eos_token" in self.tokenizer.special_tokens_map:
+            eos_token = self.tokenizer.special_tokens_map["eos_token"]
 
             if not generated.endswith(eos_token):
                 generated += eos_token
 
-        dep_prompt = DepPrompt(tokenizer=self.tokenizer,
-                               system=preamble,
-                               context=context,
-                               query=query,
-                               answer=generated)
+        dep_prompt = DepPrompt(
+            tokenizer=self.tokenizer,
+            system=preamble,
+            context=context,
+            query=query,
+            answer=generated,
+        )
 
         ##############################
         # input_ids = dep_prompt.input_ids
@@ -61,10 +63,8 @@ class DepPromptAttentionRawDataset:
         # dep_prompt.question = query
         # dep_prompt.prompt = prompt
 
-        pre_num_tokens = len(
-            dep_prompt.input_ids) - dep_prompt.get_answer_length()
-        dep_prompt.labels = [-100
-                             ] * pre_num_tokens + dep_prompt.answer.input_ids
+        pre_num_tokens = len(dep_prompt.input_ids) - dep_prompt.get_answer_length()
+        dep_prompt.labels = [-100] * pre_num_tokens + dep_prompt.answer.input_ids
         # labels = [-100] * len(prompt_inupt_ids) + ans_input_ids
         ##############################
         all_time += time.time()
@@ -75,6 +75,7 @@ class DepPromptAttentionRawDataset:
         self.raw_dataset.clear()
 
         from utils import read_json
+
         data = read_json(self.fp)
 
         data = data[:10]
@@ -103,28 +104,28 @@ class DepPromptAttentionRawDataset:
             check_items.append(ret)
 
         for itema, itemb in zip(items, check_items):
-            assert itema['id'] == itemb['id']
-            assert itema['prompt'] == itemb['prompt']
-            assert itema['old_prompt'] == itemb['old_prompt']
-            assert itema['answers'] == itemb['answers']
-            assert itema['generated'] == itemb['generated']
-            assert itema['labels'] == itemb['labels']
-            assert itema['block_num_tokens'] == itemb['block_num_tokens']
-            assert itema['input_ids'] == itemb['input_ids']
-            assert itema['dep_edges'] == itemb['dep_edges']
-            assert itema['block_node_orders'] == itemb['block_node_orders']
+            assert itema["id"] == itemb["id"]
+            assert itema["prompt"] == itemb["prompt"]
+            assert itema["old_prompt"] == itemb["old_prompt"]
+            assert itema["answers"] == itemb["answers"]
+            assert itema["generated"] == itemb["generated"]
+            assert itema["labels"] == itemb["labels"]
+            assert itema["block_num_tokens"] == itemb["block_num_tokens"]
+            assert itema["input_ids"] == itemb["input_ids"]
+            assert itema["dep_edges"] == itemb["dep_edges"]
+            assert itema["block_node_orders"] == itemb["block_node_orders"]
 
-            print('input_ids, A:', itema['input_ids'][:3])
-            print('input_ids, B:', itemb['input_ids'][:3])
+            print("input_ids, A:", itema["input_ids"][:3])
+            print("input_ids, B:", itemb["input_ids"][:3])
 
-            print('dep_edges, A:', itema['dep_edges'][:3])
-            print('dep_edges, B:', itemb['dep_edges'][:3])
+            print("dep_edges, A:", itema["dep_edges"][:3])
+            print("dep_edges, B:", itemb["dep_edges"][:3])
 
-            print('block_node_orders, A:', itema['block_node_orders'][:3])
-            print('block_node_orders, B:', itemb['block_node_orders'][:3])
+            print("block_node_orders, A:", itema["block_node_orders"][:3])
+            print("block_node_orders, B:", itemb["block_node_orders"][:3])
 
-            print('answers, A:', itema['answers'][:3])
-            print('answers, B:', itemb['answers'][:3])
+            print("answers, A:", itema["answers"][:3])
+            print("answers, B:", itemb["answers"][:3])
 
     def load_dataset(self):
         # self.check_parall_process_data()
@@ -132,6 +133,7 @@ class DepPromptAttentionRawDataset:
         self.raw_dataset.clear()
 
         from utils import read_json
+
         data = read_json(self.fp)
 
         cpu_count = max(multiprocessing.cpu_count() - 3, 1)
@@ -145,13 +147,13 @@ class DepPromptAttentionRawDataset:
         #     [i for i in items if len(i['input_ids']) < self.max_length])
 
         self.raw_dataset.extend(
-            [i for i in items if len(i.input_ids) < self.max_length])
+            [i for i in items if len(i.input_ids) < self.max_length]
+        )
 
 
 class DepPromptAttentionDataset(Dataset):
 
-    def __init__(self, dataset: DepPromptAttentionRawDataset,
-                 train_prompt: bool):
+    def __init__(self, dataset: DepPromptAttentionRawDataset, train_prompt: bool):
         super().__init__()
         self.dataset = dataset
         self.gc_counter = 0
@@ -172,41 +174,39 @@ class DepPromptAttentionDataset(Dataset):
         item: DepPrompt = self.dataset.raw_dataset[idx]
         attention_mask = item.compute_attention_mask_inner()
         return {
-            "attention_mask":
-            attention_mask,
-            "input_ids":
-            torch.tensor(data=[item.input_ids], dtype=torch.int64),
-            "labels":
-            torch.tensor(data=[
-                item.labels if not self.train_prompt else item.input_ids
-            ],
-                         dtype=torch.int64)
+            "attention_mask": attention_mask,
+            "input_ids": torch.tensor(data=[item.input_ids], dtype=torch.int64),
+            "labels": torch.tensor(
+                data=[item.labels if not self.train_prompt else item.input_ids],
+                dtype=torch.int64,
+            ),
         }
 
 
-def get_dataset(fp: str, tokenizer: PreTrainedTokenizer, max_length: int,
-                train_prompt: bool) -> DepPromptAttentionDataset:
-    dataset = DepPromptAttentionRawDataset(fp=fp,
-                                           tokenizer=tokenizer,
-                                           max_length=max_length)
+def get_dataset(
+    fp: str, tokenizer: PreTrainedTokenizer, max_length: int, train_prompt: bool
+) -> DepPromptAttentionDataset:
+    dataset = DepPromptAttentionRawDataset(
+        fp=fp, tokenizer=tokenizer, max_length=max_length
+    )
     dataset.load_dataset()
-    return DepPromptAttentionDataset(dataset=dataset,
-                                     train_prompt=train_prompt)
+    return DepPromptAttentionDataset(dataset=dataset, train_prompt=train_prompt)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     model_name = [
-        '/home/hdd/model/Meta-Llama-3-8B-Instruct',
-        '/home/hdd/model/Llama3.1-8B-Instruct-hf',
-        '/home/hdd/model/Mistral-7B-Instruct-v0.3',
-        '/home/hdd/model/Qwen2.5-7B-Instruct',
+        "/home/hdd/model/Meta-Llama-3-8B-Instruct",
+        "/home/hdd/model/Llama3.1-8B-Instruct-hf",
+        "/home/hdd/model/Mistral-7B-Instruct-v0.3",
+        "/home/hdd/model/Qwen2.5-7B-Instruct",
     ]
 
     for model in model_name:
 
         tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-            pretrained_model_name_or_path=model, use_fast=False)
+            pretrained_model_name_or_path=model, use_fast=False
+        )
         print(model)
         print(tokenizer.special_tokens_map)
         print()
@@ -227,12 +227,12 @@ if __name__ == '__main__':
 
     dep_edges = trie.dep_edge()
 
-    print('dfs_order', dfs_order)
-    print('dfs_order_input_id', dfs_order_input_id)
+    print("dfs_order", dfs_order)
+    print("dfs_order_input_id", dfs_order_input_id)
 
-    print('topo_order', topo_order)
-    print('topo_order_input_id', topo_order_input_id)
-    print('dep_edges', dep_edges)
+    print("topo_order", topo_order)
+    print("topo_order_input_id", topo_order_input_id)
+    print("dep_edges", dep_edges)
 
     node_pos = {x: i for i, x in enumerate(dfs_order)}
     new_dep_edges = []
@@ -240,4 +240,4 @@ if __name__ == '__main__':
         ii, jj = node_pos[i], node_pos[j]
         new_dep_edges.append((ii, jj))
         # print(ii, jj)
-    print('dep_edges', new_dep_edges)
+    print("dep_edges", new_dep_edges)

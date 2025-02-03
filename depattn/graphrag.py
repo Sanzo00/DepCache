@@ -1,28 +1,34 @@
 # from llama_index.core.utils import print_text
 import argparse
+
+from llama_index.core.utils import print_text
+from tqdm import tqdm
+
+from data.multihop_info import get_multihop_infer_questions_answer
+
 # import logging
 # import random  # noqa
 # from chatgpt import ChatGPT
 from data.rgb_info import get_rgb_questions_answer
-from data.multihop_info import get_multihop_infer_questions_answer
-from database.nebulagraph import NebulaDB
 from database.entitiesdb import EntitiesDB
-from llama_index.core.utils import print_text
+from database.nebulagraph import NebulaDB
+
 # from utils import get_accuracy, checkanswer
 # from sklearn.model_selection import train_test_split
-from utils import file_exist, read_json, save_to_json, create_dir  # noqa
-from tqdm import tqdm
+from utils import create_dir, file_exist, read_json, save_to_json  # noqa
 from utils.pruning import Pruning
 
 
-def retrieve(question,
-             db: NebulaDB,
-             entities_db: EntitiesDB,
-             prunner: Pruning,
-             limit=30,
-             pruning=30,
-             depth=2,
-             entnum=10):
+def retrieve(
+    question,
+    db: NebulaDB,
+    entities_db: EntitiesDB,
+    prunner: Pruning,
+    limit=30,
+    pruning=30,
+    depth=2,
+    entnum=10,
+):
 
     # retrieve_extract_entities
     q_embeddings = entities_db.get_embedding(question)
@@ -34,8 +40,8 @@ def retrieve(question,
     # print(f"similary_entities: {similary_entities}")
     entities = similary_entities
 
-    print_text(f"question: {question}\n", color='red')
-    print_text(f"entities: {entities}\n", color='red')
+    print_text(f"question: {question}\n", color="red")
+    print_text(f"entities: {entities}\n", color="red")
 
     all_rel_map = {}
     for entity in entities:
@@ -64,7 +70,8 @@ def retrieve(question,
 
             # sorted_all_rel_scores = semantic_pruning_triplets(question,
             sorted_all_rel_scores = prunner.semantic_pruning_triplets(
-                question, kg_seqs, rel_embeddings=None, topk=pruning)
+                question, kg_seqs, rel_embeddings=None, topk=pruning
+            )
 
             kg_seqs = [rel for rel, _ in sorted_all_rel_scores]
             knowledge_sequences_pruning.append(kg_seqs)
@@ -79,16 +86,17 @@ def retrieve(question,
 
 
 def graphrag(
-        dataset='rgb',
-        db=None,
-        ent_num=10,
-        #  limit=30,
-        pruning=30,
-        #  num=-1,
-        #  shuffle=False,
-        start=0,
-        end=-1,
-        device=0):
+    dataset="rgb",
+    db=None,
+    ent_num=10,
+    #  limit=30,
+    pruning=30,
+    #  num=-1,
+    #  shuffle=False,
+    start=0,
+    end=-1,
+    device=0,
+):
     # from utils.llm_env import OllamaEnv
     # create_dir(f'./cache/{dataset}')
     # assert end <= num
@@ -97,9 +105,9 @@ def graphrag(
     # else:
     #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
 
-    log_file = f'./cache/{dataset}_refine_ent{ent_num}_pruning{pruning}.json'
+    log_file = f"./cache/{dataset}_refine_ent{ent_num}_pruning{pruning}.json"
 
-    log_file += f'{start}-{end}'
+    log_file += f"{start}-{end}"
 
     # if shuffle:
     #     log_file += '_shuffle'
@@ -112,18 +120,20 @@ def graphrag(
         data = read_json(file_path=log_file)
         print(f"load from {log_file}")
 
-    proccessed_question = set([item['question'] for item in data])
+    proccessed_question = set([item["question"] for item in data])
     print(f"already process {len(proccessed_question)} question")
 
-    if dataset == 'rgb':
+    if dataset == "rgb":
         questions, answers = get_rgb_questions_answer()
-    elif dataset == 'rgb2':
+    elif dataset == "rgb2":
         questions, answers = get_rgb_questions_answer()
-    elif dataset == 'tqa':
+    elif dataset == "tqa":
         from data.tqa_info import get_tqa_train_instances
+
         questions, answers, _ = get_tqa_train_instances()
-    elif dataset == 'dep':
+    elif dataset == "dep":
         from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+
         questions, answers, _ = get_tqa_2wiki_train_instances()
     elif dataset == "multihop":
         questions, answers = get_multihop_infer_questions_answer()
@@ -151,47 +161,58 @@ def graphrag(
     questions = questions[start:end]
     answers = answers[start:end]
 
-    entities_db: EntitiesDB = EntitiesDB(db_name=f'{dataset}_entities',
-                                         entities=graph_db.entities,
-                                         device=device,
-                                         step=200,
-                                         overwrite=False)
+    entities_db: EntitiesDB = EntitiesDB(
+        db_name=f"{dataset}_entities",
+        entities=graph_db.entities,
+        device=device,
+        step=200,
+        overwrite=False,
+    )
 
-    prunner = Pruning(model='BAAI/bge-large-en-v1.5',
-                      device=device,
-                      batch_size=10,
-                      embed_model=entities_db.embed_model,
-                      step=200)
+    prunner = Pruning(
+        model="BAAI/bge-large-en-v1.5",
+        device=device,
+        batch_size=10,
+        embed_model=entities_db.embed_model,
+        step=200,
+    )
 
     for i, (question, answer) in enumerate(
-            tqdm(zip(questions, answers), total=len(questions))):
+        tqdm(zip(questions, answers), total=len(questions))
+    ):
         if question in proccessed_question:
             continue
         proccessed_question.add(question)
-        knowledge_sequences = retrieve(question,
-                                       graph_db,
-                                       entities_db,
-                                       prunner=prunner,
-                                       entnum=ent_num,
-                                       limit=100000,
-                                       pruning=pruning)
+        knowledge_sequences = retrieve(
+            question,
+            graph_db,
+            entities_db,
+            prunner=prunner,
+            entnum=ent_num,
+            limit=100000,
+            pruning=pruning,
+        )
 
-        knowledge_sequences = [[seq + '\n' for seq in kg_seqs]
-                               for kg_seqs in knowledge_sequences]
+        knowledge_sequences = [
+            [seq + "\n" for seq in kg_seqs] for kg_seqs in knowledge_sequences
+        ]
 
         for kg_idx, kg_seqs in enumerate(knowledge_sequences):
-            print(f'kg {kg_idx} has {len(kg_seqs)} seqs')
+            print(f"kg {kg_idx} has {len(kg_seqs)} seqs")
 
-        knowledge_sequences_str = ''.join(
-            [''.join(kg_seqs) for kg_seqs in knowledge_sequences])
+        knowledge_sequences_str = "".join(
+            ["".join(kg_seqs) for kg_seqs in knowledge_sequences]
+        )
 
-        data.append({
-            "id": i,
-            "context": knowledge_sequences,
-            "context_str": knowledge_sequences_str,
-            "question": question,
-            "answer": answer,
-        })
+        data.append(
+            {
+                "id": i,
+                "context": knowledge_sequences,
+                "context_str": knowledge_sequences_str,
+                "question": question,
+                "answer": answer,
+            }
+        )
         save_to_json(file_path=save_log_file, data=data)
     return data
 
@@ -202,14 +223,13 @@ if __name__ == "__main__":
     parser.add_argument("--db", type=str, default=None)
     parser.add_argument("--num", type=int, default=-1)
     parser.add_argument("--shuffle", action="store_true")
-    parser.add_argument("--ent",
-                        type=int,
-                        default=10,
-                        help="number of entities")
-    parser.add_argument("--limit",
-                        type=int,
-                        default=1000000,
-                        help='number of triples retrieved for each entity')
+    parser.add_argument("--ent", type=int, default=10, help="number of entities")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=1000000,
+        help="number of triples retrieved for each entity",
+    )
 
     parser.add_argument("--pruning", type=int, default=-1)
 
@@ -233,7 +253,7 @@ if __name__ == "__main__":
 
     print(args)
 
-    device = f'cuda:{args.device}' if args.device >= 0 else "cpu"
+    device = f"cuda:{args.device}" if args.device >= 0 else "cpu"
 
     graphrag(
         dataset=args.dataset,
@@ -245,4 +265,5 @@ if __name__ == "__main__":
         #  shuffle=args.shuffle,
         start=args.start,
         end=args.end,
-        device=device)
+        device=device,
+    )

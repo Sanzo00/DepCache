@@ -61,7 +61,7 @@ files:
       lazyQuotes: false
     schema:
       type: edge
-      edge: 
+      edge:
         name: relationship  # 为边指定一个名称
         # srcVid:
         #   type: string  # 对应'src_id'列

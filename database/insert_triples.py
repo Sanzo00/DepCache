@@ -1,8 +1,10 @@
-import time
 import argparse
-from database.nebulagraph import NebulaDB
+
 # import json
 import multiprocessing
+import time
+
+from database.nebulagraph import NebulaDB
 from utils.base import read_json
 
 # import os
@@ -33,12 +35,12 @@ def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
     for i, triplet in enumerate(triplets):
         if i and i % 10000 == 0 and verbose:
             print(
-                f'processor {pid} insert {i}/{len(triplets)} triplets, cost {time.time() - start_time : .3f}s.'
+                f"processor {pid} insert {i}/{len(triplets)} triplets, cost {time.time() - start_time : .3f}s."
             )
         graph_db.upsert_triplet(triplet)
     end_time = time.time()
     print(
-        f'pid {pid} insert {len(triplets)} triplets cost {end_time - start_time : .3f}s.'
+        f"pid {pid} insert {len(triplets)} triplets cost {end_time - start_time : .3f}s."
     )
 
 
@@ -51,7 +53,7 @@ def parallel_insert(triplets, db_name, nproc=5, reuse=False):
     step = (n_triplets + nproc - 1) // nproc
 
     print(n_triplets, db_name, nproc, step)
-    print(f'\ninsert {n_triplets} triplets in {db_name}, nproc={nproc}')
+    print(f"\ninsert {n_triplets} triplets in {db_name}, nproc={nproc}")
 
     nebula_db = NebulaDB(db_name)
     if not reuse:
@@ -60,14 +62,16 @@ def parallel_insert(triplets, db_name, nproc=5, reuse=False):
     for i in range(nproc):
         start = i * step
         end = min(start + step, n_triplets)
-        print(f'pid {i} take {start}-{end}')
-        p = multiprocessing.Process(target=insert_triple,
-                                    args=(
-                                        i,
-                                        triplets[start:end],
-                                        nebula_db,
-                                        True,
-                                    ))
+        print(f"pid {i} take {start}-{end}")
+        p = multiprocessing.Process(
+            target=insert_triple,
+            args=(
+                i,
+                triplets[start:end],
+                nebula_db,
+                True,
+            ),
+        )
         processes.append(p)
         p.start()
 
@@ -75,27 +79,24 @@ def parallel_insert(triplets, db_name, nproc=5, reuse=False):
         p.join()
     end_time = time.time()
 
-    print(f'insert_triple_parallel cost {end_time - start_time:.3f}')
+    print(f"insert_triple_parallel cost {end_time - start_time:.3f}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--db',
-                        type=str,
-                        default=None,
-                        help='database name, e.g. test.')
-    parser.add_argument('--reuse', action='store_true', help="reuse database")
-    parser.add_argument('--data',
-                        type=str,
-                        required=True,
-                        help='dataset name.')
     parser.add_argument(
-        '--proc',
+        "--db", type=str, default=None, help="database name, e.g. test."
+    )
+    parser.add_argument("--reuse", action="store_true", help="reuse database")
+    parser.add_argument("--data", type=str, required=True, help="dataset name.")
+    parser.add_argument(
+        "--proc",
         type=int,
         # required=True,
         default=10,
-        help='processor numbers, e.g. test.')
+        help="processor numbers, e.g. test.",
+    )
 
     args = parser.parse_args()
     if not args.db:
@@ -103,7 +104,7 @@ if __name__ == '__main__':
 
     print(args)
 
-    filename = f'/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json'
+    filename = f"/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json"
     loaded_triplets = read_json(filename)
     loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in loaded_triplets]
     loaded_triplets = list(set(loaded_triplets))
@@ -112,6 +113,6 @@ if __name__ == '__main__':
         assert len(triplet) == 3
         for x in triplet:
             assert len(x) > 0, triplet
-    print(f'load {len(loaded_triplets)} triplets from {filename}.')
+    print(f"load {len(loaded_triplets)} triplets from {filename}.")
 
     parallel_insert(loaded_triplets, args.db, args.proc, args.reuse)

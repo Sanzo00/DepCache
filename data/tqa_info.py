@@ -1,11 +1,12 @@
 # import argparse
 import json
 import os
-from utils import file_exist
-# from llama_index.core import Document
-from data.paths import RGB_DATAPATH, TQA_TRAIN_DATAPATH, TQA_TEST_DATAPATH
-from utils import read_json, save_to_json  # noqa
 import random
+
+# from llama_index.core import Document
+from data.paths import RGB_DATAPATH, TQA_TEST_DATAPATH, TQA_TRAIN_DATAPATH
+from utils import file_exist, read_json, save_to_json  # noqa
+
 # import numpy as np
 # from transformers import AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModel
 # import torch
@@ -33,14 +34,14 @@ def process_instance(tqa_instances):
     #     data_log = read_json(data_log_file)
     questions, answers, documents = [], [], []
     for item in tqa_instances:
-        questions.append(item['question'])
-        answers.append(item['answers'])
+        questions.append(item["question"])
+        answers.append(item["answers"])
         # documents.append([i['text'] for i in item['documents']][:2])
-        documents.append([i['text'] for i in item['documents']][:])
+        documents.append([i["text"] for i in item["documents"]][:])
 
-    print(f'load {len(questions)} questions.')
-    print(f'load {len(answers)} answers.')
-    print(f'load {len(documents)} documents.')
+    print(f"load {len(questions)} questions.")
+    print(f"load {len(answers)} answers.")
+    print(f"load {len(documents)} documents.")
 
     all_docs = sum([len(x) for x in documents])
     print([len(x) for x in documents])
@@ -92,11 +93,11 @@ def get_tqa_test_instances(num_samples: int = -1):
     return process_instance(tqa_instances)
 
 
-def get_rgb_docs_str(name='en'):
+def get_rgb_docs_str(name="en"):
     data_file = os.path.join(RGB_DATAPATH, f"{name}.json")
     assert file_exist(data_file), f"{data_file} not exist!"
     instances = []
-    with open(data_file, 'r') as f:
+    with open(data_file, "r") as f:
         for line in f:
             instances.append(json.loads(line))
 
@@ -104,13 +105,13 @@ def get_rgb_docs_str(name='en'):
     for instance in instances:
         # text_list += instance['positive']
         # text_list += instance['negative']
-        text_list += concat_strings_in_list(instance['positive'])
-        text_list += concat_strings_in_list(instance['negative'])
+        text_list += concat_strings_in_list(instance["positive"])
+        text_list += concat_strings_in_list(instance["negative"])
 
     alpha_count = sum([len(x) for x in text_list])
-    word_count = sum([len(x.split(' ')) for x in text_list])
+    word_count = sum([len(x.split(" ")) for x in text_list])
     print(
-        f'{name} text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}'
+        f"{name} text_list: {len(text_list)}, alpha: {alpha_count}, word_count: {word_count}"
     )
 
     return text_list
@@ -123,7 +124,7 @@ def concat_strings_in_list(input_list):
     if all(isinstance(item, str) for item in input_list):
         return input_list
     elif all(isinstance(item, list) for item in input_list):
-        result = [' '.join(sublist) for sublist in input_list]
+        result = [" ".join(sublist) for sublist in input_list]
         return result
     else:
         raise ValueError(
@@ -138,20 +139,20 @@ def get_rgb_questions_answer():
     # read rgb data
     questions = []
     answers = []
-    with open(rgb_data_path, 'r', encoding='utf-8') as f:
+    with open(rgb_data_path, "r", encoding="utf-8") as f:
         for line in f:
             # print(json.loads(line).keys())
-            questions.append(json.loads(line)['query'])
-            answers.append(json.loads(line)['answer'])
+            questions.append(json.loads(line)["query"])
+            answers.append(json.loads(line)["answer"])
     return questions, answers
 
 
-def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
+def get_rgb_info(*args, data_file="/home/hdd/dataset/kg-data/rgb/en.json"):
     print(data_file)
     assert file_exist(data_file), f"{data_file} not exist!"
     results = {arg: [] for arg in args}
 
-    with open(data_file, 'r') as f:
+    with open(data_file, "r") as f:
         for line in f:
             line_data = json.loads(line)
             for arg in args:
@@ -160,7 +161,7 @@ def get_rgb_info(*args, data_file='/home/hdd/dataset/kg-data/rgb/en.json'):
     return [results[arg] for arg in args]
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     # questions, answers, documents, ids = get_tqa_train_instances()
     # tqa train has 78785 item

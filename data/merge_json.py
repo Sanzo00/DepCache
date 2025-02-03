@@ -1,21 +1,21 @@
-import os
 import json
+import os
 
 
 def merge_json_files(directory, output_file):
     merged_data = {}
 
     for filename in os.listdir(directory):
-        if filename.endswith('.json'):
+        if filename.endswith(".json"):
             file_path = os.path.join(directory, filename)
-            with open(file_path, 'r', encoding='utf-8') as file:
+            with open(file_path, "r", encoding="utf-8") as file:
                 try:
                     data = json.load(file)
                     merged_data.update(data)
                 except json.JSONDecodeError:
                     print(f"错误: {filename} 不是有效的JSON文件")
 
-    with open(output_file, 'w', encoding='utf-8') as file:
+    with open(output_file, "w", encoding="utf-8") as file:
         json.dump(merged_data, file, ensure_ascii=False, indent=2)
 
     print(f"merged json data save to {output_file}")
@@ -29,32 +29,33 @@ def escape_str(value: str) -> str:
 
     patterns = {
         '"': " ",
-        '{': "",
-        '}': "",
+        "{": "",
+        "}": "",
     }
     for pattern in patterns:
         if pattern in value:
             value = value.replace(pattern, patterns[pattern])
     if value[0] == " " or value[-1] == " ":
         value = value.strip()
-    value = ' '.join(value.split())
+    value = " ".join(value.split())
     return value
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     import argparse
 
     parser = argparse.ArgumentParser(
-        description=
-        "Process some entities and triplets for knowledge extraction.")
+        description="Process some entities and triplets for knowledge extraction."
+    )
 
-    parser.add_argument('--data', type=str, default='rgb', help='dataset')
+    parser.add_argument("--data", type=str, default="rgb", help="dataset")
 
     args = parser.parse_args()
 
-    merged_data = merge_json_files(f'./logs/{args.data}',
-                                   f'./triplets/{args.data}_merged.json')
+    merged_data = merge_json_files(
+        f"./logs/{args.data}", f"./triplets/{args.data}_merged.json"
+    )
 
     triplets = []
     for i in range(len(merged_data)):
@@ -62,8 +63,10 @@ if __name__ == '__main__':
         # assert f"doc_{i}_text" in merged_data
         # assert f"doc_{i}_entity" in merged_data
         # assert f"doc_{i}_triplet" in merged_data
-        if f'doc_{i}_triplet' not in merged_data or not merged_data[
-                f"doc_{i}_triplet"][0]:
+        if (
+            f"doc_{i}_triplet" not in merged_data
+            or not merged_data[f"doc_{i}_triplet"][0]
+        ):
             continue
 
         assert len(merged_data[f"doc_{i}_triplet"]) == 1
@@ -73,7 +76,8 @@ if __name__ == '__main__':
                 print(triplet)
 
         triplets += [
-            triplet for triplet in merged_data[f"doc_{i}_triplet"][0]
+            triplet
+            for triplet in merged_data[f"doc_{i}_triplet"][0]
             if len(triplet) == 3
         ]
 
@@ -87,12 +91,11 @@ if __name__ == '__main__':
         triplet = tuple(escape_str(x) for x in triplet)
         triplet = tuple(x.capitalize() for x in triplet)
 
-        if any(elem.lower() in ['', 'null', 'none', "", "unknown"]
-               for elem in triplet):
+        if any(elem.lower() in ["", "null", "none", "", "unknown"] for elem in triplet):
             # if any(elem in [True, False, 'True', 'False'] for elem in triplet):
             # print('filter (null and none) triplet:', triplet)
             continue
-        if any(elem.lower().startswith('unknown') for elem in triplet):
+        if any(elem.lower().startswith("unknown") for elem in triplet):
             # print(triplet)
             continue
         x, y, z = triplet
@@ -112,7 +115,7 @@ if __name__ == '__main__':
     entities = set(l_entities + r_entities)
     print(f"entities {len(entities)}, triplets {len(triplets)}")
 
-    save_json_path = f'./triplets/{args.data}_triplets.json'
-    with open(save_json_path, 'w', encoding='utf-8') as file:
+    save_json_path = f"./triplets/{args.data}_triplets.json"
+    with open(save_json_path, "w", encoding="utf-8") as file:
         json.dump(triplets, file, ensure_ascii=False, indent=2)
     print(f"save triplets to {save_json_path}")

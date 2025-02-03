@@ -1,29 +1,32 @@
-import logging
-import sys
-
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from utils.llm_env import OpenAIEnv, OllamaEnv
 import argparse
-import os
 import json
-import time
+import logging
+import os
 import random
+import sys
+import time
+from typing import List
 
 # import QueryBundle
 from llama_index.core.indices.query.schema import QueryBundle
-# import NodeWithScore
-from llama_index.core.schema import NodeWithScore
-
-from typing import List
-
-from utils.base import file_exist, create_dir
 
 # from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever, BaseRetriever
+from llama_index.core.retrievers import (
+    BaseRetriever,
+    KnowledgeGraphRAGRetriever,
+    VectorIndexRetriever,
+)
+
+# import NodeWithScore
+from llama_index.core.schema import NodeWithScore
 from llama_index.core.utils import print_text
+
 from data.rgb_info import checkanswer
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+from utils.base import create_dir, file_exist
+from utils.llm_env import OllamaEnv, OpenAIEnv
 
 # create response synthesizer
 # from llama_index.core import get_response_synthesizer
@@ -38,7 +41,7 @@ home_dir = os.path.expanduser("~")
 def get_accuracy(results):
     tt = 0
     for i in results:
-        label = i['label']
+        label = i["label"]
         if 0 not in label and 1 in label:
             tt += 1
     return tt / len(results)
@@ -55,8 +58,8 @@ def rag_query(llm_env, question, query_engine, engine_name, verbose=False):
         llm_env.print_token_info()
 
     if verbose:
-        print_text(f'\nquestion: {question} ({engine_name})\n', color='yellow')
-        print_text(f'response: {answer}', color='yellow')
+        print_text(f"\nquestion: {question} ({engine_name})\n", color="yellow")
+        print_text(f"response: {answer}", color="yellow")
         print()
 
     return answer.response
@@ -69,66 +72,63 @@ def rgb_test(query_engine, engine_name, num):
 
     # read rgb data
     instances = []
-    with open(rgb_data_path, 'r') as f:
+    with open(rgb_data_path, "r") as f:
         for line in f:
             instances.append(json.loads(line))
 
     random.seed(2000)
     instances = random.sample(instances, num)
     # print([data['id'] for data in instances])
-    print(f'instances: {len(instances)}')
+    print(f"instances: {len(instances)}")
 
-    all_query = [instance['query'] for instance in instances]
-    print(f'all_query: {len(all_query)}')
+    all_query = [instance["query"] for instance in instances]
+    print(f"all_query: {len(all_query)}")
 
     results = []
     # run_time only counts the time spent by query_engine
     run_time = 0
     for instance in instances:
-        id, query, answer = instance['id'], instance['query'], instance[
-            'answer']
+        id, query, answer = instance["id"], instance["query"], instance["answer"]
         # k = str(id) + engine_name
 
         try:
-            print_text(f'start processing query_{id}: {query}\n',
-                       color='yellow')
+            print_text(f"start processing query_{id}: {query}\n", color="yellow")
             query_time = -time.time()
-            prediction = rag_query(llm_env,
-                                   query,
-                                   query_engine,
-                                   engine_name,
-                                   verbose=True)
+            prediction = rag_query(
+                llm_env, query, query_engine, engine_name, verbose=True
+            )
             query_time += time.time()
             run_time += query_time
 
             print_text(
-                f'query: {id}, query_time: {query_time}, run_time: {run_time}',
-                color='red')
+                f"query: {id}, query_time: {query_time}, run_time: {run_time}",
+                color="red",
+            )
 
             label = checkanswer(prediction, answer)
 
             print_text(
-                f'\nquestion_{id}: {query}\n\nprediction_{id}: {prediction}\n\nanswer_{id}: {answer}\n\nlabel_{id}: {label}\n',
-                color='yellow')
+                f"\nquestion_{id}: {query}\n\nprediction_{id}: {prediction}\n\nanswer_{id}: {answer}\n\nlabel_{id}: {label}\n",
+                color="yellow",
+            )
 
             newinstance = {
-                'id': instance['id'],
-                'type': engine_name,
-                'query': query,
-                'answer': answer,
-                'label': label,
-                'prediction': prediction,
+                "id": instance["id"],
+                "type": engine_name,
+                "query": query,
+                "answer": answer,
+                "label": label,
+                "prediction": prediction,
             }
             results.append(newinstance)
 
         except Exception as e:
-            print_text(f"Query Error: id {id}, query {query}, error {e}\n",
-                       color='red')
+            print_text(f"Query Error: id {id}, query {query}, error {e}\n", color="red")
             continue
 
     acc = get_accuracy(results)
-    print(f'{engine_name}, accuracy: {acc:.2%}')
-    print(f'{engine_name}, run_time: {run_time:.2f}s')
+    print(f"{engine_name}, accuracy: {acc:.2%}")
+    print(f"{engine_name}, run_time: {run_time:.2f}s")
 
 
 def get_vector_query_engine(db, dim):
@@ -149,7 +149,7 @@ def get_kg_query_engine(llm_env, db):
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -168,7 +168,7 @@ def get_vector_kg_query_engine(llm_env, db, dim):
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -182,11 +182,11 @@ def get_vector_kg_query_engine(llm_env, db, dim):
     vector_index = milvus_db.get_vector_index()
     vector_retriever = VectorIndexRetriever(index=vector_index)
 
-    custom_retriever = CustomRetriever(vector_retriever,
-                                       graph_rag_retriever,
-                                       mode='OR')
+    custom_retriever = CustomRetriever(vector_retriever, graph_rag_retriever, mode="OR")
 
-    custom_query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
+    custom_query_engine = RetrieverQueryEngine(
+        retriever=custom_retriever,
+    )
 
     return custom_query_engine
 
@@ -194,10 +194,12 @@ def get_vector_kg_query_engine(llm_env, db, dim):
 class CustomRetriever(BaseRetriever):
     """Custom retriever that performs both Vector search and Knowledge Graph search"""
 
-    def __init__(self,
-                 vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KnowledgeGraphRAGRetriever,
-                 mode: str = "OR") -> None:
+    def __init__(
+        self,
+        vector_retriever: VectorIndexRetriever,
+        kg_retriever: KnowledgeGraphRAGRetriever,
+        mode: str = "OR",
+    ) -> None:
         """Init params."""
 
         self._vector_retriever = vector_retriever
@@ -225,7 +227,7 @@ class CustomRetriever(BaseRetriever):
 
         ret_ids = retrieve_ids
 
-        print('custom retrieve ids: ')
+        print("custom retrieve ids: ")
         for id in ret_ids:
             print(id)
 
@@ -233,59 +235,59 @@ class CustomRetriever(BaseRetriever):
         return retrieve_nodes
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        '--llm',
-        default='llama3:8b',
+        "--llm",
+        default="llama3:8b",
         type=str,
-        help='llm, e.g. (llama2:7b, llama3:8b...)',
+        help="llm, e.g. (llama2:7b, llama3:8b...)",
     )
 
-    parser.add_argument('--db', type=str, required=True, help='database name')
-    parser.add_argument('--log_path',
-                        type=str,
-                        default=None,
-                        help='log file path')
-    parser.add_argument('--mode',
-                        type=str,
-                        required=True,
-                        help='vector, kg, or vector_kg')
+    parser.add_argument("--db", type=str, required=True, help="database name")
+    parser.add_argument("--log_path", type=str, default=None, help="log file path")
+    parser.add_argument(
+        "--mode", type=str, required=True, help="vector, kg, or vector_kg"
+    )
 
     args = parser.parse_args()
     print(args)
 
     logging.basicConfig(stream=sys.stdout, level=logging.INFO)
 
-    if args.llm == 'chatgpt':
+    if args.llm == "chatgpt":
         llm_env = OpenAIEnv()
     else:
         llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200, port=11435)
 
     # question = "Tell me about Lebron James?"
-    log_dir = args.log_path if args.log_path else os.path.join(
-        home_dir, 'rag-cache/experiment/exp1-motivation/log')
+    log_dir = (
+        args.log_path
+        if args.log_path
+        else os.path.join(home_dir, "rag-cache/experiment/exp1-motivation/log")
+    )
     create_dir(log_dir)
 
     log_filename = os.path.join(
-        log_dir, f'baseline-{args.mode}-{args.llm}-{args.db}.log')
+        log_dir, f"baseline-{args.mode}-{args.llm}-{args.db}.log"
+    )
 
     # print(args.log_path)
     # print(log_filename)
     # exit(0)
 
     if args.log_path:
-        savedStdout = sys.stdout  #保存标准输出流
-        file = open(log_filename, 'w')
-        sys.stdout = file  #标准输出重定向至文件
+        savedStdout = sys.stdout  # 保存标准输出流
+        file = open(log_filename, "w")
+        sys.stdout = file  # 标准输出重定向至文件
 
-    if args.mode == 'vector':
+    if args.mode == "vector":
         vec_query_engine = get_vector_query_engine(args.db, llm_env.dim)
         # rag_query(llm_env, question, vec_query_engine, 'vector_engine')
 
         rgb_test(vec_query_engine, "vector_engine")
 
-    elif args.mode == 'kg':
+    elif args.mode == "kg":
         kg_query_engine = get_kg_query_engine(llm_env, args.db)
         # question = ["How much did Avatar: The Way of Water earn in its debut weekend at U.S.?", "When is the final of the 2022 FIFA World Cup?"]
 
@@ -293,11 +295,12 @@ if __name__ == '__main__':
         #     rag_query(llm_env, q, kg_query_engine, 'kg_engine')
 
         rgb_test(kg_query_engine, "kg_engine", num=20)
-    elif args.mode == 'vector_kg':
+    elif args.mode == "vector_kg":
         vector_kg_query_engine = get_vector_kg_query_engine(
-            llm_env, args.db, llm_env.dim)
+            llm_env, args.db, llm_env.dim
+        )
         rgb_test(vector_kg_query_engine, "vector_kg_engine", 20)
 
     if args.log_path:
         file.close()
-        sys.stdout = savedStdout  #标准输出重定向至文件
+        sys.stdout = savedStdout  # 标准输出重定向至文件

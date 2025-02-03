@@ -1,14 +1,16 @@
 import json
-import numpy as np
-from utils.llm_env import EmbeddingEnv
 import random
+
+import numpy as np
+
+from utils.llm_env import EmbeddingEnv
 
 embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
 
 
 def get_querylist(file_path):
     instances = []
-    with open(file_path, 'r') as f:
+    with open(file_path, "r") as f:
         for line in f:
             instances.append(json.loads(line))
 
@@ -16,7 +18,7 @@ def get_querylist(file_path):
     query_list = []  # 用于保持查询的顺序
 
     for instance in instances:
-        query = instance['query']
+        query = instance["query"]
         if query not in seen_queries:  # 检查查询是否已经在列表中
             seen_queries.add(query)  # 标记此查询已处理
             query_list.append(query)
@@ -71,7 +73,7 @@ def calculate_similarity_matrix(query_set):
 
 
 def save_similarity_matrix_txt(matrix, file_path):
-    np.savetxt(file_path, matrix, fmt='%0.6f')
+    np.savetxt(file_path, matrix, fmt="%0.6f")
 
 
 def generate_new_quesiton(question, llm):
@@ -82,7 +84,8 @@ def generate_new_quesiton(question, llm):
         "Similar Questions:\n"
         "How does consuming apples affect your health?"
         "\n---------------------\n"
-        "This is my original question:{question}\n")
+        "This is my original question:{question}\n"
+    )
 
     # origin = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
     prompt = prompt_template.format(question=question)
@@ -110,7 +113,7 @@ def extract_question(answer_text):
 
 def load_json_objects(file_path):
     data = []
-    with open(file_path, 'r') as f:
+    with open(file_path, "r") as f:
         for line in f:
             try:
                 data.append(json.loads(line))
@@ -120,10 +123,10 @@ def load_json_objects(file_path):
 
 
 def generate_to_dataset(query_list, ratio, file_path, new_file_path):
-    if (ratio >= 1):
+    if ratio >= 1:
         print("ratio must be range(0,1)")
         return
-    with open(file_path, 'r') as f:
+    with open(file_path, "r") as f:
         data = load_json_objects(file_path)
 
     length = len(query_list)
@@ -142,34 +145,34 @@ def generate_to_dataset(query_list, ratio, file_path, new_file_path):
             "query": similar_query,
             "answer": original_instance["answer"],
             "positive": original_instance["positive"],
-            "negative": original_instance["negative"]
+            "negative": original_instance["negative"],
         }
         new_data.append(new_instance)
 
     updated_data = data + new_data
 
     # 写入到一个新的JSON文件
-    with open(new_file_path, 'w') as f:
+    with open(new_file_path, "w") as f:
         json.dump(updated_data, f, indent=4)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     # query1 = "When is the premiere of 'Carole King & James Taylor: Just Call Out My Name'?"
     # query2 = "What is the release date for the 'Carole King & James Taylor: Just Call Out My Name' premiere?"
     # similarity_score = calculate_similarity(query1, query2)
     # print(f"The cosine similarity between the queries is: {similarity_score}")
-    file_path = '/home/hdd/dataset/kg-data/rgb/en.json'
-    new_file_path = '/home/hdd/dataset/kg-data/rgb/new_en.json'
+    file_path = "/home/hdd/dataset/kg-data/rgb/en.json"
+    new_file_path = "/home/hdd/dataset/kg-data/rgb/new_en.json"
     query_list = get_querylist(file_path)
 
     query_list = [
-        'How much did Avatar: The Way of Water earn in its debut weekend at U.S.?',
-        'When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?',
-        'What movie won the Oscar for Best Animated Film in 2023?',
-        'Who discovered asteroid 2022 YG?',
-        'Which team won the Peach Bowl 2022?',
-        'Which team won the 2023 Desert Hockey Classic?',
-        'What is the price of Microsoft 365 Basic per month?',
+        "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?",
+        "When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?",
+        "What movie won the Oscar for Best Animated Film in 2023?",
+        "Who discovered asteroid 2022 YG?",
+        "Which team won the Peach Bowl 2022?",
+        "Which team won the 2023 Desert Hockey Classic?",
+        "What is the price of Microsoft 365 Basic per month?",
     ]
 
     print(query_list)

@@ -1,42 +1,46 @@
-import json
 import argparse
-
-import torch
-# from torch.nn import functional as F
+import json
 
 # from tqdm import tqdm
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, TypedDict, Union  # noqa
 
+import torch
+from transformers import AutoModelForCausalLM  # PreTrainedModel,
+from transformers import (
+    AutoConfig,
+    AutoTokenizer,
+    GenerationConfig,
+    PreTrainedTokenizer,
+    set_seed,
+)
 from transformers.cache_utils import DynamicCache
 from transformers.modeling_outputs import CausalLMOutputWithPast
-from transformers.models.llama.modeling_llama import LlamaRotaryEmbedding, LlamaConfig, LlamaForCausalLM
+from transformers.models.llama.modeling_llama import (
+    LlamaConfig,
+    LlamaForCausalLM,
+    LlamaRotaryEmbedding,
+)
 
-from transformers import (
-    AutoTokenizer,
-    PreTrainedTokenizer,
-    AutoModelForCausalLM,
-    #   PreTrainedModel,
-    GenerationConfig,
-    set_seed,
-    AutoConfig)
+# from torch.nn import functional as F
 
-SFTDataInstanceInputs = TypedDict("SFTDataInstanceInputs", {
-    "input_ids": List[int],
-    "labels": List[int]
-})
+
+SFTDataInstanceInputs = TypedDict(
+    "SFTDataInstanceInputs", {"input_ids": List[int], "labels": List[int]}
+)
 
 SFTDataInstance = TypedDict(
-    "SFTDataInstance", {
+    "SFTDataInstance",
+    {
         "prompt": str,
         "answers": List[str],
         "generated": str,
-        "inputs": SFTDataInstanceInputs
-    })
+        "inputs": SFTDataInstanceInputs,
+    },
+)
 
 
-def pkv_to_device(pkv: DynamicCache, device: Union[torch.device,
-                                                   str]) -> DynamicCache:
+def pkv_to_device(pkv: DynamicCache, device: Union[torch.device, str]) -> DynamicCache:
     for i in range(0, len(pkv.key_cache)):
         pkv.key_cache[i] = pkv.key_cache[i].to(device=device)
         pkv.value_cache[i] = pkv.value_cache[i].to(device=device)
@@ -48,8 +52,8 @@ def rotate_half(x):
     transformers.models.llama.modeling_llama.rotate_half
     Rotates half the hidden dims of the input.
     """
-    x1 = x[..., :x.shape[-1] // 2]
-    x2 = x[..., x.shape[-1] // 2:]
+    x1 = x[..., : x.shape[-1] // 2]
+    x2 = x[..., x.shape[-1] // 2 :]
     return torch.cat(tensors=(-x2, x1), dim=-1)
 
 
@@ -83,73 +87,85 @@ def apply_rotary_pos_emb(k, cos, sin, position_ids, unsqueeze_dim=1):
 
 
 def apply_pkv_rotary_position_embeddings(
-        pkv: DynamicCache, emb: LlamaRotaryEmbedding) -> DynamicCache:
+    pkv: DynamicCache, emb: LlamaRotaryEmbedding
+) -> DynamicCache:
     device = pkv.key_cache[0].device
     emb.to(device=device)
-    position_ids = torch.arange(start=0,
-                                end=pkv.key_cache[0].size(-2),
-                                dtype=torch.int64,
-                                device=device)
+    position_ids = torch.arange(
+        start=0, end=pkv.key_cache[0].size(-2), dtype=torch.int64, device=device
+    )
     position_ids = position_ids.unsqueeze(dim=0).repeat(
-        repeats=[pkv.key_cache[0].size(0), 1])
-    cos, sin = emb(x=pkv.key_cache[0].to(dtype=torch.float32),
-                   position_ids=position_ids)
+        repeats=[pkv.key_cache[0].size(0), 1]
+    )
+    cos, sin = emb(
+        x=pkv.key_cache[0].to(dtype=torch.float32), position_ids=position_ids
+    )
     for i in range(0, len(pkv.key_cache)):
         pkv.key_cache[i] = apply_rotary_pos_emb(
             k=pkv.key_cache[i].to(dtype=torch.float32),
             cos=cos,
             sin=sin,
-            position_ids=position_ids)
+            position_ids=position_ids,
+        )
     return pkv
 
 
 def apply_pkv_rerotary_position_embeddings(
-        pkv: DynamicCache, emb: LlamaRotaryEmbedding) -> DynamicCache:
+    pkv: DynamicCache, emb: LlamaRotaryEmbedding
+) -> DynamicCache:
     device = pkv.key_cache[0].device
     emb.to(device=device)
-    position_ids = torch.arange(start=0,
-                                end=pkv.key_cache[0].size(-2),
-                                dtype=torch.int64,
-                                device=device)
+    position_ids = torch.arange(
+        start=0, end=pkv.key_cache[0].size(-2), dtype=torch.int64, device=device
+    )
     position_ids = position_ids.unsqueeze(dim=0).repeat(
-        repeats=[pkv.key_cache[0].size(0), 1])
-    cos, sin = emb(x=pkv.key_cache[0].to(dtype=torch.float32),
-                   position_ids=position_ids)
+        repeats=[pkv.key_cache[0].size(0), 1]
+    )
+    cos, sin = emb(
+        x=pkv.key_cache[0].to(dtype=torch.float32), position_ids=position_ids
+    )
     for i in range(0, len(pkv.key_cache)):
         pkv.key_cache[i] = apply_rotary_pos_emb(
             k=pkv.key_cache[i].to(dtype=torch.float32),
             cos=cos,
             sin=-sin,
-            position_ids=position_ids)
+            position_ids=position_ids,
+        )
     return pkv
 
 
 def merge_and_rotary_past_key_values(
-        pkvs: List[DynamicCache], emb: LlamaRotaryEmbedding) -> DynamicCache:
+    pkvs: List[DynamicCache], emb: LlamaRotaryEmbedding
+) -> DynamicCache:
     cache = pkvs[0]
     for l_idx in range(0, len(cache)):
         cache.key_cache[l_idx] = torch.cat(
-            tensors=[cache.key_cache[l_idx]] +
-            [pkvs[b_idx].key_cache[l_idx] for b_idx in range(1, len(pkvs))],
-            dim=-2)
+            tensors=[cache.key_cache[l_idx]]
+            + [pkvs[b_idx].key_cache[l_idx] for b_idx in range(1, len(pkvs))],
+            dim=-2,
+        )
         cache.value_cache[l_idx] = torch.cat(
-            tensors=[cache.value_cache[l_idx]] +
-            [pkvs[b_idx].value_cache[l_idx] for b_idx in range(1, len(pkvs))],
-            dim=-2)
+            tensors=[cache.value_cache[l_idx]]
+            + [pkvs[b_idx].value_cache[l_idx] for b_idx in range(1, len(pkvs))],
+            dim=-2,
+        )
     cache = apply_pkv_rotary_position_embeddings(pkv=cache, emb=emb)
     return cache
 
 
 @torch.no_grad()
 def build_block_past_key_values(
-        prompt: str, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM,
-        emb: LlamaRotaryEmbedding) -> Tuple[List[DynamicCache], torch.Tensor]:
+    prompt: str,
+    tokenizer: PreTrainedTokenizer,
+    model: LlamaForCausalLM,
+    emb: LlamaRotaryEmbedding,
+) -> Tuple[List[DynamicCache], torch.Tensor]:
     blocks: List[str] = [
         "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference documents that may help you in answering the user's question.\n\n"
     ]
     print(prompt)
     assert prompt.startswith(blocks[0])
-    content = prompt[len(blocks[0]):]
+    content = prompt[len(blocks[0]) :]
 
     pos = content.find("<|eot_id|>") + len("<|eot_id|>")
     documents = content[:pos]
@@ -157,13 +173,14 @@ def build_block_past_key_values(
 
     pos = documents.find("\n- Title:")
     while pos != -1:
-        doc = documents[:pos + 1]
+        doc = documents[: pos + 1]
         blocks.append(doc)
-        documents = documents[pos + 1:]
+        documents = documents[pos + 1 :]
         pos = documents.find("\n- Title:")
     assert documents.startswith("- Title:") and documents.endswith(
-        "<|eot_id|>"), documents
-    blocks.append(documents[:-len("<|eot_id|>")])
+        "<|eot_id|>"
+    ), documents
+    blocks.append(documents[: -len("<|eot_id|>")])
     instruction_ans_response = "<|eot_id|>" + instruction_ans_response
 
     assert instruction_ans_response.startswith(
@@ -178,44 +195,54 @@ def build_block_past_key_values(
         block_input_ids = torch.tensor(
             data=[tokenizer.encode(block, add_special_tokens=False)],
             dtype=torch.int64,
-            device=model.device)
+            device=model.device,
+        )
         if b_idx == 0:
             input_ids = block_input_ids
         else:
             input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
 
-        output: CausalLMOutputWithPast = model(input_ids=block_input_ids,
-                                               use_cache=True,
-                                               past_key_values=DynamicCache(),
-                                               return_dict=True)
+        output: CausalLMOutputWithPast = model(
+            input_ids=block_input_ids,
+            use_cache=True,
+            past_key_values=DynamicCache(),
+            return_dict=True,
+        )
         pkv = apply_pkv_rerotary_position_embeddings(
-            pkv=output.past_key_values, emb=emb)
+            pkv=output.past_key_values, emb=emb
+        )
         caches.append(pkv)
-    response_input_ids = torch.tensor(data=[
-        tokenizer.encode(instruction_ans_response, add_special_tokens=False)
-    ],
-                                      dtype=torch.int64,
-                                      device=model.device)
+    response_input_ids = torch.tensor(
+        data=[tokenizer.encode(instruction_ans_response, add_special_tokens=False)],
+        dtype=torch.int64,
+        device=model.device,
+    )
     input_ids = torch.cat(tensors=[input_ids, response_input_ids], dim=-1)
     return caches, input_ids
 
 
 @torch.no_grad()
-def block_generate(prompt: str, generation_config: GenerationConfig,
-                   model: LlamaForCausalLM, emb: LlamaRotaryEmbedding,
-                   tokenizer: PreTrainedTokenizer) -> str:
+def block_generate(
+    prompt: str,
+    generation_config: GenerationConfig,
+    model: LlamaForCausalLM,
+    emb: LlamaRotaryEmbedding,
+    tokenizer: PreTrainedTokenizer,
+) -> str:
     past_key_values, input_ids = build_block_past_key_values(
-        prompt=prompt, tokenizer=tokenizer, model=model, emb=emb)
-    past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values,
-                                                       emb=emb)
+        prompt=prompt, tokenizer=tokenizer, model=model, emb=emb
+    )
+    past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values, emb=emb)
     input_length = input_ids.size(-1)
 
-    outputs = model.generate(input_ids=input_ids,
-                             generation_config=generation_config,
-                             past_key_values=past_key_values,
-                             use_cache=True,
-                             eos_token_id=[tokenizer.eos_token_id],
-                             tokenizer=tokenizer)
+    outputs = model.generate(
+        input_ids=input_ids,
+        generation_config=generation_config,
+        past_key_values=past_key_values,
+        use_cache=True,
+        eos_token_id=[tokenizer.eos_token_id],
+        tokenizer=tokenizer,
+    )
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
@@ -229,7 +256,7 @@ def parse_args() -> Args:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str)
     parser.add_argument("--input_file", type=str)
-    parser.add_argument('--device', type=int, default=0)
+    parser.add_argument("--device", type=int, default=0)
     args = parser.parse_args()
     torch.cuda.set_device(args.device)
     return Args(model_name=args.model_name, input_file=args.input_file)
@@ -239,7 +266,7 @@ def main():
     args = parse_args()
     set_seed(seed=42)
 
-    with open(args.input_file, "r", encoding='utf-8') as f:
+    with open(args.input_file, "r", encoding="utf-8") as f:
         dataset: List[SFTDataInstance] = [json.loads(i) for i in f]
 
     model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
@@ -247,45 +274,50 @@ def main():
         torch_dtype=torch.bfloat16,
         # device_map="cuda:1",
         # attn_implementation="flash_attention_2"
-        attn_implementation="sdpa").cuda()
+        attn_implementation="sdpa",
+    ).cuda()
     config: LlamaConfig = AutoConfig.from_pretrained(
-        pretrained_model_name_or_path=args.model_name)
+        pretrained_model_name_or_path=args.model_name
+    )
     emb: LlamaRotaryEmbedding = LlamaRotaryEmbedding(
         dim=config.hidden_size // config.num_attention_heads,
         max_position_embeddings=config.max_position_embeddings,
-        base=config.rope_theta).to(device=model.device, dtype=torch.float32)
+        base=config.rope_theta,
+    ).to(device=model.device, dtype=torch.float32)
     model.eval()
     emb.eval()
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=args.model_name, use_fast=False)
+        pretrained_model_name_or_path=args.model_name, use_fast=False
+    )
 
-    generation_config = GenerationConfig(do_sample=False,
-                                         temperature=1.0,
-                                         repetition_penalty=1.0,
-                                         num_beams=1,
-                                         eos_token_id=tokenizer.eos_token_id,
-                                         max_new_tokens=50,
-                                         stop_strings=[
-                                             '<|im_end|>', "<|eot_id|>",
-                                             "<|end_of_text|>", "<|endoftext|>"
-                                         ])
+    generation_config = GenerationConfig(
+        do_sample=False,
+        temperature=1.0,
+        repetition_penalty=1.0,
+        num_beams=1,
+        eos_token_id=tokenizer.eos_token_id,
+        max_new_tokens=50,
+        stop_strings=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+    )
 
     for i in dataset:
-        generated = block_generate(prompt=i["prompt"],
-                                   generation_config=generation_config,
-                                   model=model,
-                                   emb=emb,
-                                   tokenizer=tokenizer)
+        generated = block_generate(
+            prompt=i["prompt"],
+            generation_config=generation_config,
+            model=model,
+            emb=emb,
+            tokenizer=tokenizer,
+        )
         print("Prompt:")
         print(i["prompt"])
         print("Generated: ")
         print(generated)
         print("Answer: ")
-        print(i['answers'])
+        print(i["answers"])
         input()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
     # from transformers.training_args import TrainingArguments

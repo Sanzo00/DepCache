@@ -19,7 +19,7 @@ run_cache() {
 # run_cache "llama2:70b" "vector_kg" "4" 1.0
 # run_cache "llama2:70b" "vector_kg" "5" 1.0
 
-run_baseline "gemma:7b-instruct" "vector_kg" "1" rgb_llama2_70b 
+run_baseline "gemma:7b-instruct" "vector_kg" "1" rgb_llama2_70b
 run_cache "gemma:7b-instruct" "vector_kg" "1" 1.0 rgb_llama2_70b
 
 run_baseline "gemma:7b-instruct" "vector_kg" "1" kelm_1m
@@ -32,7 +32,7 @@ run_cache "gemma:7b-instruct" "vector_kg" "1" 1.0 kelm_2m
 # run_cache "gemma:7b-instruct" "vector_kg" "1" 1.0 kelm_5m
 
 
-run_baseline "llama2:13b" "vector_kg" "1" rgb_llama2_70b 
+run_baseline "llama2:13b" "vector_kg" "1" rgb_llama2_70b
 run_cache "llama2:13b" "vector_kg" "1" 1.0 rgb_llama2_70b
 
 run_baseline "llama2:13b" "vector_kg" "1" kelm_1m
@@ -44,27 +44,27 @@ run_cache "llama2:13b" "vector_kg" "1" 1.0 kelm_2m
 
 
 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m 
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m
 
 
-# run_baseline "gemma:7b-instruct" "kg" "1" rgb_llama2_70b 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m 
+# run_baseline "gemma:7b-instruct" "kg" "1" rgb_llama2_70b
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m
 
 
-# run_baseline "gemma:7b-instruct" "kg" "1" rgb_llama2_70b 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m 
-# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m 
+# run_baseline "gemma:7b-instruct" "kg" "1" rgb_llama2_70b
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_1m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_2m
+# run_baseline "gemma:7b-instruct" "kg" "1" kelm_5m
 
 
-# run_baseline "llama2:13b" "kg" "1" rgb_llama2_70b 
-# run_baseline "llama2:13b" "kg" "1" kelm_1m 
-# run_baseline "llama2:13b" "kg" "1" kelm_2m 
-# run_baseline "llama2:13b" "kg" "1" kelm_5m 
+# run_baseline "llama2:13b" "kg" "1" rgb_llama2_70b
+# run_baseline "llama2:13b" "kg" "1" kelm_1m
+# run_baseline "llama2:13b" "kg" "1" kelm_2m
+# run_baseline "llama2:13b" "kg" "1" kelm_5m
 
 
 # 1m: 1441154

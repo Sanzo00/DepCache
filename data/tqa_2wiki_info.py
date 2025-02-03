@@ -1,20 +1,24 @@
 # import argparse
 import json
-# import os
-from utils import file_exist
+
+import numpy as np
+
 # from llama_index.core import Document
-from data.paths import RGB_DATAPATH, TQA_TRAIN_DATAPATH, TQA_TEST_DATAPATH  # noqa
-from utils import read_json, save_to_json  # noqa
+from data.paths import RGB_DATAPATH, TQA_TEST_DATAPATH, TQA_TRAIN_DATAPATH  # noqa
+
+# import os
+from utils import checkanswer, file_exist, get_accuracy, read_json, save_to_json  # noqa
+
 # import random
 
 
 def process_instance(tqa_instances):
     questions, answers, documents = [], [], []
     for item in tqa_instances:
-        questions.append(item['question'])
-        answers.append(item['answers'])
+        questions.append(item["question"])
+        answers.append(item["answers"])
         # documents.append([i['text'] for i in item['documents']][:2])
-        documents.append([i['text'] for i in item['documents']])
+        documents.append([i["text"] for i in item["documents"]])
 
     # print(f'load {len(questions)} questions.')
     # print(f'load {len(answers)} answers.')
@@ -44,16 +48,13 @@ def tqa_2wiki_trian_info():
 
     all_labels = []
 
-    from utils import checkanswer
-    from utils import get_accuracy
-
     all_docs = []
     for item in tqa_instances:
         # question = item['question']
-        answers = item['answers']
-        generated = item['generated']
-        documents = item['documents']
-        all_docs += [doc['text'] for doc in documents]
+        answers = item["answers"]
+        generated = item["generated"]
+        documents = item["documents"]
+        all_docs += [doc["text"] for doc in documents]
 
         if isinstance(answers[0], str):
             answers = [answers]
@@ -63,7 +64,7 @@ def tqa_2wiki_trian_info():
     acc = get_accuracy(all_labels)
     print("accuracy:", acc)
     print("all_docs:", len(all_docs))
-    import numpy as np
+
     print("avg_docs_length:", np.average([len(doc) for doc in all_docs]))
     print("max_doc_length:", np.max([len(doc) for doc in all_docs]))
     print("min_doc_length:", np.min([len(doc) for doc in all_docs]))
@@ -85,12 +86,10 @@ def get_tqa_2wiki_train_instances(num_samples: int = -1):
     return process_instance(tqa_instances)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     # tqa_2wiki_trian_info()
 
-    questions, answers, documents = get_tqa_2wiki_train_instances(
-        num_samples=1000)
+    questions, answers, documents = get_tqa_2wiki_train_instances(num_samples=1000)
 
-    questions, answers, documents = get_tqa_2wiki_train_instances(
-        num_samples=-1)
+    questions, answers, documents = get_tqa_2wiki_train_instances(num_samples=-1)

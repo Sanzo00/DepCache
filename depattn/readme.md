@@ -31,14 +31,14 @@ python  merge_question_triplets.py
 python filter_triplets.py --input tqa_2wiki_triplets0-10000.json --output ./triplets/dep_triplets.json
 
 # 插入数据库中 (method1: 单线程插入)
-python insert_triples.py --data tqa  --db tqa --proc 1 
+python insert_triples.py --data tqa  --db tqa --proc 1
 
 # 插入数据库（method：使用nebulagraph loader）
 ## 将triplets转为csv格式
 python triplet_csv.py --data dep
 
 ## 使用nebula-importer插入triplets
-./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml 
+./nebula-importer-linux-amd64-v3.4.0 --config nebula_import.yaml
 
 # 删除entities文件
 rm rag-cache/data/dep_entities.json
@@ -57,7 +57,7 @@ python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 8000 
 python graphrag.py --dataset tqa --ent 10 --pruning 30 --num 10000 --start 9000 --end 10000 --device 3 &
 
 # 合并检索结果
-python merge_question_sample.py 
+python merge_question_sample.py
 ```
 
 4. 构造训练数据集
@@ -71,7 +71,7 @@ python generate_data.py --model gpt --pruning 30 --dataset dep --start 100 --end
 python generate_data.py --model gpt --pruning 30 --dataset dep --start 200 --end 300 &
 
 # 合并检索结果
-python merge_question_sample.py 
+python merge_question_sample.py
 
 # 划分为known和unknow
 python unknown_data.py --input ./cache/gpt/dep_ent10_pruning30_gpt.json0-10000
@@ -120,4 +120,3 @@ python dep_generate.py --model_name ./model/Meta-Llama-3-8B-Instruct-2024-11-20_
 # Llama-3-8B, num_samples=1000, bs=32 (with `Insufficient Information`)
 ./model/Meta-Llama-3-8B-Instruct-2024-11-19_07-49-44/checkpoint-31
 ```
-

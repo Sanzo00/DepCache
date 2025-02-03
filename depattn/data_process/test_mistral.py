@@ -1,30 +1,14 @@
-# SFTDataInstance = TypedDict(
-#     "SFTDataInstance", {
-#         "prompt": str,
-#         "question": str,
-#         "answers": List[str],
-#         "generated": str,
-#         "inputs": SFTDataInstanceInputs,
-#         "documents": List[Document]
-#     })
-
-
-from transformers import AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModel
-
-
-from transformers.models.llama.modeling_llama import (
-    # LlamaRotaryEmbedding, LlamaConfig,
-    LlamaForCausalLM)
+from transformers import AutoModel  # PreTrainedModel,; set_seed,; AutoConfig
 from transformers import (
-    AutoTokenizer,
-    PreTrainedTokenizer,
     AutoModelForCausalLM,
-    #   PreTrainedModel,
+    AutoTokenizer,
     GenerationConfig,
-    # set_seed,
-    # AutoConfig
+    PreTrainedModel,
+    PreTrainedTokenizer,
 )
-
+from transformers.models.llama.modeling_llama import (
+    LlamaForCausalLM,
+)  # LlamaRotaryEmbedding, LlamaConfig,
 
 
 def tokenizer_instance():
@@ -32,17 +16,18 @@ def tokenizer_instance():
     for d_idx in range(0, 3):
         # doc = ins["documents"][d_idx]
         # system_prompt += f"- Title: {doc['title']}\n{doc['text'].strip()}\n"
-        system_prompt += f"- Title: TTTTTTTTTTT{d_idx}\nDDDDDDDDDDDDDDDDDDDDDDDDDDDDD{d_idx}\n"
+        system_prompt += (
+            f"- Title: TTTTTTTTTTT{d_idx}\nDDDDDDDDDDDDDDDDDDDDDDDDDDDDD{d_idx}\n"
+        )
 
     system_prompt = system_prompt.strip()
 
-    user_prompt = f"Please write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant).\nQuestion: What is FXXX?".strip(
-    )
+    user_prompt = f"Please write a high-quantify answer for the given question using only the provided search documents (some of which might be irrelevant).\nQuestion: What is FXXX?".strip()
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path='/home/hdd/model/Mistral-7B-Instruct-v0.3')
-        # pretrained_model_name_or_path='/home/hdd/model/Meta-Llama-3-8B-Instruct')
-
+        pretrained_model_name_or_path="/home/hdd/model/Mistral-7B-Instruct-v0.3"
+    )
+    # pretrained_model_name_or_path='/home/hdd/model/Meta-Llama-3-8B-Instruct')
 
     # 打印特殊符号
     print("Special Tokens:")
@@ -54,40 +39,23 @@ def tokenizer_instance():
     for token_name, token_value in tokenizer.special_tokens_map.items():
         print(f"{token_name}: {tokenizer.convert_tokens_to_ids(token_value)}")
 
-
-
-    if tokenizer.special_tokens_map['eos_token'] == '</s>':
-        print('mistral')
-    elif tokenizer.special_tokens_map['eos_token'] == '<|eot_id|>':
-        print('llama')
-    
-
-
+    if tokenizer.special_tokens_map["eos_token"] == "</s>":
+        print("mistral")
+    elif tokenizer.special_tokens_map["eos_token"] == "<|eot_id|>":
+        print("llama")
 
     prompt = tokenizer.apply_chat_template(
         conversation=[
-          
-            
-        {
-            "role": "system",
-            "content": system_prompt
-        }, 
-          {
-            "role": "user",
-            "content": user_prompt
-        },
-
-        # {
-        #     "role": "assistant",
-        #     "content": user_prompt
-        # },
-        
-        
-        
-        
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+            # {
+            #     "role": "assistant",
+            #     "content": user_prompt
+            # },
         ],
         tokenize=False,
-        add_generation_prompt=True)
+        add_generation_prompt=True,
+    )
     # ins["prompt"] = prompt.replace(
     #     "<|eot_id|><|start_header_id|>user<|end_header_id|>",
     #     "\n<|eot_id|><|start_header_id|>user<|end_header_id|>")
@@ -105,7 +73,6 @@ def tokenizer_instance():
     #     torch_dtype=torch.bfloat16,
     #     # device_map=f"cuda:{device}",
     #     attn_implementation="sdpa").to("cuda:1")
-    
 
     # outputs = model.generate(
     #     input_ids=inputs_ids,
@@ -115,10 +82,9 @@ def tokenizer_instance():
     #     tokenizer=tokenizer
     # )
     # output_text = tokenizer.decode(token_ids=outputs[0].tolist())
-    
+
     # print(outputs[0])
     # print(output_text)
-
 
     # attn_implementation="flash_attention_2")
     # model.eval()

@@ -1,24 +1,28 @@
-import logging
-import sys
-
-from database.nebulagraph import NebulaDB
-from database.milvus import MilvusDB
-from utils.llm_env import OllamaEnv
 import argparse
+import logging
 import os
+import sys
+from typing import List
 
 # import QueryBundle
 from llama_index.core.indices.query.schema import QueryBundle
-# import NodeWithScore
-from llama_index.core.schema import NodeWithScore
-
-from typing import List
 
 # from llama_index.readers.wikipedia import WikipediaReader
 from llama_index.core.query_engine import RetrieverQueryEngine
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever, VectorIndexRetriever, BaseRetriever
+from llama_index.core.retrievers import (
+    BaseRetriever,
+    KnowledgeGraphRAGRetriever,
+    VectorIndexRetriever,
+)
+
+# import NodeWithScore
+from llama_index.core.schema import NodeWithScore
 from llama_index.core.utils import print_text
-from data.rgb_info import get_rgb_questions_answer, checkanswer
+
+from data.rgb_info import checkanswer, get_rgb_questions_answer
+from database.milvus import MilvusDB
+from database.nebulagraph import NebulaDB
+from utils.llm_env import OllamaEnv
 
 
 def rag_query(
@@ -31,9 +35,9 @@ def rag_query(
     prediction = query_engine.query(question).response
     label = checkanswer(prediction, answer)
 
-    print_text(f"{info}, quesition_{id}: {question}\n", color='blue')
-    print_text(f"{info}, answer_{id}: {answer}\n", color='blue')
-    print_text(f'{info}, label_{id}: {label}\n', color='blue')
+    print_text(f"{info}, quesition_{id}: {question}\n", color="blue")
+    print_text(f"{info}, answer_{id}: {answer}\n", color="blue")
+    print_text(f"{info}, label_{id}: {label}\n", color="blue")
 
 
 def get_vector_query_engine(db, dim):
@@ -54,7 +58,7 @@ def get_kg_query_engine(llm_env, db):
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -73,7 +77,7 @@ def get_vector_kg_query_engine(llm_env, db, dim):
     graph_rag_retriever = KnowledgeGraphRAGRetriever(
         storage_context=nebula_storage_context,
         graph_traversal_depth=2,
-        retriever_mode='keyword',
+        retriever_mode="keyword",
         verbose=False,
         entity_extract_template=llm_env.keyword_extract_prompt_template,
         synonym_expand_template=llm_env.synonym_expand_prompt_template,
@@ -87,11 +91,11 @@ def get_vector_kg_query_engine(llm_env, db, dim):
     vector_index = milvus_db.get_vector_index()
     vector_retriever = VectorIndexRetriever(index=vector_index)
 
-    custom_retriever = CustomRetriever(vector_retriever,
-                                       graph_rag_retriever,
-                                       mode='OR')
+    custom_retriever = CustomRetriever(vector_retriever, graph_rag_retriever, mode="OR")
 
-    custom_query_engine = RetrieverQueryEngine(retriever=custom_retriever, )
+    custom_query_engine = RetrieverQueryEngine(
+        retriever=custom_retriever,
+    )
 
     return custom_query_engine
 
@@ -99,10 +103,12 @@ def get_vector_kg_query_engine(llm_env, db, dim):
 class CustomRetriever(BaseRetriever):
     """Custom retriever that performs both Vector search and Knowledge Graph search"""
 
-    def __init__(self,
-                 vector_retriever: VectorIndexRetriever,
-                 kg_retriever: KnowledgeGraphRAGRetriever,
-                 mode: str = "OR") -> None:
+    def __init__(
+        self,
+        vector_retriever: VectorIndexRetriever,
+        kg_retriever: KnowledgeGraphRAGRetriever,
+        mode: str = "OR",
+    ) -> None:
         """Init params."""
 
         self._vector_retriever = vector_retriever
@@ -130,7 +136,7 @@ class CustomRetriever(BaseRetriever):
 
         ret_ids = retrieve_ids
 
-        print('custom retrieve ids: ')
+        print("custom retrieve ids: ")
         for id in ret_ids:
             print(id)
 
@@ -138,19 +144,18 @@ class CustomRetriever(BaseRetriever):
         return retrieve_nodes
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--llm',
-                        default='llama3:8b',
-                        type=str,
-                        help='llm, e.g. (llama2:7b, llama2:13b...)',
-                        required=True)
+    parser.add_argument(
+        "--llm",
+        default="llama3:8b",
+        type=str,
+        help="llm, e.g. (llama2:7b, llama2:13b...)",
+        required=True,
+    )
 
-    parser.add_argument('--db', type=str, required=True, help='database name')
-    parser.add_argument('--log_path',
-                        type=str,
-                        default=None,
-                        help='log file path')
+    parser.add_argument("--db", type=str, required=True, help="database name")
+    parser.add_argument("--log_path", type=str, default=None, help="log file path")
 
     args = parser.parse_args()
     print(args)
@@ -160,28 +165,30 @@ if __name__ == '__main__':
     llm_env = OllamaEnv(llm_mode_name=args.llm, timeout=200, port=11434)
 
     # question = "Tell me about Lebron James?"
-    log_path = args.log_path if args.log_path else os.path.expanduser(
-        "~/rag-cache/experiment/log")
+    log_path = (
+        args.log_path
+        if args.log_path
+        else os.path.expanduser("~/rag-cache/experiment/log")
+    )
 
     # prediction_filename = f'{log_path}/baseline-{args.mode}-{args.llm}-{args.db}.json'
 
     log_filename = os.path.join(
-        log_path, f'baseline-test-query-{args.llm}-{args.db}.log')
+        log_path, f"baseline-test-query-{args.llm}-{args.db}.log"
+    )
 
     if args.log_path:
-        savedStdout = sys.stdout  #保存标准输出流
-        file = open(log_filename, 'w')
-        sys.stdout = file  #标准输出重定向至文件
+        savedStdout = sys.stdout  # 保存标准输出流
+        file = open(log_filename, "w")
+        sys.stdout = file  # 标准输出重定向至文件
 
     vec_query_engine = get_vector_query_engine(args.db, llm_env.dim)
     kg_query_engine = get_kg_query_engine(llm_env, args.db)
-    vector_kg_query_engine = get_vector_kg_query_engine(
-        llm_env, args.db, llm_env.dim)
+    vector_kg_query_engine = get_vector_kg_query_engine(llm_env, args.db, llm_env.dim)
 
     # vector_F_kg_T = sorted([161, 204, 140, 12, 241, 253])
     vector_F_kg_T = sorted([140, 161, 204, 241, 253])
-    vector_F_kg_F_vector_kg_T = sorted(
-        [10, 24, 127, 131, 143, 149, 247, 288, 296])
+    vector_F_kg_F_vector_kg_T = sorted([10, 24, 127, 131, 143, 149, 247, 288, 296])
 
     print(vector_F_kg_T)
     print(vector_F_kg_F_vector_kg_T)
@@ -198,4 +205,4 @@ if __name__ == '__main__':
 
     if args.log_path:
         file.close()
-        sys.stdout = savedStdout  #标准输出重定向至文件
+        sys.stdout = savedStdout  # 标准输出重定向至文件

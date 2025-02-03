@@ -71,9 +71,21 @@ pip install -e .
 ```
 
 
-# 💄Format Code
+# Contribution Guide
+
+> Code Formatting with Pre-Commit
 
 ```
-# execute the format script before commit the code. 
-bash format.sh
+# Enter the project root directory
+cd rag-cache
+
+# install pre-commit tool
+pip3 install pre-commit
+pre-commit install
+
+# run all configured checks
+pre-commit run --all-files
 ```
+
+- Make sure your code passes all checks before creating a Pull Request.
+- **Do not commit directly to the `main` branch.** Always create a new branch (e.g., feature/my-new-feature), push your changes, and open a PR from that branch.

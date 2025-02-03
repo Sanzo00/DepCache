@@ -1,6 +1,13 @@
 # import datetime
+import argparse
+import json
+import re
+import time
+
 import numpy as np
+from tqdm import tqdm
 from transformers import AutoTokenizer
+
 # from data.rgb_info import get_rgb_questions_answer
 # from utils import checkanswer
 # from data.multihop_info import (get_multihop_questions_answer,
@@ -9,12 +16,7 @@ from transformers import AutoTokenizer
 # from database.milvus import MilvusDB
 # from database.nebulagraph import NebulaDB
 from database.nebulagraph import NebulaDB
-from tqdm import tqdm
-import argparse
-import json
 from utils import read_json
-import re
-import time
 
 # from database.entitiesdb import EntitiesDB
 # from llama_index.core.prompts.base import PromptTemplate
@@ -27,7 +29,7 @@ import time
 
 
 def get_entities(filename):
-    with open(filename, 'r', encoding='utf-8') as file:
+    with open(filename, "r", encoding="utf-8") as file:
         triplets = json.load(file)
     l_entities = [str(x) for x, _, _ in triplets]
     r_entities = [str(x) for _, _, x in triplets]
@@ -45,12 +47,14 @@ def parse_contextual_info(response):
     # Search for the contextual information section in the response
 
     for match_word in [
-            'Knowledge sequence used:', 'Contextual information used:',
-            'Used Contextual Information:'
+        "Knowledge sequence used:",
+        "Contextual information used:",
+        "Used Contextual Information:",
     ]:
 
-        match = re.search(rf'{match_word}\n([\s\S]*?)(?:\n{2,}|\Z)', response,
-                          re.IGNORECASE)
+        match = re.search(
+            rf"{match_word}\n([\s\S]*?)(?:\n{2,}|\Z)", response, re.IGNORECASE
+        )
         if match:
             break
 
@@ -60,11 +64,11 @@ def parse_contextual_info(response):
     info_text = match.group(1)
 
     # Extract list items using regular expressions for numbered and bulleted lists
-    info_list = re.findall(r'^\d+\.\s*(.*?)(?:\n|$)', info_text, re.MULTILINE)
-    info_list += re.findall(r'[-*]\s*(.*?)(?:\n|$)', info_text)
+    info_list = re.findall(r"^\d+\.\s*(.*?)(?:\n|$)", info_text, re.MULTILINE)
+    info_list += re.findall(r"[-*]\s*(.*?)(?:\n|$)", info_text)
 
     # Clean each item by removing non-alphanumeric characters from the start and end
-    return [re.sub(r'^\W+|\W+$', '', item.strip()) for item in info_list]
+    return [re.sub(r"^\W+|\W+$", "", item.strip()) for item in info_list]
 
 
 def redundant_generate_locality(file_path):
@@ -72,7 +76,7 @@ def redundant_generate_locality(file_path):
     history_kg_seqs = set()
     log_json = read_json(file_path=file_path)
     for id, data in enumerate(log_json[1:]):
-        knowledge_sequence = data['knowledge_sequence']
+        knowledge_sequence = data["knowledge_sequence"]
         # knowledge_sequence_str = '\n'.join(knowledge_sequence)
         # knowledge_sequence_len = len(knowledge_sequence_str)
         hit_seqs_len = 0
@@ -102,10 +106,10 @@ def redundant_generate(file_path):
 
     for item in data:
         # Extract necessary fields with default values
-        id = item.get('id', None)
-        label = item.get('label', [])
-        response = item.get('response', '')
-        nodes_text = item.get('nodes_text', '')
+        id = item.get("id", None)
+        label = item.get("label", [])
+        response = item.get("response", "")
+        nodes_text = item.get("nodes_text", "")
 
         # Skip items with empty or invalid labels
         if not label or len(nodes_text) == 0:
@@ -116,7 +120,7 @@ def redundant_generate(file_path):
 
         # Parse contextual information from the response
         contextual_info = parse_contextual_info(response)
-        contextual_info_str = ', '.join(contextual_info)
+        contextual_info_str = ", ".join(contextual_info)
         # print(len(contextual_info_str), contextual_info_str)
 
         no_other_word = True
@@ -128,10 +132,10 @@ def redundant_generate(file_path):
         if not no_other_word:
             continue
 
-        n_informations = len(nodes_text[0].split(','))
+        n_informations = len(nodes_text[0].split(","))
         # used_information_rate.append(len(contextual_info) / n_informations)
         used_word_rate = len(contextual_info_str) / len(nodes_text[0])
-        used_kg_seqs_rate = len(contextual_info) / n_informations  #noqa F841
+        used_kg_seqs_rate = len(contextual_info) / n_informations  # noqa F841
         # print(
         #     f'used_word_rate: {used_word_rate:.3f}, use_kg_rate: {used_kg_seqs_rate:.3f}',
         # )
@@ -153,11 +157,11 @@ def redundant_generate(file_path):
     return redundanta_info
 
 
-def read_question_entities(dataset, method='embedding', limit=10):
-    if method == 'llm':
-        json_file = f'./log/{dataset}_gemma:2b-instruct_question_entities.json'
+def read_question_entities(dataset, method="embedding", limit=10):
+    if method == "llm":
+        json_file = f"./log/{dataset}_gemma:2b-instruct_question_entities.json"
     else:
-        json_file = f'./log/{dataset}_embedding_{limit}_question_entities.json'
+        json_file = f"./log/{dataset}_embedding_{limit}_question_entities.json"
     assert file_exist(json_file)
     data = read_json(json_file)
     return data
@@ -167,7 +171,7 @@ def redundant_retrieve(entities, file_path):
     id_keywords = {}
     log_json = read_json(file_path=file_path)
     for id, data in enumerate(log_json[1:]):
-        keyword_list = data['entities']
+        keyword_list = data["entities"]
         id_keywords[id] = set(keyword_list) & entities
         # print(id, set(keyword_list) & entities)
 
@@ -198,10 +202,10 @@ def retrieve_entities(entities, file_path):
     entities_st = set()
 
     for id, data in enumerate(log_json[1:]):
-        r_entities = set(data['entities']) & entities
+        r_entities = set(data["entities"]) & entities
         retrieve_entities_.append(list(r_entities))
         unique_entities_.append(r_entities - entities_st)
-        entities_st.update(data['entities'])
+        entities_st.update(data["entities"])
     return retrieve_entities_, unique_entities_
 
 
@@ -214,14 +218,15 @@ def get_runtime(file_path):
     #     '/home/hdd/model/LLama-2-13b-hf')
 
     llama_tokenizer = AutoTokenizer.from_pretrained(
-        '/home/hdd/model/LLama-2-7b-chat-hf')
+        "/home/hdd/model/LLama-2-7b-chat-hf"
+    )
     # 'meta-llama/Llama-3.1-70B')
 
     # correct_num = 0
     # skip_num = 0
     results = []
     for item in data:
-        if 'label' not in item:
+        if "label" not in item:
             continue
 
         # if 0 in item['label']:
@@ -230,21 +235,22 @@ def get_runtime(file_path):
         # correct_num += 1
 
         # label = item.get('label', None)
-        graph_query = item.get('retrieve_graph_query', None)
-        retrieve = item.get('retrieve_sum', None)
+        graph_query = item.get("retrieve_graph_query", None)
+        retrieve = item.get("retrieve_sum", None)
         # prompt_len = item.get('prompt_len', None)
 
-        response: str = item.get('response', None)
+        response: str = item.get("response", None)
         # generate = item.get('generate', None)
         # generate_time = item.get('generate_time', None)
-        prefill_time = item.get('prefill_time', None)
-        decode_time = item.get('decode_time', None)
-        generate_len = item.get('generate_len', None)
-        id = item.get('id', None)
+        prefill_time = item.get("prefill_time", None)
+        decode_time = item.get("decode_time", None)
+        generate_len = item.get("generate_len", None)
+        id = item.get("id", None)
 
         for match_word in [
-                'Knowledge sequence used:', 'Contextual information used:',
-                'Used Contextual Information:'
+            "Knowledge sequence used:",
+            "Contextual information used:",
+            "Used Contextual Information:",
         ]:
             if match_word.lower() in response.lower():
                 explain_pos = response.lower().find(match_word.lower())
@@ -252,12 +258,12 @@ def get_runtime(file_path):
                 break
 
         generate_token = encode(  # noqa F841
-            response, llama_tokenizer, add_special_tokens=True)
+            response, llama_tokenizer, add_special_tokens=True
+        )
 
         explain_token = encode(  # noqa F841
-            explain_stences,
-            llama_tokenizer,
-            add_special_tokens=False)
+            explain_stences, llama_tokenizer, add_special_tokens=False
+        )
 
         # TODO(sanzo): use llm model to compute the token length
         # generate_token_len = len(generate_token)
@@ -274,16 +280,18 @@ def get_runtime(file_path):
         # actual_decode_time = decode_time * actual_decode_rate
         # actual_generate_time = prefill_time + actual_decode_time
 
-        results.append({
-            'id': id,
-            'retrieve': retrieve,
-            'graph_query': graph_query,
-            # 'generate_time': actual_generate_time,
-            'prefill_time': prefill_time,
-            'decode_time': decode_time,
-            'redundant_decode_time': redundant_decode_time,
-            # 'actual_decode_time': actual_decode_time,
-        })
+        results.append(
+            {
+                "id": id,
+                "retrieve": retrieve,
+                "graph_query": graph_query,
+                # 'generate_time': actual_generate_time,
+                "prefill_time": prefill_time,
+                "decode_time": decode_time,
+                "redundant_decode_time": redundant_decode_time,
+                # 'actual_decode_time': actual_decode_time,
+            }
+        )
 
     # # 格式化输出
     # formatted_results = json.dumps(results, indent=4)
@@ -295,42 +303,44 @@ def get_runtime(file_path):
 def parse_redundant_retrieve(db_name, all_entities, log_file):
     # redundant_retrieve_info = redundant_retrieve(all_entities, log_file)
     data = read_json(log_file)
-    graph_query_time_log = [item['retrieve_graph_query'] for item in data[1:]]
+    graph_query_time_log = [item["retrieve_graph_query"] for item in data[1:]]
 
     entitie_access_list, unique_entitie_access_list = retrieve_entities(
-        all_entities, log_file)
+        all_entities, log_file
+    )
 
     graph_query_time = []
     graph_query_time_unique = []
 
-    graph_query_file = f'./log/{db_name}_unique_graph_query_time.json'
+    graph_query_file = f"./log/{db_name}_unique_graph_query_time.json"
     if file_exist(graph_query_file):
         graph_query_json = read_json(graph_query_file)
-        graph_query_time = graph_query_json['graph_query_time']
-        graph_query_time_unique = graph_query_json['graph_query_time_unique']
+        graph_query_time = graph_query_json["graph_query_time"]
+        graph_query_time_unique = graph_query_json["graph_query_time_unique"]
     else:
         graph_db = NebulaDB(db_name)
         # warn-up
         for i in range(3):
-            graph_db.get_rel_map(entities=['Elon musk'],
-                                 depth=2,
-                                 limit=1000000)
+            graph_db.get_rel_map(entities=["Elon musk"], depth=2, limit=1000000)
 
-        for entities in tqdm(entitie_access_list,
-                             "retrieve entities from graph database"):
+        for entities in tqdm(
+            entitie_access_list, "retrieve entities from graph database"
+        ):
             time_cost = -time.time()
             graph_db.get_rel_map(entities=entities, depth=2, limit=1000000)
             graph_query_time.append(time_cost + time.time())
 
-        for entities in tqdm(unique_entitie_access_list,
-                             "retrieve unique entities from graph database"):
+        for entities in tqdm(
+            unique_entitie_access_list, "retrieve unique entities from graph database"
+        ):
             time_cost = -time.time()
             graph_db.get_rel_map(entities=entities, depth=2, limit=1000000)
             graph_query_time_unique.append(time_cost + time.time())
         from utils import save_to_json
+
         graph_query_json = {
-            'graph_query_time': graph_query_time,
-            'graph_query_time_unique': graph_query_time_unique,
+            "graph_query_time": graph_query_time,
+            "graph_query_time_unique": graph_query_time_unique,
         }
         save_to_json(graph_query_file, graph_query_json)
 
@@ -357,19 +367,18 @@ def parse_redundant_retrieve(db_name, all_entities, log_file):
 
     # print(len(idx_redundant_graph_query_time))
 
-    graph_redundant_rate = (graph_query_time -
-                            graph_query_time_unique) / graph_query_time
+    graph_redundant_rate = (
+        graph_query_time - graph_query_time_unique
+    ) / graph_query_time
 
     idx_redundant_graph_query_time = {
-        id: rate
-        for id, rate in enumerate(graph_redundant_rate)
+        id: rate for id, rate in enumerate(graph_redundant_rate)
     }
 
     return idx_redundant_graph_query_time
 
 
-def parse_redundant(redundant_retrieve_info, redundant_generate_info,
-                    runtime_info):
+def parse_redundant(redundant_retrieve_info, redundant_generate_info, runtime_info):
     run_times = []
     graph_query_times = []
     prefill_times = []
@@ -379,19 +388,19 @@ def parse_redundant(redundant_retrieve_info, redundant_generate_info,
     redundant_retrieve_times = []
     redundant_generate_times = []
 
-    print('redundant retrieve:', len(redundant_retrieve_info))
-    print('redundant generate:', len(redundant_generate_info))
-    print('runtime:', len(runtime_info))
+    print("redundant retrieve:", len(redundant_retrieve_info))
+    print("redundant generate:", len(redundant_generate_info))
+    print("runtime:", len(runtime_info))
 
     for item in runtime_info[:]:
-        id = item.get('id', None)
-        retrieve_time = item.get('retrieve', None)
-        graph_query_time = item.get('graph_query', None)
+        id = item.get("id", None)
+        retrieve_time = item.get("retrieve", None)
+        graph_query_time = item.get("graph_query", None)
 
-        decode_time = item.get('decode_time', None)
-        redundant_decode_time = item.get('redundant_decode_time', None)
+        decode_time = item.get("decode_time", None)
+        redundant_decode_time = item.get("redundant_decode_time", None)
 
-        prefill_time = item.get('prefill_time', None)
+        prefill_time = item.get("prefill_time", None)
 
         # actual_decode_time = item.get('actual_decode_time', None)
         # print(id, redundant_generate_info[id])
@@ -400,7 +409,7 @@ def parse_redundant(redundant_retrieve_info, redundant_generate_info,
             continue
 
         if redundant_generate_info[id] < 0:
-            print('shit2')
+            print("shit2")
             continue
         # assert id in redundant_generate_info, id
         # assert id in redundant_retrieve_info, id
@@ -439,26 +448,26 @@ def parse_redundant(redundant_retrieve_info, redundant_generate_info,
     )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Rag Workload")
 
-    parser.add_argument("--generate",
-                        type=str,
-                        help="generate model",
-                        default='llama3.1:70b')
+    parser.add_argument(
+        "--generate", type=str, help="generate model", default="llama3.1:70b"
+    )
     # default='llama2:70b')
-    parser.add_argument("--entity",
-                        type=str,
-                        help="extract entity model (for GraphRAG)",
-                        default='gemma:2b-instruct')
+    parser.add_argument(
+        "--entity",
+        type=str,
+        help="extract entity model (for GraphRAG)",
+        default="gemma:2b-instruct",
+    )
     # default='llama3.2:1b')
 
-    parser.add_argument("--embed",
-                        type=str,
-                        help="embedding model",
-                        default='BAAI/bge-large-en-v1.5')
-    parser.add_argument("--dataset", type=str, help="dataset", default='rgb')
+    parser.add_argument(
+        "--embed", type=str, help="embedding model", default="BAAI/bge-large-en-v1.5"
+    )
+    parser.add_argument("--dataset", type=str, help="dataset", default="rgb")
     parser.add_argument("--db", type=str, help="database", default=None)
     parser.add_argument("--num", type=int, help="number question", default=-1)
 
@@ -486,11 +495,13 @@ if __name__ == '__main__':
     #     raise NotImplementedError
 
     all_entities = get_entities(
-        f'/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json')
+        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+    )
 
     # log_file = f'./log/{args.generate}_{pruning}_{args.dataset}.json'
-    log_file = f'./log/{args.dataset}_ent{args.entnum}_limit{args.limit}_pruning{args.pruning}_{args.generate}.json'
+    log_file = f"./log/{args.dataset}_ent{args.entnum}_limit{args.limit}_pruning{args.pruning}_{args.generate}.json"
     from utils.base import file_exist
+
     assert file_exist(log_file), log_file
 
     # Parse the log file
@@ -513,12 +524,12 @@ if __name__ == '__main__':
     # exit(0)
 
     print("########## 按照实体占比计算查询冗余, 局部性导致的生成冗余")
-    parse_redundant(redundant_retrieve_info1,
-                    redundant_generate_by_locality_info, runtime_info)
+    parse_redundant(
+        redundant_retrieve_info1, redundant_generate_by_locality_info, runtime_info
+    )
 
     print("########## 按照实体占比计算查询冗余")
-    parse_redundant(redundant_retrieve_info1, redundant_generate_info,
-                    runtime_info)
+    parse_redundant(redundant_retrieve_info1, redundant_generate_info, runtime_info)
 
     # print("\n########## 单独执行查询然后计算比例")
     # parse_redundant(redundant_retrieve_info2, redundant_generate_info,

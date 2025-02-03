@@ -1,14 +1,13 @@
+import argparse
 import os
+import re
+import time
+from typing import List
+
+import numpy as np
 import tiktoken
-from llama_index.llms.openai import OpenAI
-from llama_index.core.utils import print_text
+from llama_index.core import Settings  # ServiceContext,
 from llama_index.core.callbacks import CallbackManager, TokenCountingHandler
-from llama_index.embeddings.openai import OpenAIEmbedding
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.core import (
-    # ServiceContext,
-    Settings, )
-# import json
 
 # from llama_index.core.base.response.schema import (
 #     # RESPONSE_TYPE,
@@ -16,45 +15,29 @@ from llama_index.core import (
 #     # Response,
 #     # StreamingResponse,
 # )
-from llama_index.core.schema import (
-    # BaseNode,
-    MetadataMode,
-    NodeWithScore,
-    # QueryBundle,
-)
-
-from utils.logger import Logger
-from utils.timer import Timer
-
-from typing import List
+from llama_index.core.schema import MetadataMode  # BaseNode,; QueryBundle,
+from llama_index.core.schema import NodeWithScore
+from llama_index.core.utils import print_text
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+from llama_index.embeddings.openai import OpenAIEmbedding
 from llama_index.llms.ollama import Ollama
-
-import time
-import argparse
-import numpy as np
-import re
-
+from llama_index.llms.openai import OpenAI
 from transformers import AutoTokenizer
 
-from utils.prompt import (
-    # command_keyword_extract_prompt,
-    # command_synonym_expand_prompt,
-    # llama_keyword_extract_prompt,
-    # llama_synonym_expand_prompt,
-    llama_keyword_extract_prompt_template,
-    llama_synonym_expand_prompt_template,
-    # command_keyword_extract_prompt_template,
-    # command_synonym_expand_prompt_template,
+from utils.logger import Logger
+from utils.prompt import (  # command_keyword_extract_prompt,; command_synonym_expand_prompt,; llama_keyword_extract_prompt,; llama_synonym_expand_prompt,; command_keyword_extract_prompt_template,; command_synonym_expand_prompt_template,; command_summarize_prompt,; command_summarize_prompt_template,; llama_QA_system_prompt_graph,
     gemma_keyword_extract_prompt_template,
     gemma_synonym_expand_prompt_template,
     generate_similary_question_prompt_template,
-    # command_summarize_prompt,
-    # command_summarize_prompt_template,
-    llama_QA_prompt_template,
+    llama_keyword_extract_prompt_template,
     llama_QA_graph_prompt_template,
+    llama_QA_prompt_template,
     llama_QA_system_prompt,
-    # llama_QA_system_prompt_graph,
+    llama_synonym_expand_prompt_template,
 )
+from utils.timer import Timer
+
+# import json
 
 
 def parse_vllm_metrics(metrics, verbose=False):
@@ -73,7 +56,8 @@ def parse_vllm_metrics(metrics, verbose=False):
     if verbose:
         print_text(
             f"generate_time: {generate_time:.5f}s, ttft_time: {ttft_time:.5f}s, wait_scheduled_time: {wait_scheduled_time:.5f}s, time_in_queue: {time_in_queue:.5f}s, last-first time: {last_token_time - first_scheduled_time}\n",
-            color='red')
+            color="red",
+        )
 
     return generate_time, ttft_time, decode_time, wait_scheduled_time
 
@@ -88,31 +72,31 @@ EMBEDD_DIMS = {
 
 class EmbeddingEnv:
 
-    def __init__(self,
-                 embed_name="BAAI/bge-large-en-v1.5",
-                 embed_batch_size=20,
-                 device="cuda:0"):
+    def __init__(
+        self, embed_name="BAAI/bge-large-en-v1.5", embed_batch_size=20, device="cuda:0"
+    ):
         self.embed_name = embed_name
         self.embed_batch_size = embed_batch_size
 
         assert embed_name in EMBEDD_DIMS
         self.dim = EMBEDD_DIMS[embed_name]
 
-        if 'BAAI' in embed_name:
+        if "BAAI" in embed_name:
             print(f"use huggingface embedding {embed_name}")
             self.embed_model = HuggingFaceEmbedding(
-                model_name=embed_name,
-                embed_batch_size=embed_batch_size,
-                device=device)
+                model_name=embed_name, embed_batch_size=embed_batch_size, device=device
+            )
         else:
             print(f"use openai embedding {embed_name}")
             self.embed_model = OpenAIEmbedding(
-                model=embed_name, embed_batch_size=embed_batch_size)
+                model=embed_name, embed_batch_size=embed_batch_size
+            )
 
         Settings.embed_model = self.embed_model
         print_text(
             f"EmbeddingEnv: embed_name {embed_name}, embed_batch_size {self.embed_batch_size}, dim {self.dim}\n",
-            color='red')
+            color="red",
+        )
 
     def __str__(self):
         return f"{self.embed_name} {self.embed_batch_size}"
@@ -153,17 +137,15 @@ class EmbeddingEnv:
 
 class EmbedCache:
 
-    def __init__(self,
-                 db_name='EmbedCache',
-                 embed_name="BAAI/bge-large-en-v1.5",
-                 verbose=False):
+    def __init__(
+        self, db_name="EmbedCache", embed_name="BAAI/bge-large-en-v1.5", verbose=False
+    ):
         from database.milvus import MilvusDB
+
         self.embed_model = EmbeddingEnv(embed_name=embed_name)
-        self.cache = MilvusDB(db_name,
-                              1024,
-                              overwrite=True,
-                              metric='COSINE',
-                              verbose=False)
+        self.cache = MilvusDB(
+            db_name, 1024, overwrite=True, metric="COSINE", verbose=False
+        )
         self.cache.create(consistency_level="Session")
         self.verbose = verbose
         #   "Strong"
@@ -213,11 +195,10 @@ class ReuseCache:
             return
 
         if self.verbose:
-            print_text(f"reuse_kg_seq_blocks {reuse_kg_seq_blocks}\n",
-                       color='red')
+            print_text(f"reuse_kg_seq_blocks {reuse_kg_seq_blocks}\n", color="red")
 
         reuse_meta = {}
-        for (token_hash, token_pos, token_len, blocks) in reuse_kg_seq_blocks:
+        for token_hash, token_pos, token_len, blocks in reuse_kg_seq_blocks:
             token_offset = (token_pos, token_len)
             kg_seq = self.id_token_offset_to_kgseq[id][token_offset]
             reuse_meta[kg_seq] = (token_hash, token_offset, blocks)
@@ -225,8 +206,7 @@ class ReuseCache:
 
     def get_blocks_to_copy_with_offset(self, question, id, kg_seqs):
         embedding = self.similary_question_cache.get_embedding(question)
-        ids, distances = self.similary_question_cache.search(embedding,
-                                                             limit=1)
+        ids, distances = self.similary_question_cache.search(embedding, limit=1)
         self.similary_question_cache.insert(id=id, query_embedding=embedding)
 
         if len(ids) == 0 or len(distances) == 0:
@@ -241,17 +221,18 @@ class ReuseCache:
         overlap_rate = len(overlap_kg_seqs) / len(kg_seqs)
         # assert len(overlap_kg_seqs) + len(diff_kg_seqs) == len(kg_seqs)
 
-        self.debug_overlap_info[id] = (similary_id, similary_distance,
-                                       overlap_rate)
+        self.debug_overlap_info[id] = (similary_id, similary_distance, overlap_rate)
 
         if self.verbose:
-            print_text(f"current question: {question}\n", color='red')
+            print_text(f"current question: {question}\n", color="red")
             print_text(
                 f"similarly question: {self.questions[similary_id]}, similarity {similary_distance:.3f}\n",
-                color='red')
+                color="red",
+            )
             print_text(
                 f"overlap_kg_seqs: {len(overlap_kg_seqs)}, {overlap_rate:.2%}\n",
-                color='red')
+                color="red",
+            )
 
         # if overlap_rate >= 0.8:
         if overlap_rate < self.similary_threshold:
@@ -263,8 +244,9 @@ class ReuseCache:
         curr = 0
         block_copy_info = []
         for kg_seq in overlap_kg_seqs:
-            token_hash, token_offset, blocks = self.store_reuse_meta[
-                similary_id][kg_seq]
+            token_hash, token_offset, blocks = self.store_reuse_meta[similary_id][
+                kg_seq
+            ]
             token_pos, token_len = token_offset
             check_token_num = 0
             for block in blocks:
@@ -280,7 +262,8 @@ class ReuseCache:
         if self.verbose:
             print_text(
                 f"reuse_token_num {reuse_token_num} execeed_token_num {exceeded_token_num}",
-                color="red")
+                color="red",
+            )
 
         while exceeded_token_num > 0 and len(block_copy_info) > 0:
             start, end, block = block_copy_info.pop()
@@ -289,8 +272,7 @@ class ReuseCache:
             if last_block_num <= exceeded_token_num:
                 exceeded_token_num -= last_block_num
             else:
-                block_copy_info.append(
-                    [start, end - exceeded_token_num, block])
+                block_copy_info.append([start, end - exceeded_token_num, block])
                 exceeded_token_num = 0
         reuse_token_num -= reuse_token_num % self.block_size
 
@@ -304,7 +286,8 @@ class ReuseCache:
             write_len = min(self.block_size - start_offset, token_len)
 
             blocks_to_copy_with_offset.append(
-                (src_block_num, start_block_num, 0, start_offset, write_len))
+                (src_block_num, start_block_num, 0, start_offset, write_len)
+            )
 
             if write_len < token_len:
                 last_write_len = token_len - write_len
@@ -315,13 +298,14 @@ class ReuseCache:
                 assert last_write_len == end_offset
                 ######
                 blocks_to_copy_with_offset.append(
-                    (src_block_num, end_block_num, write_len, 0,
-                     last_write_len))
+                    (src_block_num, end_block_num, write_len, 0, last_write_len)
+                )
 
         if self.verbose:
             print_text(
                 f"reuse: blocks_to_copy_with_offset {blocks_to_copy_with_offset}",
-                color='red')
+                color="red",
+            )
         return blocks_to_copy_with_offset
 
     def update_info(self, id, kg_seqs, question, kg_seq_token_offset):
@@ -336,11 +320,13 @@ class ReuseCache:
 
 class LLMEnv:
 
-    def __init__(self,
-                 llm_model_name="llama2:7b",
-                 chunk_size=512,
-                 chunk_overlap=20,
-                 verbose=False):
+    def __init__(
+        self,
+        llm_model_name="llama2:7b",
+        chunk_size=512,
+        chunk_overlap=20,
+        verbose=False,
+    ):
 
         self.logger: Logger = None
         self.timer: Timer = None
@@ -351,10 +337,10 @@ class LLMEnv:
         Settings.chunk_size = chunk_size
         Settings.chunk_overlap = chunk_overlap
 
-        if 'llama' in llm_model_name:
+        if "llama" in llm_model_name:
             self.keyword_extract_prompt_template = llama_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = llama_synonym_expand_prompt_template
-        elif 'gemma' in llm_model_name or 'instruct' in llm_model_name:
+        elif "gemma" in llm_model_name or "instruct" in llm_model_name:
             self.keyword_extract_prompt_template = gemma_keyword_extract_prompt_template
             self.synonym_expand_prompt_template = gemma_synonym_expand_prompt_template
         # elif 'command' in llm_model_name:
@@ -378,14 +364,13 @@ class LLMEnv:
         # TODO（sanzo）：embedding simiary match before process graph retrieve
 
         if len(nodes) == 0:
-            context = 'No relevant external documentation provided.'
-            print_text("No relevant external documentation provided.\n",
-                       color='red')
+            context = "No relevant external documentation provided."
+            print_text("No relevant external documentation provided.\n", color="red")
             # return Response("Empty Response")
         else:
             text_chunks = [node.get_text() for node in nodes]
             # text_chunks[0] = text_chunks[0] + ', '
-            context = '\n\n'.join(text_chunks)
+            context = "\n\n".join(text_chunks)
         # print(text_chunks)
         # print("len_text_chunks", len(text_chunks))
         # if len(text_chunks) > 0:
@@ -394,11 +379,9 @@ class LLMEnv:
         # print("context", context)
 
         if mode == "VectorRAG":
-            prompt = self.QA_prompt_template.format(query=query,
-                                                    context=context)
+            prompt = self.QA_prompt_template.format(query=query, context=context)
         elif mode == "GraphRAG" or mode == "HybridRAG":
-            prompt = self.QA_graph_prompt_template.format(context=context,
-                                                          query=query)
+            prompt = self.QA_graph_prompt_template.format(context=context, query=query)
         return prompt
 
     def complete(self, prompt: str, info: str) -> str:
@@ -410,14 +393,13 @@ class LLMEnv:
         response = self.complete(prompt=prompt)
         return response
 
-    def generate_same_question(self,
-                               question="Why did the Lakers take Bronny?",
-                               verbose=False):
-        prompt = generate_similary_question_prompt_template.format(
-            question=question)
+    def generate_same_question(
+        self, question="Why did the Lakers take Bronny?", verbose=False
+    ):
+        prompt = generate_similary_question_prompt_template.format(question=question)
         response = self.complete(prompt).text
 
-        tag_word = 'Similar Question:'
+        tag_word = "Similar Question:"
         if tag_word in response:
             pos = response.find(tag_word) + len(tag_word)
             parse_question = response[pos:].strip()
@@ -425,9 +407,9 @@ class LLMEnv:
             parse_question = ""
 
         if verbose:
-            print_text(f'{prompt}\n', color='yellow')
-            print_text(f'{response}\n', color='green')
-            print_text(f'{parse_question!r}\n', color='red')
+            print_text(f"{prompt}\n", color="yellow")
+            print_text(f"{response}\n", color="green")
+            print_text(f"{parse_question!r}\n", color="red")
         return parse_question
 
     def __str__(self):
@@ -436,25 +418,29 @@ class LLMEnv:
 
 class OpenAIEnv(LLMEnv):
 
-    def __init__(self,
-                 llm_model_name="gpt-3.5-turbo",
-                 llm_embed_name="text-embedding-ada-002",
-                 chunk_size=512,
-                 chunk_overlap=20,
-                 embed_batch_size=500,
-                 verbose=False):
+    def __init__(
+        self,
+        llm_model_name="gpt-3.5-turbo",
+        llm_embed_name="text-embedding-ada-002",
+        chunk_size=512,
+        chunk_overlap=20,
+        embed_batch_size=500,
+        verbose=False,
+    ):
 
         super().__init__()
 
         os.environ["OPENAI_API_BASE"] = "https://one.aiskt.com/v1"
         # os.environ["OPENAI_API_BASE"] = "https://key.aiskt.com/v1"
         # os.environ["OPENAI_API_BASE"] = "https://cd.aiskt.com/v1"
-        os.environ[
-            "OPENAI_API_KEY"] = "sk-yPHzp8gYWXwXEykh0684DfA8230f4c519dA8C1784808E5C7"
+        os.environ["OPENAI_API_KEY"] = (
+            "sk-yPHzp8gYWXwXEykh0684DfA8230f4c519dA8C1784808E5C7"
+        )
 
         Settings.llm = OpenAI(temperature=0, model=llm_model_name)
         Settings.embed_model = OpenAIEmbedding(
-            model=llm_embed_name, embed_batch_size=embed_batch_size)
+            model=llm_embed_name, embed_batch_size=embed_batch_size
+        )
 
         self.token_counter = TokenCountingHandler(
             tokenizer=tiktoken.encoding_for_model("gpt-3.5-turbo").encode,
@@ -478,33 +464,37 @@ class OpenAIEnv(LLMEnv):
             f"LLM Prompt Tokens: {self.token_counter.prompt_llm_token_count}\n"
             f"LLM Completion Tokens: {self.token_counter.completion_llm_token_count}\n"
             f"Total LLM Token Count: {self.token_counter.total_llm_token_count}\n",
-            color='red')
+            color="red",
+        )
 
 
 class OllamaEnv(LLMEnv):
 
     def __init__(
-            self,
-            llm_model_name="llama2:7b",
-            #  llm_embed_name="BAAI/bge-large-en-v1.5",
-            #  embed_batch_size=20,
-            chunk_size=512,
-            chunk_overlap=20,
-            # device='cuda:0',
-            timeout=300,
-            port=11434,
-            QA_graph_prompt_template=None,
-            verbose=False):
+        self,
+        llm_model_name="llama2:7b",
+        #  llm_embed_name="BAAI/bge-large-en-v1.5",
+        #  embed_batch_size=20,
+        chunk_size=512,
+        chunk_overlap=20,
+        # device='cuda:0',
+        timeout=300,
+        port=11434,
+        QA_graph_prompt_template=None,
+        verbose=False,
+    ):
 
-        super().__init__(llm_model_name=llm_model_name,
-                         chunk_size=chunk_size,
-                         chunk_overlap=chunk_overlap,
-                         verbose=verbose)
+        super().__init__(
+            llm_model_name=llm_model_name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            verbose=verbose,
+        )
 
         base_url = f"http://localhost:{port}"
-        self.llm = Ollama(model=llm_model_name,
-                          request_timeout=timeout,
-                          base_url=base_url)
+        self.llm = Ollama(
+            model=llm_model_name, request_timeout=timeout, base_url=base_url
+        )
 
         Settings.llm = self.llm
         self.chunk_size = Settings.chunk_size
@@ -515,87 +505,109 @@ class OllamaEnv(LLMEnv):
 
         print_text(
             f"llm_model_name: {llm_model_name} chunk_size: {chunk_size}, chunk_overlap: {chunk_overlap}\n",
-            color='red')
+            color="red",
+        )
 
-        response = self.complete('who are you?')
-        print_text(f"\ntest llm model {self.llm_model_name}:\n {response}\n",
-                   color='red')
+        response = self.complete("who are you?")
+        print_text(
+            f"\ntest llm model {self.llm_model_name}:\n {response}\n", color="red"
+        )
 
     def complete(self, prompt, info=""):
 
         response = self.llm.complete(prompt)
 
-        print_text(f'{prompt}\n', color='yellow')
-        print_text(f'{response.text}\n', color='green')
+        print_text(f"{prompt}\n", color="yellow")
+        print_text(f"{response.text}\n", color="green")
 
-        generate_time, load_time, prefill_time, decode_time, prompt_len, generate_len = self.parse_response_time(
-            response)
+        (
+            generate_time,
+            load_time,
+            prefill_time,
+            decode_time,
+            prompt_len,
+            generate_len,
+        ) = self.parse_response_time(response)
 
         if self.logger is not None:
-            self.logger.add(f'{info}generate_time', generate_time)
-            self.logger.add(f'{info}load_time', load_time)
-            self.logger.add(f'{info}prefill_time', prefill_time)
-            self.logger.add(f'{info}decode_time', decode_time)
-            self.logger.add(f'{info}prompt_len', prompt_len)
-            self.logger.add(f'{info}generate_len', generate_len)
+            self.logger.add(f"{info}generate_time", generate_time)
+            self.logger.add(f"{info}load_time", load_time)
+            self.logger.add(f"{info}prefill_time", prefill_time)
+            self.logger.add(f"{info}decode_time", decode_time)
+            self.logger.add(f"{info}prompt_len", prompt_len)
+            self.logger.add(f"{info}generate_len", generate_len)
 
         if self.verbose:
             print_text(
                 f"generate_time {generate_time:.3f}s, load_time {load_time:.3f}s, prefill_time {prefill_time:.3f}s, decode_time {decode_time:.3f}s, prompt_len {prompt_len}, generate_len {generate_len}\n",
-                color='red')
+                color="red",
+            )
 
         return response.text
 
     def parse_response_time(self, response, verbose=False):
         # total_duration: time spent generating the response
-        total_time = response.raw['total_duration'] / 1e9
+        total_time = response.raw["total_duration"] / 1e9
 
         # load_duration: time spent in nanoseconds loading the model
-        load_time = response.raw['load_duration'] / 1e9
+        load_time = response.raw["load_duration"] / 1e9
 
         # (prefill): prompt_eval_duration: time spent in nanoseconds evaluating the prompt
-        prefill_time = response.raw['prompt_eval_duration'] / 1e9
+        prefill_time = response.raw["prompt_eval_duration"] / 1e9
 
         # (generation): eval_duration: time in nanoseconds spent generating the response
-        decode_time = response.raw['eval_duration'] / 1e9
+        decode_time = response.raw["eval_duration"] / 1e9
 
         # prompt_eval_count: number of tokens in the prompt
-        prompt_len = response.raw[
-            'prompt_eval_count'] if 'prompt_eval_count' in response.raw else 0
+        prompt_len = (
+            response.raw["prompt_eval_count"]
+            if "prompt_eval_count" in response.raw
+            else 0
+        )
 
         # eval_count: number of tokens in the response
-        generate_len = response.raw['eval_count']
+        generate_len = response.raw["eval_count"]
 
         # print(f'total_duration: {total_duration:.3f}ms, load_duration: {load_duration:.3f}ms, prompt_eval_duration: {prompt_eval_duration:.3f}ms, eval_duration: {eval_duration:.3f}ms')
         if verbose:
             print_text(
-                f'total_duration: {total_time:.3f}ms, load, prompt, eval: ({load_time:.3f}, {prefill_time:.3f}, {decode_time:.3f})ms\n',
-                color='red')
+                f"total_duration: {total_time:.3f}ms, load, prompt, eval: ({load_time:.3f}, {prefill_time:.3f}, {decode_time:.3f})ms\n",
+                color="red",
+            )
             print_text(
-                f'prompt_eval_count: {prompt_len} tokens, eval_count: {generate_len} tokens\n',
-                color='red')
+                f"prompt_eval_count: {prompt_len} tokens, eval_count: {generate_len} tokens\n",
+                color="red",
+            )
 
             # print(total_duration, prompt_eval_duration + eval_duration + load_time)
 
-        return (total_time, load_time, prefill_time, decode_time, prompt_len,
-                generate_len)
+        return (
+            total_time,
+            load_time,
+            prefill_time,
+            decode_time,
+            prompt_len,
+            generate_len,
+        )
 
 
 class VllmEnv(LLMEnv):
 
-    def __init__(self,
-                 llm_model_name="llama2:7b",
-                 chunk_size=512,
-                 chunk_overlap=20,
-                 tensor_parallel=1,
-                 memory_utilization=0.8,
-                 max_tokens=2048,
-                 enable_prefix=False,
-                 enable_reuse=False,
-                 cuda_visible_devices="",
-                 logging_level="WARN",
-                 similary_threshold=0.5,
-                 verbose=False):
+    def __init__(
+        self,
+        llm_model_name="llama2:7b",
+        chunk_size=512,
+        chunk_overlap=20,
+        tensor_parallel=1,
+        memory_utilization=0.8,
+        max_tokens=2048,
+        enable_prefix=False,
+        enable_reuse=False,
+        cuda_visible_devices="",
+        logging_level="WARN",
+        similary_threshold=0.5,
+        verbose=False,
+    ):
 
         self.id = 0
         self.enable_reuse = enable_reuse
@@ -604,26 +616,29 @@ class VllmEnv(LLMEnv):
             os.environ["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
         os.environ["VLLM_LOGGING_LEVEL"] = logging_level
 
-        super().__init__(llm_model_name=llm_model_name,
-                         chunk_size=chunk_size,
-                         chunk_overlap=chunk_overlap,
-                         verbose=verbose)
+        super().__init__(
+            llm_model_name=llm_model_name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            verbose=verbose,
+        )
 
         self.chunk_size = Settings.chunk_size
         self.chunk_overlap = Settings.chunk_overlap
 
         VLLM_MODEL_PATH = {
-            "vllm_llama2:7b": '/home/hdd/model/LLama-2-7b-chat-hf',
-            "vllm_llama2:13b": '/home/hdd/model/LLama-2-13b-chat-hf',
-            "vllm_llama2:70b": '/home/hdd/model/LLama-2-70b-chat-hf',
-            "vllm_yi:34b": '/home/hdd/model/Yi-34B-Chat',
-            "vllm_yi:34b_8bit": '/home/hdd/model/Yi-34B-Chat-8bits',
-            "vllm_yi-1.5:34b": '/home/hdd/model/Yi-1.5-34B-Chat',
-            "vllm_vicuna:33b": '/home/hdd/model/vicuna-33b-v1.3',
+            "vllm_llama2:7b": "/home/hdd/model/LLama-2-7b-chat-hf",
+            "vllm_llama2:13b": "/home/hdd/model/LLama-2-13b-chat-hf",
+            "vllm_llama2:70b": "/home/hdd/model/LLama-2-70b-chat-hf",
+            "vllm_yi:34b": "/home/hdd/model/Yi-34B-Chat",
+            "vllm_yi:34b_8bit": "/home/hdd/model/Yi-34B-Chat-8bits",
+            "vllm_yi-1.5:34b": "/home/hdd/model/Yi-1.5-34B-Chat",
+            "vllm_vicuna:33b": "/home/hdd/model/vicuna-33b-v1.3",
         }
 
-        assert llm_model_name in VLLM_MODEL_PATH.keys(
-        ), f'llm model {llm_model_name} not support!'
+        assert (
+            llm_model_name in VLLM_MODEL_PATH.keys()
+        ), f"llm model {llm_model_name} not support!"
 
         vllm_model_name = VLLM_MODEL_PATH[llm_model_name]
 
@@ -643,7 +658,7 @@ class VllmEnv(LLMEnv):
             model=vllm_model_name,
             tensor_parallel_size=tensor_parallel,
             gpu_memory_utilization=memory_utilization,
-            tokenizer_mode='auto',
+            tokenizer_mode="auto",
             enable_prefix_caching=enable_prefix,
             enable_reuse=enable_reuse,
         )
@@ -652,32 +667,30 @@ class VllmEnv(LLMEnv):
         # block_manager = llm.llm_engine.scheduler.block_manager
         # block_size = block_manager.block_size
 
-        self.reuse_cache = ReuseCache(block_size=16,
-                                      similary_threshold=similary_threshold,
-                                      verbose=True)
+        self.reuse_cache = ReuseCache(
+            block_size=16, similary_threshold=similary_threshold, verbose=True
+        )
         self.tokenizer = AutoTokenizer.from_pretrained(vllm_model_name)
 
     def run_store_task(self):
         # return self.llm.run_store_task()
         return self.llm.llm_engine.run_store_task()
 
-    def complete(self,
-                 prompt=None,
-                 reuse_meta=None,
-                 info="",
-                 prompt_token_ids=None):
+    def complete(self, prompt=None, reuse_meta=None, info="", prompt_token_ids=None):
         assert not prompt or not prompt_token_ids
         time_generate = -time.time()
-        outputs = self.llm.generate(prompts=prompt,
-                                    prompt_token_ids=prompt_token_ids,
-                                    sampling_params=self.sampling_params,
-                                    reuse_meta=reuse_meta)
+        outputs = self.llm.generate(
+            prompts=prompt,
+            prompt_token_ids=prompt_token_ids,
+            sampling_params=self.sampling_params,
+            reuse_meta=reuse_meta,
+        )
         time_generate += time.time()
 
         response = outputs[0].outputs[0].text
 
-        print_text(f'{prompt}\n', color='yellow')
-        print_text(f'{response}\n', color='green')
+        print_text(f"{prompt}\n", color="yellow")
+        print_text(f"{response}\n", color="green")
 
         output = outputs[0]  # vllm.outputs.RequestOutput
         metrics = outputs[0].metrics
@@ -685,18 +698,20 @@ class VllmEnv(LLMEnv):
         prompt_len = len(output.prompt_token_ids)
         generate_len = len(output.outputs[0].token_ids)
 
-        generate_time, prefill_time, decode_time, wait_scheduled_time = parse_vllm_metrics(
-            metrics)
+        generate_time, prefill_time, decode_time, wait_scheduled_time = (
+            parse_vllm_metrics(metrics)
+        )
 
         print_text(
             f"generate {time_generate:.3f} generate {generate_time:.3f} prefill {prefill_time:.3f} decode {decode_time:.3f} wait_scheduled_time {wait_scheduled_time:.3f}\n",
-            color='red')
+            color="red",
+        )
         if self.logger is not None:
-            self.logger.add(f'{info}generate_len', generate_len)
-            self.logger.add(f'{info}prefill_time', prefill_time)
-            self.logger.add(f'{info}decode_time', decode_time)
-            self.logger.add(f'{info}wait_scheduled_time', wait_scheduled_time)
-            self.logger.add(f'{info}prompt_len', prompt_len)
+            self.logger.add(f"{info}generate_len", generate_len)
+            self.logger.add(f"{info}prefill_time", prefill_time)
+            self.logger.add(f"{info}decode_time", decode_time)
+            self.logger.add(f"{info}wait_scheduled_time", wait_scheduled_time)
+            self.logger.add(f"{info}prompt_len", prompt_len)
 
         return response
 
@@ -707,31 +722,34 @@ class VllmEnv(LLMEnv):
         ]
         kg_seqs_str = text_chunks[0]
 
-        text_chunks[0] = text_chunks[0] + ', '
+        text_chunks[0] = text_chunks[0] + ", "
 
-        context = '\n\n'.join(text_chunks)
+        context = "\n\n".join(text_chunks)
 
         if self.enable_reuse is False or mode == "VectorRAG":
-            prompt = self.QA_prompt_template.format(query=query,
-                                                    context=context)
+            prompt = self.QA_prompt_template.format(query=query, context=context)
 
             response = self.complete(prompt)
 
         elif mode == "GraphRAG" or mode == "HybridRAG":
-            prompt = self.QA_graph_prompt_template.format(context=context,
-                                                          query=query)
+            prompt = self.QA_graph_prompt_template.format(context=context, query=query)
 
             reuse_seq_token_offset, reuse_seqs = self.get_kg_seq_token_offset(
-                prompt=prompt, kg_seqs_str=kg_seqs_str)
+                prompt=prompt, kg_seqs_str=kg_seqs_str
+            )
 
-            self.reuse_cache.update_info(self.id, reuse_seqs, query,
-                                         reuse_seq_token_offset)
-            blocks_to_copy_with_offset = self.reuse_cache.get_blocks_to_copy_with_offset(
-                query, self.id, reuse_seqs)
+            self.reuse_cache.update_info(
+                self.id, reuse_seqs, query, reuse_seq_token_offset
+            )
+            blocks_to_copy_with_offset = (
+                self.reuse_cache.get_blocks_to_copy_with_offset(
+                    query, self.id, reuse_seqs
+                )
+            )
 
             reuse_meta = {
-                'kg_seq_token_offset': reuse_seq_token_offset,
-                'blocks_to_copy_with_offset': blocks_to_copy_with_offset,
+                "kg_seq_token_offset": reuse_seq_token_offset,
+                "blocks_to_copy_with_offset": blocks_to_copy_with_offset,
             }
 
             response = self.complete(prompt=prompt, reuse_meta=reuse_meta)
@@ -740,7 +758,7 @@ class VllmEnv(LLMEnv):
             self.reuse_cache.update_reuse_blocks(self.id, reuse_kg_seq_blocks)
 
         else:
-            raise NotImplementedError(f'{mode} not support!')
+            raise NotImplementedError(f"{mode} not support!")
 
         # print_text(f"{prompt}\n", color='yellow')
         # print_text(f"{response}\n", color='green')
@@ -763,7 +781,7 @@ class VllmEnv(LLMEnv):
         system_prompt_token = self.encode(system_prompt, special=True)
         system_prompt_token_offset = (0, len(system_prompt_token))
 
-        kg_seqs = [seq + ',' for seq in kg_seqs_str.split(', ')]
+        kg_seqs = [seq + "," for seq in kg_seqs_str.split(", ")]
 
         kg_seqs_token_offset = []
         curr = len(system_prompt_token)
@@ -772,15 +790,14 @@ class VllmEnv(LLMEnv):
             kg_seq_token = self.encode(kg_seq, special=False)
             kg_seq_token_len = len(kg_seq_token)
 
-            assert prompt_token[
-                curr:curr +
-                kg_seq_token_len] == kg_seq_token, f"kg_seq_token: {kg_seq_token}\nprompt_token: {prompt_token[curr : curr + kg_seq_token_len]}"
+            assert (
+                prompt_token[curr : curr + kg_seq_token_len] == kg_seq_token
+            ), f"kg_seq_token: {kg_seq_token}\nprompt_token: {prompt_token[curr : curr + kg_seq_token_len]}"
 
             kg_seqs_token_offset.append((curr, kg_seq_token_len))
             curr += kg_seq_token_len
 
-        reuse_seq_token_offset = [system_prompt_token_offset
-                                  ] + kg_seqs_token_offset
+        reuse_seq_token_offset = [system_prompt_token_offset] + kg_seqs_token_offset
 
         reuse_seqs = [system_prompt] + kg_seqs
 
@@ -796,25 +813,27 @@ def test_ollama_generate_time(llm_env, num):  # enable_prefix_caching=True,
         response = llm_env.complete("who are you? tell me about a love story.")
         time_cost += time.time()
         all_times.append(time_cost)
-        print(f'query {i} cost {time_cost:.2f}')
-        print(f'response: {response}')
-    print('all_times:', all_times)
-    print(f'time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})')
+        print(f"query {i} cost {time_cost:.2f}")
+        print(f"response: {response}")
+    print("all_times:", all_times)
+    print(f"time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})")
     llm_env.print_token_info()
 
 
 def test_ollama_response(llm_env):
-    response = llm_env.complete("""
+    response = llm_env.complete(
+        """
         Ah, a love story! *smiles* I am LLaMA, an AI assistant developed by Meta AI that can understand and respond to human input in a conversational manner. I'm here to help you with any questions or topics you'd like to discuss, including love stories! 💖
 
         what the length of this passge?
-                                        
-    """)
+
+    """
+    )
     print(response)
 
 
 def test_get_entities():
-    question = 'tell me about sanzo'
+    question = "tell me about sanzo"
     keywrods = llm_env.extract_keyword(question=question, max_keywords=5)
     synonyms = llm_env.synonym_expand(keywords=keywrods, max_keywords=5)
     print(type(synonyms))
@@ -826,68 +845,68 @@ def test_get_entities():
 def test_generate_same_question():
 
     questions = [
-        'How much did Avatar: The Way of Water earn in its debut weekend at U.S.?',
-        'When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?',
-        'What movie won the Oscar for Best Animated Film in 2023?',
-        'Who discovered asteroid 2022 YG?',
-        'Which team won the Peach Bowl 2022?',
-        'Which team won the 2023 Desert Hockey Classic?',
-        'What is the price of Microsoft 365 Basic per month?',
+        "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?",
+        "When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?",
+        "What movie won the Oscar for Best Animated Film in 2023?",
+        "Who discovered asteroid 2022 YG?",
+        "Which team won the Peach Bowl 2022?",
+        "Which team won the 2023 Desert Hockey Classic?",
+        "What is the price of Microsoft 365 Basic per month?",
     ]
 
     for question in questions:
-        same_quesion = llm_env.generate_same_question(question=question,
-                                                      verbose=True)
+        same_quesion = llm_env.generate_same_question(question=question, verbose=True)
         print("same_question: ", same_quesion)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
     parser.add_argument(
-        '--llm',
+        "--llm",
         # choices=[
         #     'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
         #     'vicuna:7b', 'vicuna:13b'
         # ],
-        default='llama3:8b',
+        default="llama3:8b",
         type=str,
-        help='llm, e.g. (llama2:7b, llama2:13b...)',
-        required=True)
-
-    parser.add_argument(
-        '--port',
-        default=11434,
-        type=int,
-        help='ollama serve port',
+        help="llm, e.g. (llama2:7b, llama2:13b...)",
+        required=True,
     )
 
-    parser.add_argument('--enable_reuse', action='store_true', help='')
+    parser.add_argument(
+        "--port",
+        default=11434,
+        type=int,
+        help="ollama serve port",
+    )
 
-    parser.add_argument('--enable_prefix', action='store_true', help='')
+    parser.add_argument("--enable_reuse", action="store_true", help="")
+
+    parser.add_argument("--enable_prefix", action="store_true", help="")
 
     args = parser.parse_args()
-    print('args:', args)
+    print("args:", args)
 
-    if args.llm == 'chatgpt':
+    if args.llm == "chatgpt":
         llm_env = OpenAIEnv()
-    elif 'vllm_' in args.llm:
-        llm_env = VllmEnv(llm_model_name=args.llm,
-                          max_tokens=10,
-                          tensor_parallel=1,
-                          enable_reuse=args.enable_reuse,
-                          enable_prefix=args.enable_prefix,
-                          memory_utilization=0.8,
-                          cuda_visible_devices='0')
+    elif "vllm_" in args.llm:
+        llm_env = VllmEnv(
+            llm_model_name=args.llm,
+            max_tokens=10,
+            tensor_parallel=1,
+            enable_reuse=args.enable_reuse,
+            enable_prefix=args.enable_prefix,
+            memory_utilization=0.8,
+            cuda_visible_devices="0",
+        )
     else:
-        llm_env = OllamaEnv(llm_model_name=args.llm,
-                            port=args.port,
-                            verbose=True)
+        llm_env = OllamaEnv(llm_model_name=args.llm, port=args.port, verbose=True)
 
     def test_vllm_env(llm_env: LLMEnv):
         response = llm_env.complete("what mean of'hello world' in chinese?")
-        print('response:', response)
+        print("response:", response)
 
     # test_ollama_generate_time(llm_env, 3)
     # test_get_entities()

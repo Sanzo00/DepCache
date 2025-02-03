@@ -1,11 +1,12 @@
-import os
-from typing import List, Dict
-import json
 import datetime
+import json
+import os
+import random
 import re
+from typing import Dict, List
+
 # from utils import print_text
 from llama_index.core.utils import print_text
-import random
 
 
 def get_date_now():
@@ -18,11 +19,11 @@ def is_file_processed(log_file, doc_id):
     if not os.path.exists(log_file):
         return False
 
-    with open(log_file, 'r') as log_file:
+    with open(log_file, "r") as log_file:
         processed_ids_line = log_file.readline().strip()
 
     if processed_ids_line:
-        processed_ids = set(processed_ids_line.split(','))
+        processed_ids = set(processed_ids_line.split(","))
     else:
         processed_ids = set()
 
@@ -30,7 +31,7 @@ def is_file_processed(log_file, doc_id):
 
 
 def append_log(log_file, stuff):
-    with open(log_file, 'a') as out:
+    with open(log_file, "a") as out:
         if os.path.getsize(log_file) > 0:
             out.write(f",{stuff}")
         else:
@@ -51,25 +52,25 @@ def create_dir(path=None):
 
 
 def parse_num(filename, mode, type=float, num=1, start=False):
-    assert file_exist(filename), f'{filename} not exist!'
-    assert isfile(filename), f'{filename} not a file!'
+    assert file_exist(filename), f"{filename} not exist!"
+    assert isfile(filename), f"{filename} not a file!"
 
     ret = []
     with open(filename) as f:
         for line in f.readlines():
             if line.find(mode) >= 0:
                 if start:
-                    numbers = re.findall(r"\d+\.?\d*", line[line.find(start):])
+                    numbers = re.findall(r"\d+\.?\d*", line[line.find(start) :])
                 else:
-                    numbers = re.findall(r"\d+\.?\d*", line[line.find(mode):])
+                    numbers = re.findall(r"\d+\.?\d*", line[line.find(mode) :])
                 numbers = [type(x) for x in numbers][:num]
                 ret.append(numbers if len(numbers) > 1 else numbers[0])
     return ret
 
 
 def parse_str(filename, start, end=None):
-    assert file_exist(filename), f'{filename} not exist!'
-    assert isfile(filename), f'{filename} not a file!'
+    assert file_exist(filename), f"{filename} not exist!"
+    assert isfile(filename), f"{filename} not a file!"
 
     ret = []
     with open(filename) as f:
@@ -83,13 +84,13 @@ def parse_str(filename, start, end=None):
 
 def read_json(file_path: str):
     assert file_exist(file_path), file_path
-    with open(file_path, 'r', encoding='utf-8') as file:
+    with open(file_path, "r", encoding="utf-8") as file:
         data = json.load(file)
     return data
 
 
 def save_to_json(file_path: str, data, indent=2, info=True):
-    with open(file_path, 'w', encoding='utf-8') as file:
+    with open(file_path, "w", encoding="utf-8") as file:
         json.dump(data, file, ensure_ascii=False, indent=indent)
     if info:
         print(f"save {len(data)} items to {file_path}")
@@ -103,10 +104,10 @@ def read_jsonl(file_path: str) -> List[Dict]:
 
 
 def save_to_jsonl(file_path: str, data):
-    with open(file_path, 'w', encoding='utf-8') as file:
+    with open(file_path, "w", encoding="utf-8") as file:
         for item in data:
             # json.dump(data, file, ensure_ascii=False, indent=2)
-            file.write(json.dumps(item, ensure_ascii=False) + '\n')
+            file.write(json.dumps(item, ensure_ascii=False) + "\n")
     print(f"save {len(data)} items to {file_path}")
 
 
@@ -116,15 +117,15 @@ def escape_str(value: str) -> str:
 
     patterns = {
         '"': "",
-        '{': "",
-        '}': "",
+        "{": "",
+        "}": "",
     }
     for pattern in patterns:
         if pattern in value:
             value = value.replace(pattern, patterns[pattern])
     if value[0] == " " or value[-1] == " ":
         value = value.strip()
-    value = ' '.join(value.split())
+    value = " ".join(value.split())
     return value
 
 
@@ -155,8 +156,7 @@ class RunInfo:
 def extract_json_str(text: str) -> str:
     """Extract JSON string from text."""
     # NOTE: this regex parsing is taken from langchain.output_parsers.pydantic
-    match = re.search(r"\{.*\}", text.strip(),
-                      re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    match = re.search(r"\{.*\}", text.strip(), re.MULTILINE | re.IGNORECASE | re.DOTALL)
     if not match:
         raise ValueError(f"Could not extract json string from output: {text}")
     return match.group()
@@ -166,14 +166,14 @@ def checkanswer(prediction, ground_truth, verbose=False):
     """
     检查预测答案是否与标准答案匹配。
 
-    :param str prediction: 
+    :param str prediction:
         预测答案，输入字符串将被转换为小写以进行比较。
 
-    :param ground_truth: 
+    :param ground_truth:
         默认为列表，如果输入为str，将手动转为列表，其中列表中的元素表示为候选答案。
         如果是嵌套列表表示这个问题同时包括多个答案，需要同时回答正确。
 
-    :return: 
+    :return:
         二进制标签列表，1 表示匹配成功，0 表示匹配失败。
     :rtype: List[int]
 
@@ -208,8 +208,9 @@ def checkanswer(prediction, ground_truth, verbose=False):
 
     if verbose:
         print_text(
-            f'\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n',
-            color='yellow')
+            f"\nprediction: {prediction}, \nground_truth: {ground_truth}, \nlabels: {labels}\n",
+            color="yellow",
+        )
 
     return labels
 
@@ -222,7 +223,7 @@ def get_accuracy(labels, info=None):
     acc = tt / len(labels)
 
     if info:
-        print_text(f"{info} accuracy {acc}\n", color='green')
+        print_text(f"{info} accuracy {acc}\n", color="green")
 
     return acc
 

@@ -1,13 +1,14 @@
-import os
 import datetime as dt
-from collections import defaultdict
 import json
+import os
+from collections import defaultdict
+
 from utils.base import create_dir
 
 
 class Logger:
 
-    def __init__(self, log_dir='./', log_name='log.txt'):
+    def __init__(self, log_dir="./", log_name="log.txt"):
         # self.log_root = os.path.join(os.path.dirname(__file__), '..', log_dir)
         # os.makedirs(self.log_root, exist_ok=True)
         create_dir(log_dir)
@@ -27,26 +28,28 @@ class Logger:
         return self.info_dict
 
     def log(self, *args, oneline=False):
-        head = f'{dt.datetime.now().time()} '
-        tail = '\r' if oneline else '\n'
-        the_whole_line = head + ' '.join(map(str, args)) + tail
-        print(the_whole_line, end='', flush=True)
-        with open(self.log_name, 'a+') as f:
-            print(the_whole_line, end='', file=f, flush=True)
+        head = f"{dt.datetime.now().time()} "
+        tail = "\r" if oneline else "\n"
+        the_whole_line = head + " ".join(map(str, args)) + tail
+        print(the_whole_line, end="", flush=True)
+        with open(self.log_name, "a+") as f:
+            print(the_whole_line, end="", file=f, flush=True)
 
     def save(self, log_name=None):
         if not log_name:
             log_name = self.log_name
-        with open(log_name, 'w') as file:
+        with open(log_name, "w") as file:
             json.dump(self.info_dict, file, indent=2)
         print("log save to", log_name)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     logger = Logger()
     logger.log("This is a test log.")
-    from utils.timer import Timer
     import time
+
+    from utils.timer import Timer
+
     timer = Timer()
 
     with timer.timing("update"):
@@ -62,9 +65,9 @@ if __name__ == '__main__':
         time.sleep(2)
 
     logger.log("Finished logging.")
-    logger.log('\n')
+    logger.log("\n")
     logger.log(timer.summary())
 
-    logger.add('hhhe', '123')
+    logger.add("hhhe", "123")
 
     # print(logger.all_info())
