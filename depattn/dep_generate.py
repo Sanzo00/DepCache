@@ -180,75 +180,6 @@ def generate_dep_attention(num_tokens, dep_edge, node_order):
     return subgraph_mask.cuda()
 
 
-def make_dep_attention_for_llama3(ins, tokenizer: PreTrainedTokenizer) -> torch.Tensor:
-    prompt = ins["prompt"]
-    print_text(f"{prompt}\n", color="yellow")
-    block_input_ids = ins["input_ids"]
-    block_num_tokens = ins["block_num_tokens"]
-    block_node_orders = ins["block_node_orders"]
-    dep_edges = ins["dep_edges"]
-    assert len(block_num_tokens) >= 4
-    # preamble, [graphs], query, generated
-    assert len(dep_edges) + 3 == len(block_num_tokens)
-    block_input_ids = torch.tensor(data=block_input_ids, dtype=torch.int64)
-    total_tokens = block_input_ids.size(-1)
-    assert total_tokens == sum(block_num_tokens)
-
-    block_masks = []
-    preamble_num_tokens = block_num_tokens[0]
-    # preamble的下三角矩阵
-    block_masks.append(
-        torch.tril(
-            torch.ones((preamble_num_tokens, preamble_num_tokens), dtype=torch.bool),
-            diagonal=0,
-        )
-    )
-
-    # 根据图的结构计算每个sugraph的下三角矩阵
-    for num_tokens, dep_edge, node_order in zip(
-        block_num_tokens[1:-2], dep_edges, block_node_orders
-    ):
-        # 检查graph节点的合法性
-        u_nodes = [u for u, _ in dep_edge]
-        v_nodes = [v for _, v in dep_edge]
-        assert min(u_nodes + v_nodes) == 0 and max(u_nodes + v_nodes) == num_tokens - 1
-        # 初始每个节点拥有与自己attention
-        subgraph_mask = torch.eye(num_tokens, dtype=torch.bool)
-        # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
-        node_pos = {x: i for i, x in enumerate(node_order)}
-        # dep_edge是graph的反向闭包
-        for i, j in dep_edge:
-            # 按照节点下标来将对应位置标记为1
-            ii, jj = node_pos[i], node_pos[j]
-            subgraph_mask[ii, jj] = 1
-        block_masks.append(subgraph_mask)
-
-    # (query + generated) mask
-    last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
-
-    query_generated_tokens = block_input_ids[-last_num_tokens:]
-    query_generated_tokens_str = tokenizer.decode(token_ids=query_generated_tokens)
-    print("query_and_generated:")
-    print_text(f"{query_generated_tokens_str}\n", color="green")
-
-    block_masks.append(
-        torch.tril(
-            torch.ones((last_num_tokens, last_num_tokens), dtype=torch.bool), diagonal=0
-        )
-    )
-
-    attention_mask = torch.block_diag(*block_masks)
-    assert attention_mask.size(1) == total_tokens
-    attention_mask[-last_num_tokens:, : total_tokens - last_num_tokens] = 1
-
-    attention_mask = attention_mask.to(dtype=torch.bfloat16)
-    attention_mask = 1.0 - attention_mask
-    attention_mask = attention_mask.masked_fill_(
-        mask=attention_mask.to(dtype=torch.bool), value=torch.finfo(torch.bfloat16).min
-    )
-    return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
-
-
 @torch.no_grad()
 def build_block_past_key_values(
     item,
@@ -433,10 +364,8 @@ def build_block_past_key_values_new(
         num_rows_attention_mask_inv = attention_mask_inv.shape[-2]
         # num_cols_attention_mask_inv = attention_mask_inv.shape[-1]
 
-        # print(attention_mask_inv.shape)
-
-        # num_rows_preamble = preamble_attention_mask_inv.shape[-1]
         num_cols_preamble = preamble_attention_mask_inv.shape[-1]
+
         extended_preamble_attention_mask_inv = torch.ones(
             (num_rows_attention_mask_inv, num_cols_preamble),
             dtype=torch.bool,
@@ -475,9 +404,9 @@ def build_block_past_key_values_new(
 
         # for i, layer_past in enumerate(past_key_values):
         #     key, value = layer_past
-        #     print(f"Layer {i}:")
-        #     print(f"  Key shape: {key.shape}")
-        #     print(f"  Value shape: {value.shape}")
+        # print(f"Layer {i}:")
+        # print(f"  Key shape: {key.shape}")
+        # print(f"  Value shape: {value.shape}")
         block_length = block_input_ids.size(1)
 
         current_cache = DynamicCache()
@@ -527,11 +456,224 @@ def build_block_past_key_values_new(
         device=model.device,
     )
     input_ids = torch.cat(tensors=[input_ids, response_input_ids], dim=-1)
-    # print(input_ids.shape)
-    # print(total_tokens - block_num_tokens[-1])
+    print(input_ids.shape)
+    print(total_tokens - block_num_tokens[-1])
     assert input_ids.size(1) == total_tokens - block_num_tokens[-1]
 
     return caches, input_ids
+
+
+def make_dep_attention_for_llama3(
+    ins, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM
+) -> torch.Tensor:
+    prompt = ins["prompt"]
+    print_text(f"{prompt}\n", color="yellow")
+    block_input_ids = ins["input_ids"]
+    block_num_tokens = ins["block_num_tokens"]
+    block_node_orders = ins["block_node_orders"]
+    dep_edges = ins["dep_edges"]
+    assert len(block_num_tokens) >= 4
+    # preamble, [graphs], query, generated
+    assert len(dep_edges) + 3 == len(block_num_tokens)
+    block_input_ids = torch.tensor(data=block_input_ids, dtype=torch.int64)
+    total_tokens = block_input_ids.size(-1)
+    assert total_tokens == sum(block_num_tokens)
+
+    block_masks = []
+    preamble_num_tokens = block_num_tokens[0]
+    # preamble的下三角矩阵
+    block_masks.append(
+        torch.tril(
+            torch.ones((preamble_num_tokens, preamble_num_tokens), dtype=torch.bool),
+            diagonal=0,
+        )
+    )
+
+    # 根据图的结构计算每个sugraph的下三角矩阵
+    for num_tokens, dep_edge, node_order in zip(
+        block_num_tokens[1:-2], dep_edges, block_node_orders
+    ):
+        # 检查graph节点的合法性
+        u_nodes = [u for u, _ in dep_edge]
+        v_nodes = [v for _, v in dep_edge]
+        assert min(u_nodes + v_nodes) == 0 and max(u_nodes + v_nodes) == num_tokens - 1
+        # 初始每个节点拥有与自己attention
+        subgraph_mask = torch.eye(num_tokens, dtype=torch.bool)
+        # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
+        node_pos = {x: i for i, x in enumerate(node_order)}
+        # dep_edge是graph的反向闭包
+        for i, j in dep_edge:
+            # 按照节点下标来将对应位置标记为1
+            ii, jj = node_pos[i], node_pos[j]
+            subgraph_mask[ii, jj] = 1
+        block_masks.append(subgraph_mask)
+
+    # (query + generated) mask
+    last_num_tokens = block_num_tokens[-2] + block_num_tokens[-1]
+
+    query_generated_tokens = block_input_ids[-last_num_tokens:]
+    query_generated_tokens_str = tokenizer.decode(token_ids=query_generated_tokens)
+    print("query_and_generated:")
+    print_text(f"{query_generated_tokens_str}\n", color="green")
+
+    block_masks.append(
+        torch.tril(
+            torch.ones((last_num_tokens, last_num_tokens), dtype=torch.bool), diagonal=0
+        )
+    )
+
+    attention_mask = torch.block_diag(*block_masks)
+    assert attention_mask.size(1) == total_tokens
+    attention_mask[-last_num_tokens:, : total_tokens - last_num_tokens] = 1
+
+    attention_mask = attention_mask.to(dtype=torch.bfloat16)
+    attention_mask = 1.0 - attention_mask
+    attention_mask = attention_mask.masked_fill_(
+        mask=attention_mask.to(dtype=torch.bool), value=torch.finfo(torch.bfloat16).min
+    )
+    # return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
+
+    input_ids_list = ins["input_ids"]
+
+    assert total_tokens == sum(block_num_tokens)
+    block_token_offset = [0] + block_num_tokens
+    block_token_offset = np.cumsum(block_token_offset).tolist()
+
+    query_start_idx = block_token_offset[-3]
+    query_end_idx = block_token_offset[-2]
+
+    assert query_start_idx == attention_mask.shape[0]
+
+    input_ids = torch.tensor(
+        data=[input_ids_list[:query_start_idx]], dtype=torch.int64, device=model.device
+    )
+
+    attention_mask = attention_mask.unsqueeze(dim=0).unsqueeze(dim=0).cuda()
+
+    print(input_ids.device)
+    print(attention_mask.device)
+    print(attention_mask.shape)
+
+    output: CausalLMOutputWithPast = model(
+        input_ids=input_ids,
+        attention_mask=attention_mask,
+        use_cache=True,
+        past_key_values=DynamicCache(),
+        return_dict=True,
+    )
+
+    past_key_values = output.past_key_values
+    # print(type(past_key_values))
+    if isinstance(past_key_values, Tuple):
+        past_key_values = DynamicCache.from_legacy_cache(past_key_values)
+
+    query_input_ids = torch.tensor(
+        data=[input_ids_list[:query_end_idx]], dtype=torch.int64, device=model.device
+    )
+
+    return past_key_values, query_input_ids
+
+
+def make_dep_attention_for_llama3_new(
+    ins, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM
+) -> torch.Tensor:
+    # prompt = ins['prompt']
+    # print_text(f'{prompt}\n', color='yellow')
+    block_input_ids = ins["input_ids"]
+    block_num_tokens = ins["block_num_tokens"]
+    block_node_orders = ins["block_node_orders"]
+    dep_edges = ins["dep_edges"]
+    assert len(block_num_tokens) >= 4
+    # preamble, [graphs], query, generated
+    assert len(dep_edges) + 3 == len(block_num_tokens)
+    block_input_ids = torch.tensor(data=block_input_ids, dtype=torch.int64)
+    total_tokens = block_input_ids.size(-1)
+    assert total_tokens == sum(block_num_tokens)
+
+    block_masks = []
+    preamble_num_tokens = block_num_tokens[0]
+    # preamble的下三角矩阵
+    block_masks.append(
+        torch.tril(
+            torch.ones((preamble_num_tokens, preamble_num_tokens), dtype=torch.bool),
+            diagonal=0,
+        )
+    )
+
+    # 根据图的结构计算每个sugraph的下三角矩阵
+    for num_tokens, dep_edge, node_order in zip(
+        block_num_tokens[1:-2], dep_edges, block_node_orders
+    ):
+        # 检查graph节点的合法性
+        u_nodes = [u for u, _ in dep_edge]
+        v_nodes = [v for _, v in dep_edge]
+        assert min(u_nodes + v_nodes) == 0 and max(u_nodes + v_nodes) == num_tokens - 1
+        # 初始每个节点拥有与自己attention
+        subgraph_mask = torch.eye(num_tokens, dtype=torch.bool)
+        # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
+        node_pos = {x: i for i, x in enumerate(node_order)}
+        # dep_edge是graph的反向闭包
+        for i, j in dep_edge:
+            # 按照节点下标来将对应位置标记为1
+            ii, jj = node_pos[i], node_pos[j]
+            subgraph_mask[ii, jj] = 1
+        block_masks.append(subgraph_mask)
+
+    attention_mask = torch.block_diag(*block_masks)
+    # print(attention_mask.size(1), total_tokens, block_num_tokens[-2], block_num_tokens[-1])
+    assert (
+        attention_mask.size(1)
+        == total_tokens - block_num_tokens[-2] - block_num_tokens[-1]
+    )
+    # attention_mask[-last_num_tokens:, :total_tokens - last_num_tokens] = 1
+
+    attention_mask[preamble_num_tokens:, :preamble_num_tokens] = 1
+
+    attention_mask = attention_mask.to(dtype=torch.bfloat16)
+    attention_mask = 1.0 - attention_mask
+    attention_mask = attention_mask.masked_fill_(
+        mask=attention_mask.to(dtype=torch.bool), value=torch.finfo(torch.bfloat16).min
+    )
+
+    input_ids_list = ins["input_ids"]
+
+    assert total_tokens == sum(block_num_tokens)
+    block_token_offset = [0] + block_num_tokens
+    block_token_offset = np.cumsum(block_token_offset).tolist()
+
+    query_start_idx = block_token_offset[-3]
+    query_end_idx = block_token_offset[-2]
+
+    assert query_start_idx == attention_mask.shape[0]
+
+    input_ids = torch.tensor(
+        data=[input_ids_list[:query_start_idx]], dtype=torch.int64, device=model.device
+    )
+
+    attention_mask = attention_mask.unsqueeze(dim=0).unsqueeze(dim=0).cuda()
+
+    print(input_ids.device)
+    print(attention_mask.device)
+    print(attention_mask.shape)
+
+    output: CausalLMOutputWithPast = model(
+        input_ids=input_ids,
+        attention_mask=attention_mask,
+        use_cache=True,
+        past_key_values=DynamicCache(),
+        return_dict=True,
+    )
+
+    past_key_values = output.past_key_values
+    # print(type(past_key_values))
+    if isinstance(past_key_values, Tuple):
+        past_key_values = DynamicCache.from_legacy_cache(past_key_values)
+
+    query_input_ids = torch.tensor(
+        data=[input_ids_list[:query_end_idx]], dtype=torch.int64, device=model.device
+    )
+
+    return past_key_values, query_input_ids
 
 
 @torch.no_grad()
@@ -541,20 +683,36 @@ def block_generate(
     model: LlamaForCausalLM,
     emb: LlamaRotaryEmbedding,
     tokenizer: PreTrainedTokenizer,
+    mode="dep_generate",
 ) -> str:
-    # prompt = item['prompt']
-    # print_text(f'{prompt}\n', color='yellow')
 
-    past_key_values, input_ids = build_block_past_key_values(
-        item=item, tokenizer=tokenizer, model=model, emb=emb
-    )
+    if mode == "dep_generate":
+        past_key_values, input_ids = build_block_past_key_values(
+            item=item, tokenizer=tokenizer, model=model, emb=emb
+        )
 
-    # TODO(sanzo): new mask inference is not comparable with dep_prompt_generate
-    # past_key_values, input_ids = build_block_past_key_values_new(
-    #     item=item, tokenizer=tokenizer, model=model, emb=emb)
+        # past_key_values, input_ids = make_dep_attention_for_llama3(
+        # ins=item, tokenizer=tokenizer, model=model
+        # )
 
-    past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values, emb=emb)
-    input_length = input_ids.size(-1)
+        past_key_values = merge_and_rotary_past_key_values(
+            pkvs=past_key_values, emb=emb
+        )
+        input_length = input_ids.size(-1)
+
+    elif mode == "dep_generate_new":
+
+        # TODO(sanzo): new mask inference is not comparable with dep_prompt_generate
+        # past_key_values, input_ids = build_block_past_key_values_new(
+        #     item=item, tokenizer=tokenizer, model=model, emb=emb)
+
+        past_key_values, input_ids = make_dep_attention_for_llama3_new(
+            ins=item, tokenizer=tokenizer, model=model
+        )
+        input_length = input_ids.size(-1)
+
+    else:
+        raise NotImplementedError
 
     outputs = model.generate(
         input_ids=input_ids,
@@ -564,6 +722,7 @@ def block_generate(
         eos_token_id=[tokenizer.eos_token_id],
         tokenizer=tokenizer,
     )
+
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
@@ -573,6 +732,7 @@ class Args:
     input_file: str
     log_file: str
     device: int
+    mode: str
 
 
 def parse_args() -> Args:
@@ -581,6 +741,7 @@ def parse_args() -> Args:
     parser.add_argument("--input_file", type=str)
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--log_file", type=str, default="")
+    parser.add_argument("--mode", type=str, default="dep_generate_new")
     args = parser.parse_args()
     if len(args.log_file) == 0:
         from utils.base import create_dir, get_date_now
@@ -610,6 +771,7 @@ def parse_args() -> Args:
         input_file=args.input_file,
         log_file=args.log_file,
         device=args.device,
+        mode=args.mode,
     )
 
 
@@ -680,6 +842,7 @@ def main():
             model=model,
             emb=emb,
             tokenizer=tokenizer,
+            mode=args.mode,
         )
 
         label = checkanswer(generated, answer)
@@ -711,4 +874,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    # from transformers.training_args import TrainingArguments

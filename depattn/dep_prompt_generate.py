@@ -162,7 +162,7 @@ def build_block_past_key_values(
         else:
             input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
 
-        attention_mask = node.generate_attention_mask()
+        attention_mask = node.generate_attention_mask().cuda()
 
         output: CausalLMOutputWithPast = model(
             input_ids=block_input_ids,
@@ -291,6 +291,46 @@ def build_block_past_key_values_new(
     return caches, input_ids
 
 
+def make_dep_attention_for_llama3_new(
+    ins: DepPrompt, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM
+) -> torch.Tensor:
+
+    attention_mask = ins.compute_attention_mask().cuda()
+
+    input_ids = torch.tensor(
+        data=[ins.input_ids], dtype=torch.int64, device=model.device
+    )
+
+    print(f"{attention_mask.shape=}")
+    print(f"{input_ids.shape=}")
+
+    query_length = len(ins.query.input_ids)
+
+    input_ids_wo_query = torch.tensor(
+        data=[ins.input_ids[:-query_length]], dtype=torch.int64, device=model.device
+    )
+    print(f"{query_length=}")
+
+    attention_mask_wo_query = attention_mask[:, :, :-query_length, :-query_length]
+    print(f"{attention_mask_wo_query.shape=}")
+    print(f"{input_ids.shape=}")
+
+    output: CausalLMOutputWithPast = model(
+        input_ids=input_ids_wo_query,
+        attention_mask=attention_mask_wo_query,
+        use_cache=True,
+        past_key_values=DynamicCache(),
+        return_dict=True,
+    )
+
+    past_key_values = output.past_key_values
+
+    if isinstance(past_key_values, Tuple):
+        past_key_values = DynamicCache.from_legacy_cache(past_key_values)
+
+    return past_key_values, input_ids
+
+
 @torch.no_grad()
 def block_generate(
     item: DepPrompt,
@@ -298,18 +338,35 @@ def block_generate(
     model: LlamaForCausalLM,
     emb: LlamaRotaryEmbedding,
     tokenizer: PreTrainedTokenizer,
+    mode: str,
 ) -> str:
 
-    past_key_values, input_ids = build_block_past_key_values(
-        item=item, tokenizer=tokenizer, model=model, emb=emb
-    )
+    if mode == "dep_prompt_generate":
 
-    # TODO(sanzo): new mask inference is not comparable with dep_generate
-    # past_key_values, input_ids = build_block_past_key_values_new(
-    #     item=item, tokenizer=tokenizer, model=model, emb=emb)
+        past_key_values, input_ids = build_block_past_key_values(
+            item=item, tokenizer=tokenizer, model=model, emb=emb
+        )
 
-    past_key_values = merge_and_rotary_past_key_values(pkvs=past_key_values, emb=emb)
-    input_length = input_ids.size(-1)
+        # TODO(sanzo): new mask inference is not comparable with dep_generate
+        # past_key_values, input_ids = build_block_past_key_values_new(
+        #     item=item, tokenizer=tokenizer, model=model, emb=emb)
+
+        past_key_values = merge_and_rotary_past_key_values(
+            pkvs=past_key_values, emb=emb
+        )
+        input_length = input_ids.size(-1)
+
+    elif mode == "dep_prompt_generate_new":
+
+        past_key_values, input_ids = make_dep_attention_for_llama3_new(
+            ins=item, tokenizer=tokenizer, model=model
+        )
+        input_length = input_ids.size(-1)
+
+        print(past_key_values[0][0].shape)
+        print(input_ids.shape)
+
+        # exit(0)
 
     outputs = model.generate(
         input_ids=input_ids,
@@ -319,6 +376,7 @@ def block_generate(
         eos_token_id=[tokenizer.eos_token_id],
         tokenizer=tokenizer,
     )
+
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
@@ -328,6 +386,7 @@ class Args:
     input_file: str
     log_file: str
     device: int
+    mode: str
 
 
 def parse_args() -> Args:
@@ -336,6 +395,7 @@ def parse_args() -> Args:
     parser.add_argument("--input_file", type=str)
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--log_file", type=str, default="")
+    parser.add_argument("--mode", type=str, default="dep_prompt_generate_new")
     args = parser.parse_args()
     if len(args.log_file) == 0:
         from utils.base import create_dir, get_date_now
@@ -365,6 +425,7 @@ def parse_args() -> Args:
         input_file=args.input_file,
         log_file=args.log_file,
         device=args.device,
+        mode=args.mode,
     )
 
 
@@ -483,6 +544,7 @@ def main():
             model=model,
             emb=emb,
             tokenizer=tokenizer,
+            mode=args.mode,
         )
 
         label = checkanswer(generated, answer)
