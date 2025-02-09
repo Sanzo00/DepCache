@@ -6,9 +6,9 @@ from llama_index.core import (  # SimpleDirectoryReader,; Document,
     VectorStoreIndex,
     load_index_from_storage,
 )
-from llama_index.core.retrievers import (
+from llama_index.core.retrievers import (  # KnowledgeGraphRAGRetriever,
     VectorIndexRetriever,
-)  # KnowledgeGraphRAGRetriever,
+)
 from llama_index.core.schema import NodeWithScore, QueryBundle
 from llama_index.core.utils import print_text
 from llama_index.vector_stores.milvus import MilvusVectorStore

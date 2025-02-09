@@ -6,9 +6,9 @@ from transformers import (
     PreTrainedModel,
     PreTrainedTokenizer,
 )
-from transformers.models.llama.modeling_llama import (
+from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
-)  # LlamaRotaryEmbedding, LlamaConfig,
+)
 
 
 def tokenizer_instance():
