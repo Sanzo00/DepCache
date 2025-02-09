@@ -20,9 +20,9 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 
 # from transformers.cache_utils import DynamicCache
 # from transformers.modeling_outputs import CausalLMOutputWithPast
-from transformers.models.llama.modeling_llama import (
+from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
-)  # LlamaRotaryEmbedding, LlamaConfig,
+)
 
 from data.multihop_info import get_multihop_infer_questions_answer
 from data.rgb_info import get_rgb_questions_answer

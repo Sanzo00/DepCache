@@ -4,9 +4,9 @@ import json
 
 # from data.multihop_info import get_multihop_questions_answer
 from data.dragonball_info import get_dragonball_questions_answer
-from data.multihop_info import (
+from data.multihop_info import (  # get_multihop_questions_answer,; multihop_checkanswer,
     get_multihop_infer_questions_answer,
-)  # get_multihop_questions_answer,; multihop_checkanswer,
+)
 from data.musique_info import get_musique_info
 
 # from transformers import AutoTokenizer
