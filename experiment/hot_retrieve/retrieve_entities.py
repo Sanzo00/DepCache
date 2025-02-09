@@ -11,9 +11,9 @@ from llama_index.core.utils import print_text
 # import time
 from tqdm import tqdm
 
-from data.multihop_info import (
+from data.multihop_info import (  # get_multihop_questions_answer,
     get_multihop_infer_questions_answer,
-)  # get_multihop_questions_answer,
+)
 from data.musique_info import get_musique_info
 from data.rgb_info import get_rgb_questions_answer  # get_rgb_info,; checkanswer
 
@@ -25,9 +25,9 @@ from utils.llm_env import EmbeddingEnv, OllamaEnv  # VllmEnv
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
-from utils.prompt import (
+from utils.prompt import (  # llama3_keyword_synonyms_prompt_template
     llama3_keyword_prompt_template,
-)  # llama3_keyword_synonyms_prompt_template
+)
 from utils.rag_env import GraphLLMEnv  # VectorLLMEnv
 from utils.timer import Timer
 
