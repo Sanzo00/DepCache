@@ -37,6 +37,11 @@ class Node:
         self.attention_mask_inv = None
         self.attention_mask = None
 
+        # compute prefix info for each node in dep_prompt
+        self.prefix_order = None
+        self.prefix_attention_mask = None
+        self.prefix_input_ids = None
+
     def compute_attention_mask(self):
         raise NotImplementedError("compute_attention_mask() 必须在子类中实现")
 
@@ -68,11 +73,23 @@ class Node:
 
     def __repr__(self):
         text_info = self.format_print_string(self.text)
-        return (
+
+        info = (
             f"###### node_{self.id}, {self.__class__.__name__}\n"
             f"text: {text_info}\n"
-            f"input_ids: {self.input_ids[:10]}, total length: {len(self.input_ids)}"
+            f"input_ids: {self.input_ids[:10]}, total length: {len(self.input_ids)}\n"
         )
+
+        if self.prefix_input_ids is not None:
+            info += f"prefix_input_ids: {self.prefix_input_ids[:20]}, total length: {len(self.prefix_input_ids)}\n"
+
+        if self.prefix_attention_mask is not None:
+            info += (
+                f"prefix_attention_mask: {self.prefix_attention_mask.shape}\n"
+                f"{self.prefix_attention_mask}\n"
+            )
+
+        return info
 
 
 class LinearNode(Node):
@@ -136,7 +153,12 @@ class DepPrompt:
 
     # TODO(sanzo): add answer parameter for training
     def __init__(
-        self, tokenizer, system: str, context: list[str], query: str, answer: str = None
+        self,
+        tokenizer,
+        system: str,
+        context: List[List[str]],
+        query: str,
+        answer: str = None,
     ):
 
         self.system: LinearNode = LinearNode(system, tokenizer=tokenizer)  # system node
@@ -177,14 +199,23 @@ class DepPrompt:
         self.token_offset = np.cumsum(
             [0] + [self.id2node[x].num_tokens for x in self.prompt_order]
         ).tolist()
+        # self.prompt_offset = {
+        #     self.prompt_order[i]: (self.token_offset[i], self.token_offset[i + 1])
+        #     for i in range(len(self.prompt_order))
+        # }
         self.prompt_offset = {
-            self.prompt_order[i]: (self.token_offset[i], self.token_offset[i + 1])
-            for i in range(len(self.prompt_order))
+            key: (start, end)
+            for key, start, end in zip(
+                self.prompt_order, self.token_offset, self.token_offset[1:]
+            )
         }
 
         # print(self.prompt_order)
         # print(self.prompt_offset)
         self.input_ids = self.get_input_ids()
+
+        self.attention_mask = None
+        self.prefix_input_ids = None
 
     def get_input_ids(self):
         input_ids = []
@@ -265,6 +296,10 @@ class DepPrompt:
         return attention_mask
 
     def compute_attention_mask(self):
+        # Fix(sanzo): hack way only suit for (system, [context], query) the simple prompt dependency
+        if self.attention_mask is not None:
+            return self.attention_mask
+
         # print("compute_attention_mask")
         # for compute mask between prompt part
         ancestors_dict = {node: {node} for node in self.dag}
@@ -303,8 +338,93 @@ class DepPrompt:
 
         assert attention_mask.shape[-2] == attention_mask.shape[-1]
         assert attention_mask.shape[-2] == len(self.input_ids)
+        self.attention_mask = attention_mask
+        return attention_mask_inv
 
-        return attention_mask
+    def compute_prefix_input_idx(self):
+        for node_id in self.dag.nodes():
+            node = self.id2node[node_id]
+            prefix_input_ids = []
+            # assert node.prefix_order is not None
+            for prefix_node_id in node.prefix_order:
+                prefix_node = self.id2node[prefix_node_id]
+                prefix_input_ids += prefix_node.input_ids
+            node.prefix_input_ids = prefix_input_ids
+            # from itertools import chain
+            # node.prefix_input_ids = list(chain.from_iterable(self.id2node[prefix_node_id].input_ids for prefix_node_id in node.prefix_order))
+
+    def compute_prefix_attention_mask(self):
+        root_node_id = self.system.id
+
+        def dfs(graph: nx.DiGraph, node_id: int, pre_attention_mask_inv=None):
+
+            # jumpy the query node
+            if node_id == self.query.id:
+                return
+
+            node = self.id2node[node_id]
+
+            node_attention_mask_inv = node.compute_attention_mask()
+
+            if pre_attention_mask_inv is None:
+                attention_mask_inv = node_attention_mask_inv
+            else:
+                block_attention_mask = [pre_attention_mask_inv, node_attention_mask_inv]
+                attention_mask_inv = torch.block_diag(*block_attention_mask)
+
+                pre_row_num = pre_attention_mask_inv.shape[-2]
+                pre_col_num = pre_attention_mask_inv.shape[-2]
+                curr_row_num = node_attention_mask_inv.shape[-2]
+                curr_col_num = node_attention_mask_inv.shape[-2]
+                assert curr_row_num == curr_col_num
+                assert pre_row_num == pre_col_num
+                assert (
+                    curr_row_num + pre_col_num
+                    == attention_mask_inv.shape[-1]
+                    == attention_mask_inv.shape[-2]
+                )
+
+                attention_mask_inv[-curr_row_num:, :pre_row_num] = 1
+
+            for child in graph.successors(node_id):
+                dfs(graph, child, attention_mask_inv)
+
+            torch.set_printoptions(linewidth=220)
+            node.prefix_attention_mask = attention_mask_inv
+            # node.prefix_attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
+
+        dfs(self.dag, root_node_id)
+
+        # Sanzo: only for inference, so answer is None
+        assert self.answer is None
+        self.query.prefix_attention_mask = self.compute_attention_mask()
+
+    def get_prefix_input_ids(self):
+        # get system and [context] prefix input ids
+        if self.prefix_input_ids is not None:
+            return self.prefix_input_ids
+        node_ids = [self.system.id] + [x.id for x in self.context]
+        self.prefix_input_ids = [self.id2node[x].prefix_input_ids for x in node_ids]
+        return self.prefix_input_ids
+
+    def pre_processing(self):
+        # first compute ancestors of each node
+        ancestors_dict = {node: {node} for node in self.dag}
+        visited = set()
+        for node in self.dag.nodes():
+            if node not in visited:
+                dfs_find_ancestors(self.dag, node, ancestors_dict, visited)
+
+        # then compute prefix order, e.g., adjust the ancestors order base on the top sort order
+        index_map = {val: idx for idx, val in enumerate(self.prompt_order)}
+        for node_id in self.dag.nodes():
+            node = self.id2node[node_id]
+            ancestors = ancestors_dict[node_id]
+            node.prefix_order = sorted(ancestors, key=lambda v: index_map[v])
+
+        self.compute_prefix_input_idx()
+        # Fix(sanzo): ref compute_refix input_idx and compute_attention_mask to compute the prefix_attention_mask
+        self.compute_prefix_attention_mask()
 
     def print_dag(self):
         dag_dict = nx.to_dict_of_lists(self.dag)
@@ -352,10 +472,12 @@ if __name__ == "__main__":
     ans_text = "Answer example"
 
     dep_cache_prompt = DepPrompt(
-        tokenizer, system_text, context_texts, query_text, answer=ans_text
+        tokenizer, system_text, context_texts, query_text, answer=None
     )
 
-    print(dep_cache_prompt)
+    # dep_cache_prompt.pre_processing()
+    # print(dep_cache_prompt)
+
     dep_cache_prompt.compute_attention_mask()
 
     all_nodes = dep_cache_prompt.id2node
