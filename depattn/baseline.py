@@ -130,6 +130,7 @@ from utils import checkanswer, get_accuracy
 
 sys.path.append(".")
 
+import numpy as np
 from prompt_template import (
     llama_preamble,
     llama_query,
@@ -216,7 +217,7 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
 
     accuracy = get_accuracy(all_labels)
     print_text(f"accuracy: {accuracy}\n")
-    average_time = sum(all_time) / len(all_time)
+    average_time = np.average(all_time[3:])
     print_text(f"average_time: {average_time}\n")
     return data
 
@@ -281,3 +282,7 @@ if __name__ == "__main__":
     data = graphrag(
         data, model_name, log_file, args.backend, model=model, tokenizer=tokenizer
     )
+# sglang后端运行指令
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang
+# sglang_depattn后端运行指令
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang_depattn
