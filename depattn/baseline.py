@@ -124,6 +124,29 @@ def llm_generate_sglang_depattn(prompt, system, context, query, model):
     return outputs.get("text", "").strip()
 
 
+from vllm import LLM, SamplingParams
+
+
+def load_llm_vllm(model_name):
+    model = LLM(
+        model=model_name, gpu_memory_utilization=0.9, enable_prefix_caching=True
+    )
+    tokenizer = None
+    return model, tokenizer
+
+
+def llm_generate_vllm(prompt, model):
+    sampling_params = SamplingParams(
+        temperature=0,
+        max_tokens=20,
+        stop=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+    )
+
+    outputs = model.generate(prompt, sampling_params)
+
+    return outputs[0].outputs[0].text.strip()
+
+
 import sys
 
 from utils import checkanswer, get_accuracy
@@ -185,6 +208,8 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
                 query=query_,
                 model=model,
             )
+        elif backend == "vllm":
+            generate = llm_generate_vllm(prompt=prompt, model=model)
         else:
             generate = llm_generate(prompt=prompt, model=model, tokenizer=tokenizer)
         generate_time += time.time()
@@ -262,6 +287,8 @@ if __name__ == "__main__":
     torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
         model, tokenizer = load_llm_sglang(args.model)
+    elif args.backend == "vllm":
+        model, tokenizer = load_llm_vllm(args.model)
     else:
         model, tokenizer = load_llm(args.model)
     model_name = args.model.split("/")[-1]
@@ -286,3 +313,5 @@ if __name__ == "__main__":
 # python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang
 # sglang_depattn后端运行指令
 # python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang_depattn
+# vllm后端运行指令
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend vllm
