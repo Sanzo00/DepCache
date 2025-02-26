@@ -90,14 +90,14 @@ def llm_generate(
 os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
-def load_llm_sglang(model_name, device=1):
+def load_llm_sglang(model_name, gpu_id=2):
     server_args = ServerArgs(
         model_path=model_name,
         port=31000,
         host="127.0.0.1",
         device="cuda",
-        base_gpu_id=device,
-        context_length=10000,  # 输入长度会超过默认值，需要设置
+        base_gpu_id=gpu_id,
+        # context_length=20000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
     )
@@ -200,13 +200,15 @@ def graphrag(
     all_time = []
     for i, item in enumerate(tqdm(graphrag_data, total=len(graphrag_data))):
         question = item["question"]
-        context = item["context"]
+        context = item["context"][:8]
         answer = item["answer"]
         # TODO(sanzo): remove this if
-        if "context_str" not in item:
-            context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
-        else:
-            context_str = item["context_str"]
+
+        context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
+        # if "context_str" not in item:
+        #     context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
+        # else:
+        # context_str = item["context_str"]
 
         knowledge_sequences_str = context_str
 
@@ -262,13 +264,14 @@ def graphrag(
         item["accuracy"] = accuracy
         item["generate_time"] = generate_time
         item["avg_generate_time"] = np.average(all_time)
+        print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="red")
         data.append(item)
         save_to_json(file_path=log_file, data=data)
 
     accuracy = get_accuracy(all_labels)
-    print_text(f"accuracy: {accuracy}\n")
+    print_text(f"accuracy: {accuracy}\n", color="red")
     average_time = np.average(all_time[3:])
-    print_text(f"average_time: {average_time}\n")
+    print_text(f"average_time: {average_time}\n", color="red")
     data.append(
         {
             "accuracy": accuracy,
@@ -311,12 +314,16 @@ if __name__ == "__main__":
     print(args)
     # torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(args.model, args.device)
+        model, tokenizer = load_llm_sglang(args.model, gpu_id=args.device)
     elif args.backend == "vllm":
         model, tokenizer = load_llm_vllm(args.model)
     else:
         model, tokenizer = load_llm(args.model)
-    model_name = args.model.split("/")[-1]
+
+    if "checkpoint" in args.model:
+        model_name = args.model.split("/")[-2]
+    else:
+        model_name = args.model.split("/")[-1]
 
     create_dir(f"./log/{model_name}")
 
@@ -326,14 +333,15 @@ if __name__ == "__main__":
     data_file = args.input_file
 
     file_name = data_file.split("/")[-1]
-    log_file = f"./log/{model_name}/{file_name[:-5]}_baseline_{get_date_now()}.json"
+    log_file = (
+        f"./log/{model_name}/{file_name[:-5]}_{args.backend}_{get_date_now()}.json"
+    )
 
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
-    print(f"load from {data_file}")
 
-    if args.num == -1:
-        args.num = len(data)
+    data = data[: args.num]
+    print(f"load from {data_file}")
     num = min(args.num, len(data)) if args.num > 0 else len(data)
     graphrag(
         data[:num],
