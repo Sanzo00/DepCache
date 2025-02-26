@@ -1,7 +1,9 @@
 # from llama_index.core.utils import print_text
 import argparse
 import logging
+import os
 import random  # noqa
+import sys
 import time
 
 import torch
@@ -23,7 +25,22 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
     LlamaForCausalLM,
 )
 
+import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import (
+    checkanswer,
+    create_dir,
+    file_exist,
+    get_accuracy,
+    get_date_now,
+    read_json,
+    save_to_json,
+)
+
 # from sklearn.model_selection import train_test_split
+
+
+sys.path.append(".")
 
 
 def load_llm(model_name):
@@ -43,7 +60,9 @@ def load_llm(model_name):
     return model, tokenizer
 
 
-def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer):
+def llm_generate(
+    prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer, max_tokens=20
+):
     input_ids = tokenizer.encode(prompt, add_special_tokens=False)
     input_ids = torch.tensor(data=[input_ids], dtype=torch.int64).cuda()
     input_length = input_ids.size(-1)
@@ -54,7 +73,7 @@ def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer
         repetition_penalty=1.0,
         num_beams=1,
         eos_token_id=tokenizer.eos_token_id,
-        max_new_tokens=20,
+        max_new_tokens=max_tokens,
         stop_strings=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     )
     outputs = model.generate(
@@ -68,21 +87,16 @@ def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
-import os
-
-import third_party.sglang.python.sglang as sgl
-from third_party.sglang.python.sglang.srt.server_args import ServerArgs
-
 os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
-def load_llm_sglang(model_name):
+def load_llm_sglang(model_name, device=1):
     server_args = ServerArgs(
         model_path=model_name,
         port=31000,
         host="127.0.0.1",
         device="cuda",
-        base_gpu_id=2,
+        base_gpu_id=device,
         context_length=10000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
@@ -92,10 +106,10 @@ def load_llm_sglang(model_name):
     return model, tokenizer
 
 
-def llm_generate_sglang(prompt, model):
+def llm_generate_sglang(prompt, model, max_tokens=20):
     sampling_params = {
         "temperature": 0,
-        "max_new_tokens": 20,
+        "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
 
@@ -108,10 +122,10 @@ def llm_generate_sglang(prompt, model):
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
 
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model):
+def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
     sampling_params = {
         "temperature": 0,
-        "max_new_tokens": 20,
+        "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
 
@@ -135,10 +149,10 @@ def load_llm_vllm(model_name):
     return model, tokenizer
 
 
-def llm_generate_vllm(prompt, model):
+def llm_generate_vllm(prompt, model, max_tokens=20):
     sampling_params = SamplingParams(
         temperature=0,
-        max_tokens=20,
+        max_tokens=max_tokens,
         stop=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     )
 
@@ -146,12 +160,6 @@ def llm_generate_vllm(prompt, model):
 
     return outputs[0].outputs[0].text.strip()
 
-
-import sys
-
-from utils import checkanswer, get_accuracy
-
-sys.path.append(".")
 
 import numpy as np
 from prompt_template import (
@@ -164,7 +172,15 @@ from prompt_template import (
 )
 
 
-def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer=None):
+def graphrag(
+    graphrag_data,
+    model_name,
+    log_file,
+    backend,
+    model=None,
+    tokenizer=None,
+    max_tokens=20,
+):
     if "llama" in model_name.lower():
         preamble = llama_preamble
         query = llama_query
@@ -199,7 +215,9 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
 
         generate_time = -time.time()
         if backend == "sglang":
-            generate = llm_generate_sglang(prompt=prompt, model=model)
+            generate = llm_generate_sglang(
+                prompt=prompt, model=model, max_tokens=max_tokens
+            )
         elif backend == "sglang_depattn":
             generate = llm_generate_sglang_depattn(
                 prompt=prompt,
@@ -207,9 +225,15 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
                 context=context,
                 query=query_,
                 model=model,
+                max_tokens=max_tokens,
             )
         elif backend == "vllm":
-            generate = llm_generate_vllm(prompt=prompt, model=model)
+
+            generate = llm_generate_vllm(
+                prompt=prompt,
+                model=model,
+                max_tokens=max_tokens,
+            )
         else:
             generate = llm_generate(prompt=prompt, model=model, tokenizer=tokenizer)
         generate_time += time.time()
@@ -237,6 +261,7 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
         item["prompt"] = prompt
         item["accuracy"] = accuracy
         item["generate_time"] = generate_time
+        item["avg_generate_time"] = np.average(all_time)
         data.append(item)
         save_to_json(file_path=log_file, data=data)
 
@@ -244,36 +269,36 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
     print_text(f"accuracy: {accuracy}\n")
     average_time = np.average(all_time[3:])
     print_text(f"average_time: {average_time}\n")
-    return data
+    data.append(
+        {
+            "accuracy": accuracy,
+            "average_time": average_time,
+        }
+    )
+    save_to_json(file_path=log_file, data=data)
 
 
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s",
-    )
-
     parser.add_argument(
         "--model", type=str, default="/home/hdd/model/Meta-Llama-3-8B-Instruct"
     )
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--dataset", type=str, default="rgb")
-    # parser.add_argument("--db", type=str, default=None)
-    parser.add_argument("--ent", type=int, default=10, help="number of entities")
     parser.add_argument(
-        "--limit",
-        type=int,
-        default=30,
-        help="number of triples retrieved for each entity",
+        "--input_file",
+        type=str,
     )
     parser.add_argument(
-        "--pruning",
+        "--num",
         type=int,
         default=-1,
-        help="number of triples retrieved for each entity",
+    )
+    parser.add_argument(
+        "--max_tokens",
+        type=int,
+        default=20,
     )
     parser.add_argument(
         "--backend",
@@ -284,34 +309,45 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     print(args)
-    torch.cuda.set_device(args.device)
+    # torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(args.model)
+        model, tokenizer = load_llm_sglang(args.model, args.device)
     elif args.backend == "vllm":
         model, tokenizer = load_llm_vllm(args.model)
     else:
         model, tokenizer = load_llm(args.model)
     model_name = args.model.split("/")[-1]
 
-    from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
+    create_dir(f"./log/{model_name}")
 
-    create_dir(f"./cache/{model_name}")
-    if args.pruning > 0:
-        data_file = f"./cache/{args.dataset}_ent{args.ent}_pruning{args.pruning}.json"
-        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_pruning{args.pruning}_baseline_{get_date_now()}.json"
-    else:
-        data_file = f"./cache/{args.dataset}_ent{args.ent}_limit{args.limit}.json"
-        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json"
+    # data_file = f"./cache/rgb_ent10_pruning30.json"
+    # data_file = f"./cache/multihop_ent10_pruning30.json"
+
+    data_file = args.input_file
+
+    file_name = data_file.split("/")[-1]
+    log_file = f"./log/{model_name}/{file_name[:-5]}_baseline_{get_date_now()}.json"
+
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
     print(f"load from {data_file}")
 
-    data = graphrag(
-        data, model_name, log_file, args.backend, model=model, tokenizer=tokenizer
+    if args.num == -1:
+        args.num = len(data)
+    num = min(args.num, len(data)) if args.num > 0 else len(data)
+    graphrag(
+        data[:num],
+        model_name,
+        log_file,
+        args.backend,
+        model=model,
+        tokenizer=tokenizer,
+        max_tokens=args.max_tokens,
     )
+
 # sglang后端运行指令
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang --max_tokens 20 --num 10
 # sglang_depattn后端运行指令
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang_depattn
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang_depattn --max_tokens 20 --num 10
 # vllm后端运行指令
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend vllm
+# CUDA_VISIBLE_DEVICES=1 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend vllm --max_tokens 20 --num 10
