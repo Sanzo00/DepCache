@@ -268,8 +268,10 @@ class DepPrompt:
         # print(self.prompt_order)
         # print(self.prompt_offset)
         self.input_ids = self.get_input_ids()
+        self.origin_input_ids = self.get_origin_input_ids()
 
         self.attention_mask = None
+        self.attention_mask_bool = None
         self.input_ids_with_prefix = None
 
     def get_input_ids(self):
@@ -289,19 +291,28 @@ class DepPrompt:
     #     ]
     #     return self.input_ids_with_prefix
 
-    def compute_input_idx_with_prefix(self):
-        for node_id in self.prompt_order:
-            node = self.id2node[node_id]
-            node_ancestors = list(self.ancestors[node_id])
-            prefix_node_order = sorted(
-                node_ancestors, key=lambda x: self.prompt_order.index(x)
-            )
-            # index_map = {val: idx for idx, val in enumerate(self.prompt_order)}
+    # def compute_input_idx_with_prefix(self):
+    #     for node_id in self.prompt_order:
+    #         node = self.id2node[node_id]
+    #         node_ancestors = list(self.ancestors[node_id])
+    #         prefix_node_order = sorted(
+    #             node_ancestors, key=lambda x: self.prompt_order.index(x)
+    #         )
+    #         # index_map = {val: idx for idx, val in enumerate(self.prompt_order)}
 
-            input_ids_with_prefix = []
-            for x in prefix_node_order:
-                input_ids_with_prefix += self.id2node[x].input_ids
-            node.input_ids_with_prefix = input_ids_with_prefix
+    #         input_ids_with_prefix = []
+    #         for x in prefix_node_order:
+    #             input_ids_with_prefix += self.id2node[x].input_ids
+    #         node.input_ids_with_prefix = input_ids_with_prefix
+    def get_origin_input_ids(self):
+        origin_input_ids = []
+        for node in self.get_prompt_order_nodes():
+            assert node.origin_input_ids is not None
+            if isinstance(node.origin_input_ids[0], list):
+                origin_input_ids += sum(node.origin_input_ids, [])
+            else:
+                origin_input_ids += node.origin_input_ids
+        return origin_input_ids
 
     def get_prompt_order_nodes(self):
         return [self.id2node[id] for id in self.prompt_order]
@@ -330,15 +341,6 @@ class DepPrompt:
         # TODO(sanzo): hack way (ugly)
         if self.answer:
             self.dag.add_edge(self.query.id, self.answer.id)  # query → answer
-
-    def compute_attention_mask(self, attention_mask):
-        attention_mask = attention_mask.to(dtype=torch.bfloat16)
-        attention_mask = 1.0 - attention_mask
-        attention_mask = attention_mask.masked_fill_(
-            mask=attention_mask.to(dtype=torch.bool),
-            value=torch.finfo(torch.bfloat16).min,
-        )
-        return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
     def get_last_token_length(self):  # query and answer length
         assert self.prompt_order[-2] == self.query.id
@@ -375,25 +377,36 @@ class DepPrompt:
         return attention_mask
 
     def compute_attention_mask(self):
-        # Fix(sanzo): hack way only suit for (system, [context], query) the simple prompt dependency
         if self.attention_mask is not None:
             return self.attention_mask
 
-        # print("compute_attention_mask")
-        # for compute mask between prompt part
+        if self.attention_mask_bool is None:
+            self.compute_attention_mask_bool()
+
+        attention_mask = process_attention_mask(self.attention_mask_bool)
+        assert attention_mask.shape[-2] == attention_mask.shape[-1]
+        assert attention_mask.shape[-2] == len(self.input_ids)
+        self.attention_mask = attention_mask
+
+        return self.attention_mask
+
+    def compute_attention_mask_bool(self):
+        # Fix(sanzo): hack way only suit for (system, [context], query) the simple prompt dependency
+        if self.attention_mask_bool is not None:
+            return self.attention_mask_bool
 
         mask_range_between_prompt = {}
 
         for u, vs in self.ancestors.items():
             mask_range_between_prompt[u] = [self.prompt_offset[v] for v in vs if v != u]
-        # print(f'{mask_range_between_prompt=}')
 
         # intra-prompt attention mask
-        block_attention_mask = []
+        block_attention_mask_bool = []
         for u in self.prompt_order:
-            attention_mask_bool = self.id2node[u].compute_attention_mask()
-            block_attention_mask.append(attention_mask_bool)
-        attention_mask_bool = torch.block_diag(*block_attention_mask)
+            block_attention_mask_bool.append(
+                self.id2node[u].compute_attention_mask_bool()
+            )
+        attention_mask_bool = torch.block_diag(*block_attention_mask_bool)
 
         # inter-prompt attention mask
         for u, rge in mask_range_between_prompt.items():
@@ -402,17 +415,10 @@ class DepPrompt:
                 attention_mask_bool[
                     row_idx[0] : row_idx[1], col_idx[0] : col_idx[1]
                 ] = True
-
         assert attention_mask_bool.shape[0] == self.token_offset[-1]
-        attention_mask = self.compute_attention_mask(attention_mask=attention_mask_bool)
+        self.attention_mask_bool = attention_mask_bool
 
-        # torch.set_printoptions(linewidth=500)
-        # print(attention_mask_bool)
-
-        assert attention_mask.shape[-2] == attention_mask.shape[-1]
-        assert attention_mask.shape[-2] == len(self.input_ids)
-        self.attention_mask = attention_mask
-        return attention_mask_bool
+        return self.attention_mask_bool
 
     def compute_attention_mask_with_prefix(self):
         root_node_id = self.system.id
