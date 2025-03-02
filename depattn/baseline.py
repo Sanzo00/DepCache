@@ -1,17 +1,24 @@
 # from llama_index.core.utils import print_text
 import argparse
-import logging
-import os
-import random  # noqa
 import sys
 import time
 
+import numpy as np
 import torch
 
 # from data.rgb_info import get_rgb_questions_answer
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
+from prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
+from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -43,7 +50,8 @@ from utils import (
 sys.path.append(".")
 
 
-def load_llm(model_name):
+def load_llm(model_name, device):
+    torch.cuda.set_device(device)
     model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
         pretrained_model_name_or_path=model_name,
         torch_dtype=torch.bfloat16,
@@ -87,7 +95,7 @@ def llm_generate(
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
-os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
+# os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
 def load_llm_sglang(model_name, gpu_id=2):
@@ -97,6 +105,7 @@ def load_llm_sglang(model_name, gpu_id=2):
         host="127.0.0.1",
         device="cuda",
         base_gpu_id=gpu_id,
+        chunked_prefill_size=20000,
         # context_length=20000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
@@ -114,9 +123,10 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
     }
 
     outputs = model.generate(prompt, sampling_params)
-    print(outputs)
-    print(type(outputs))
-    return outputs.get("text", "").strip()
+    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+    cached_tokens = outputs["meta_info"]["cached_tokens"]
+    cache_hit_rate = cached_tokens / prompt_tokens
+    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
 
 
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
@@ -133,9 +143,10 @@ def llm_generate_sglang_depattn(prompt, system, context, query, model, max_token
     outputs = model.generate(
         prompt=prompt, sampling_params=sampling_params, depcache_info=depcache_info
     )
-    print(outputs)
-    print(type(outputs))
-    return outputs.get("text", "").strip()
+    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+    cached_tokens = outputs["meta_info"]["cached_tokens"]
+    cache_hit_rate = cached_tokens / prompt_tokens
+    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
 
 
 from vllm import LLM, SamplingParams
@@ -161,17 +172,6 @@ def llm_generate_vllm(prompt, model, max_tokens=20):
     return outputs[0].outputs[0].text.strip()
 
 
-import numpy as np
-from prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
-
-
 def graphrag(
     graphrag_data,
     model_name,
@@ -193,11 +193,12 @@ def graphrag(
     else:
         raise NotImplementedError
 
-    from tqdm import tqdm
-
     all_labels = []
     data = []
     all_time = []
+    all_prompt_tokens = []
+    all_cache_tokens = []
+    all_cache_rate = []
     for i, item in enumerate(tqdm(graphrag_data, total=len(graphrag_data))):
         question = item["question"]
         context = item["context"][:8]
@@ -217,18 +218,26 @@ def graphrag(
 
         generate_time = -time.time()
         if backend == "sglang":
-            generate = llm_generate_sglang(
+            generate, prompt_tokens, cache_tokens, cache_rate = llm_generate_sglang(
                 prompt=prompt, model=model, max_tokens=max_tokens
             )
+            all_prompt_tokens.append(prompt_tokens)
+            all_cache_tokens.append(cache_tokens)
+            all_cache_rate.append(cache_rate)
         elif backend == "sglang_depattn":
-            generate = llm_generate_sglang_depattn(
-                prompt=prompt,
-                system=preamble,
-                context=context,
-                query=query_,
-                model=model,
-                max_tokens=max_tokens,
+            generate, prompt_tokens, cache_tokens, cache_rate = (
+                llm_generate_sglang_depattn(
+                    prompt=prompt,
+                    system=preamble,
+                    context=context,
+                    query=query_,
+                    model=model,
+                    max_tokens=max_tokens,
+                )
             )
+            all_prompt_tokens.append(prompt_tokens)
+            all_cache_tokens.append(cache_tokens)
+            all_cache_rate.append(cache_rate)
         elif backend == "vllm":
 
             generate = llm_generate_vllm(
@@ -248,12 +257,26 @@ def graphrag(
 
         # print_text(f'{prompt}\n', color='yellow')
         # print_text(f'query_{i}: {query_}\n', color='blue')
-        print_text(f"question_{i}: {question}\n", color="yellow")
+        print_text(f"question_{i}: {question}\n", color="blue")
         print_text(f"response_{i}: {generate}\n", color="green")
         print_text(f"answer_{i}: {answer}\n", color="green")
-        print_text(f"label_{i}: {label}\n", color="red")
-        print_text(f"accuracy_{i}: {accuracy}\n", color="red")
-        print_text(f"generate_time_{i}: {generate_time}\n", color="red")
+        # print_text(f"label_{i}: {label}\n", color="red")
+        print_text(f"accuracy_{i}: {accuracy}\n", color="green")
+        print_text(f"generate_time_{i}: {generate_time}\n", color="yellow")
+        print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="yellow")
+        if "sglang" in backend:
+            print_text(f"prompt_tokens_{i}: {prompt_tokens}\n", color=None)
+            print_text(f"cache_tokens_{i}: {cache_tokens}\n", color=None)
+            print_text(f"cache_rate_{i}: {cache_rate}\n", color="yellow")
+            print_text(
+                f"avg_prompt_tokens: {np.average(all_prompt_tokens)}\n", color=None
+            )
+            print_text(
+                f"avg_cache_tokens: {np.average(all_cache_tokens)}\n", color=None
+            )
+            print_text(
+                f"avg_cache_rate: {np.average(all_cache_rate)}\n", color="yellow"
+            )
 
         item["preamble"] = preamble
         item["query"] = query_
@@ -264,20 +287,28 @@ def graphrag(
         item["accuracy"] = accuracy
         item["generate_time"] = generate_time
         item["avg_generate_time"] = np.average(all_time)
-        print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="red")
+
+        if "sglang" in backend:
+
+            item["prompt_tokens"] = prompt_tokens
+            item["cache_tokens"] = cache_tokens
+            item["cache_rate"] = cache_rate
+            item["avg_prompt_tokens"] = np.average(all_prompt_tokens)
+            item["avg_cache_tokens"] = np.average(all_cache_tokens)
+            item["avg_cache_rate"] = np.average(all_cache_rate)
+
         data.append(item)
         save_to_json(file_path=log_file, data=data)
 
-    accuracy = get_accuracy(all_labels)
-    print_text(f"accuracy: {accuracy}\n", color="red")
-    average_time = np.average(all_time[3:])
-    print_text(f"average_time: {average_time}\n", color="red")
     data.append(
         {
-            "accuracy": accuracy,
-            "average_time": average_time,
+            "accuracy": get_accuracy(all_labels),
+            "average_time": np.average(all_time[3:]),
+            "sample_num": len(graphrag_data),
+            "max_tokens": max_tokens,
         }
     )
+    print_text(f"{data[-1]}\n", color="yellow")
     save_to_json(file_path=log_file, data=data)
 
 
@@ -318,7 +349,7 @@ if __name__ == "__main__":
     elif args.backend == "vllm":
         model, tokenizer = load_llm_vllm(args.model)
     else:
-        model, tokenizer = load_llm(args.model)
+        model, tokenizer = load_llm(args.model, args.device)
 
     if "checkpoint" in args.model:
         model_name = args.model.split("/")[-2]
