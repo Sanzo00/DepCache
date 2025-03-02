@@ -76,14 +76,14 @@ from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
-def load_llm_sglang(model_name):
+def load_llm_sglang(model_name, gpu_id=2):
     server_args = ServerArgs(
         model_path=model_name,
         port=31000,
         host="127.0.0.1",
         device="cuda",
-        base_gpu_id=2,
-        context_length=10000,  # 输入长度会超过默认值，需要设置
+        base_gpu_id=gpu_id,
+        context_length=8192,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
     )
@@ -247,7 +247,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--pruning",
         type=int,
-        default=-1,
+        default=30,
         help="number of triples retrieved for each entity",
     )
     parser.add_argument(
@@ -256,15 +256,25 @@ if __name__ == "__main__":
         default=None,
         help="Select the inference backend.",
     )
+    parser.add_argument(
+        "--num",
+        type=int,
+        default=-1,
+        help="Select the inference backend.",
+    )
     args = parser.parse_args()
 
     print(args)
     torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(args.model)
+        model, tokenizer = load_llm_sglang(args.model, gpu_id=args.device)
     else:
         model, tokenizer = load_llm(args.model)
-    model_name = args.model.split("/")[-1]
+
+    if "checkpoint" in args.model:
+        model_name = args.model.split("/")[-2]
+    else:
+        model_name = args.model.split("/")[-1]
 
     from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
 
@@ -277,6 +287,14 @@ if __name__ == "__main__":
         log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json"
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
+
+    if args.num == -1:
+        args.num = len(data)
+    else:
+        args.num = min(args.num, len(data))
+
+    data = data[: args.num]
+
     print(f"load from {data_file}")
 
     data = graphrag(

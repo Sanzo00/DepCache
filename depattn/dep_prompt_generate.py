@@ -27,7 +27,7 @@ from transformers.models.llama.modeling_llama import (
     LlamaRotaryEmbedding,
 )
 
-from depattn.dep_prompt import DepPrompt
+from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
 from utils import checkanswer, get_accuracy
 
@@ -202,7 +202,8 @@ def build_block_past_key_values_new(
     sys_input_ids = torch.tensor(
         data=[item.system.input_ids], dtype=torch.int64, device=model.device
     )
-    sys_attention_mask = item.system.generate_attention_mask()
+    sys_attention_mask = item.system.generate_attention_mask().cuda()
+
     output: CausalLMOutputWithPast = model(
         input_ids=sys_input_ids,
         attention_mask=sys_attention_mask,
@@ -235,7 +236,7 @@ def build_block_past_key_values_new(
 
         # attention_mask = node.generate_attention_mask()
 
-        attention_mask_inv = node.compute_attention_mask()
+        attention_mask_inv = node.compute_attention_mask().cuda()
 
         mask_num_rows = attention_mask_inv.shape[-2]
         # mask_num_cols = attention_mask_inv.shape[-1]
@@ -252,7 +253,7 @@ def build_block_past_key_values_new(
 
         attention_mask = item.generate_attention_mask(
             attention_mask=combined_attention_mask_inv
-        )
+        ).cuda()
 
         import copy
 
@@ -295,29 +296,29 @@ def make_dep_attention_for_llama3_new(
     ins: DepPrompt, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM
 ) -> torch.Tensor:
 
-    attention_mask = ins.compute_attention_mask().cuda()
+    query_length = len(ins.query.input_ids)
 
     input_ids = torch.tensor(
         data=[ins.input_ids], dtype=torch.int64, device=model.device
     )
-
-    print(f"{attention_mask.shape=}")
-    print(f"{input_ids.shape=}")
-
-    query_length = len(ins.query.input_ids)
-
     input_ids_wo_query = torch.tensor(
         data=[ins.input_ids[:-query_length]], dtype=torch.int64, device=model.device
     )
-    print(f"{query_length=}")
 
-    attention_mask_wo_query = attention_mask[:, :, :-query_length, :-query_length]
-    print(f"{attention_mask_wo_query.shape=}")
-    print(f"{input_ids.shape=}")
+    # method 1
+    # attention_mask_bool = ins.compute_attention_mask_bool().cuda()
+    # attention_mask_wo_query = attention_mask_bool[..., :-query_length, :-query_length]
+    # attention_mask = process_attention_mask(
+    #     attention_mask_wo_query
+    # ).cuda()
+
+    # method 2
+    attention_mask = ins.compute_attention_mask().cuda()
+    attention_mask = attention_mask[..., :-query_length, :-query_length]
 
     output: CausalLMOutputWithPast = model(
         input_ids=input_ids_wo_query,
-        attention_mask=attention_mask_wo_query,
+        attention_mask=attention_mask,
         use_cache=True,
         past_key_values=DynamicCache(),
         return_dict=True,
@@ -357,6 +358,15 @@ def block_generate(
         input_length = input_ids.size(-1)
 
     elif mode == "dep_prompt_generate_new":
+
+        # past_key_values, input_ids = build_block_past_key_values_new(
+        #     item=item, tokenizer=tokenizer, model=model, emb=emb
+        # )
+
+        # past_key_values = merge_and_rotary_past_key_values(
+        #     pkvs=past_key_values, emb=emb
+        # )
+        # input_length = input_ids.size(-1)
 
         past_key_values, input_ids = make_dep_attention_for_llama3_new(
             ins=item, tokenizer=tokenizer, model=model
