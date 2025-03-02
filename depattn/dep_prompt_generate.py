@@ -314,9 +314,9 @@ def make_dep_attention_for_llama3_new(
     attention_mask_wo_query = attention_mask[..., :-query_length, :-query_length]
 
     attention_mask = ins.generate_attention_mask(
-            attention_mask=attention_mask_wo_query
-        ).cuda()
-    
+        attention_mask=attention_mask_wo_query
+    ).cuda()
+
     print(f"{attention_mask_wo_query.shape=}")
     print(f"{input_ids.shape=}")
 
