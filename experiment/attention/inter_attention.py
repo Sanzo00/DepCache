@@ -7,8 +7,6 @@ import matplotlib.pylab as pylab
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-
-# import json
 from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 from tqdm import tqdm
@@ -22,7 +20,7 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from utils import read_json
+from utils import create_dir, read_json
 
 
 def encode(tokenizer, x, special=False):
@@ -77,8 +75,10 @@ def plot_stack_bar(
             color=colors[i],
             label=labels[i],
             bottom=pre_bottom,
-            linewidth=plot_params["lines.linewidth"],
-            edgecolor=colors[i],
+            # linewidth=plot_params["lines.linewidth"],
+            # edgecolor=colors[i],
+            linewidth=0,
+            edgecolor=None,
         )
         pre_bottom += y
 
@@ -96,6 +96,7 @@ def plot_stack_bar(
         np.linspace(0, 100, 5, dtype=int), np.linspace(0, 100, 5, dtype=int), rotation=0
     )
 
+    # plt.tick_params(axis='both', length=0)
     ax.tick_params(axis="x", pad=5)
     # max_y = max(np.sum(Y[0:, :], axis=0))
     ax.set_ylim(0, 100)
@@ -226,10 +227,6 @@ def compute_attention(
     if subgraph_only:
         token_ranges = token_ranges[1:-1] - subgraph_start
 
-    print(f"{token_ranges=}")
-    print(f"{prefix_mask_len=}")
-    print(f"{input_ids.shape=}")
-
     return prefill_attention_cpu, token_ranges, prefix_mask_len
 
 
@@ -299,7 +296,7 @@ def compute_redudent_attention_ratio(attn_matrix, token_ranges, prefix_mask_len=
     for layer_attn in attn_matrix:
         assert np.allclose(layer_attn[mask], 0)
     print(
-        f"layer num {len(attn_matrix)} one layer attention shape{attn_matrix[0].shape=}"
+        f"layer num {len(attn_matrix)} one layer attention shape {attn_matrix[0].shape=}"
     )
 
     attenton_ratio = []
@@ -313,12 +310,26 @@ def compute_redudent_attention_ratio(attn_matrix, token_ranges, prefix_mask_len=
             attn_dep = 0
             attn_self = 0
 
+            # redundent attention include two part:
+            # part1. attention between the path
+            # path2. the shared common prefix attention
+            # for simple compute, wo sum the non-redundent attention
+
             # compute the dependency inner path
             for start, end in zip(token_ranges, token_ranges[1:]):
                 attn_dep += head_attn[start:end, start:end].sum()
                 attn_self += head_attn[start:end, start:end].sum()
 
-            # compute the dependency between path
+            # Minus the attention of the longest common prefix
+            if prefix_mask_len is not None:
+                for k, (start, end) in enumerate(zip(token_ranges, token_ranges[1:])):
+                    if len(prefix_mask_len[k]) == 0:
+                        continue
+                    max_len = max(prefix_mask_len[k])
+                    attn_self -= head_attn[
+                        start : start + max_len, start : start + max_len
+                    ].sum()
+
             if prefix_mask_len is not None:
                 for k, (start, end) in enumerate(zip(token_ranges, token_ranges[1:])):
                     for p_idx, len_ in enumerate(prefix_mask_len[k]):
@@ -360,7 +371,7 @@ def plot(x, Y, path, labels, xlabel, ylabel):
         "ytick.labelsize": "11",
         "lines.linewidth": 1,
         "legend.fontsize": "11",
-        "figure.figsize": "4, 2.5",
+        "figure.figsize": "4, 3",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
@@ -369,13 +380,21 @@ def plot(x, Y, path, labels, xlabel, ylabel):
 
     my_params = {
         "ncol": 2,  # 图例列数
-        "anchor": (0.5, 1.2),  # 图例位置
+        # redundant attention and dependency attention
+        # "anchor": (0.43, 1.18),  # 图例位置
+        # "columnspacing": 1.,  # 横向图例间距
+        # "handletextpad": 0.3,  # 文字距离
+        # RedunAttn  DepAttn
+        "anchor": (0.5, 1.15),  # 图例位置
         "columnspacing": 2,  # 横向图例间距
-        "labelspacing": 0.5,  # 纵向图例间距
         "handletextpad": 0.5,  # 文字距离
+        # "anchor": (0.5, 1.2),  # 图例位置
+        # "columnspacing": 2,  # 横向图例间距
+        # "handletextpad": 0.5,  # 文字距离
+        "labelspacing": 0.5,  # 纵向图例间距
         "handleheight": 0.7,  # 图例高度
         "handlelength": 1.2,  # 图例宽度
-        "bar_width": 0.88,
+        "bar_width": 1.1,
         "colors": [
             "C0",
             "C1",
@@ -457,9 +476,6 @@ def test(model, tokenizer):
         plot(x, Y, path, labels, xlabel, ylabel)
 
 
-from utils import create_dir
-
-
 def main():
     args = parse_arguments()
     tokenizer, model, preambel, query = init_tokenizer_model(args.model, args.device)
@@ -474,28 +490,36 @@ def main():
     all_attention_ratio = []
     all_redundent_attention_ratio = []
 
-    for item in tqdm(data, desc="Processing questions"):
+    for item in tqdm(data[:], desc="Processing questions"):
         id = item["id"]
         question = item["question"]
+        # item["context"] = sorted(item["context"], key=len, reverse=True)
         item["context"] = sorted(item["context"], key=len, reverse=True)
-        context = item["context"][0]
-        # all_context = []
-        # for x in context:
-        #     all_context += x
+        context = random.sample(item["context"], 3)
+        # context = item["context"][:3]
+        all_context = []
+        for x in context:
+            all_context += x
+        context = all_context
 
         query = query.format(question=question)
         attention, token_ranges, prefix_mask_len = compute_attention(
             model, tokenizer, preambel, context, query
         )
-        attention_ratio = compute_intra_attention_ratio(
-            attention, token_ranges, prefix_mask_len
-        )
-        all_attention_ratio.append(np.array(attention_ratio))
 
+        ############################################ dep attntion ratio
+        # attention_ratio = compute_intra_attention_ratio(
+        #     attention, token_ranges, prefix_mask_len
+        # )
+        # all_attention_ratio.append(np.array(attention_ratio))
+        ############################################
+
+        ############################################ redundent attention
         redundent_attention_ratio = compute_redudent_attention_ratio(
             attention, token_ranges, prefix_mask_len
         )
         all_redundent_attention_ratio.append(np.array(redundent_attention_ratio))
+        ############################################
 
         ########################################################################
         # for l, head_attn_ratio in enumerate(attention_ratio):
@@ -525,36 +549,39 @@ def main():
 
     ############################################ dep attntion ratio
     # head attn of all data sample
-    all_attention_ratio = np.array(all_attention_ratio)
-    print(f"{all_attention_ratio.shape=}")
-    all_attention_ratio = all_attention_ratio.mean(axis=0)
+    # all_attention_ratio = np.array(all_attention_ratio)
+    # print(f"{all_attention_ratio.shape=}")
+    # all_attention_ratio = all_attention_ratio.mean(axis=0)
 
-    print("(layer, head)")
-    print(all_attention_ratio)
+    # print("(layer, head)")
+    # print(all_attention_ratio)
 
-    for l, head_attn_ratio in enumerate(all_attention_ratio):
-        path = f"./subgraph/Q_layer_{l}.pdf"
-        x = np.arange(len(head_attn_ratio))
-        y1 = np.array(head_attn_ratio) * 100
-        y2 = 100 - y1
-        Y = np.stack([y1, y2])
-        labels = ["Dep. Attention", "Non-Dep. Attention"]
-        xlabel = "Head Number"
-        ylabel = "Attention Distribution (%)"
-        plot(x, Y, path, labels, xlabel, ylabel)
+    # for l, head_attn_ratio in enumerate(all_attention_ratio):
+    #     path = f"./subgraph/Q_layer_{l}.pdf"
+    #     x = np.arange(len(head_attn_ratio))
+    #     y1 = np.array(head_attn_ratio) * 100
+    #     y2 = 100 - y1
+    #     Y = np.stack([y1, y2])
+    #     labels = ["Dep. Attention", "Non-Dep. Attention"]
+    #     xlabel = "Head Number"
+    #     ylabel = "Attention Distribution (%)"
+    #     plot(x, Y, path, labels, xlabel, ylabel)
 
-    # layer attn of all data sample
-    layer_attention_ratio = all_attention_ratio.mean(axis=1) * 100
+    # # layer attn of all data sample
+    # layer_attention_ratio = all_attention_ratio.mean(axis=1) * 100
 
-    print("(layer)")
-    print(layer_attention_ratio)
+    # print("(layer)")
+    # print(layer_attention_ratio)
 
-    Y = np.stack([layer_attention_ratio, 100 - layer_attention_ratio])
-    labels = ["Dep. Attention", "Non-Dep. Attention"]
-    xlabel = "Layer Number"
-    ylabel = "Attention Distribution (%)"
+    # Y = np.stack([layer_attention_ratio, 100 - layer_attention_ratio])
+    # labels = ["Dep. Attention", "Non-Dep. Attention"]
+    # xlabel = "Layer Number"
+    # ylabel = "Attention Distribution (%)"
 
-    plot(x, Y, f"./subgraph/Q.pdf", labels, xlabel, ylabel)
+    # plot(x, Y, f"./subgraph/Q.pdf", labels, xlabel, ylabel)
+
+    # for adjust figure parameters
+    # all_redundent_attention_ratio = [[40] * 32] * 32
 
     ############################################ redundent attention
     # head attn of all data sample
@@ -571,7 +598,10 @@ def main():
         y1 = np.array(head_attn_ratio) * 100
         y2 = 100 - y1
         Y = np.stack([y1, y2])
-        labels = ["Inter-Path (Redundent)", "Intra-Path"]
+        # labels = ["Inter-Path (Redundent)", "Intra-Path"]
+        # labels = ["Redundent Attention", "Dependency Attention"]
+        # labels = ["Redundent Attention", "Dependency Attention"]
+        labels = ["RedunAttn", "DepAttn"]
         xlabel = "Head Number"
         ylabel = "Attention Distribution (%)"
         plot(x, Y, path, labels, xlabel, ylabel)
@@ -583,7 +613,9 @@ def main():
     print(layer_attention_ratio)
 
     Y = np.stack([layer_attention_ratio, 100 - layer_attention_ratio])
-    labels = ["Inter-Path (Redundent)", "Intra-Path"]
+    # labels = ["Inter-Path (Redundent)", "Intra-Path"]
+    # labels = ["Redundent Attention", "Dependency Attention"]
+    labels = ["RedunAttn", "DepAttn"]
     xlabel = "Layer Number"
     ylabel = "Attention Distribution (%)"
 
