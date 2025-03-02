@@ -311,13 +311,18 @@ def make_dep_attention_for_llama3_new(
     )
     print(f"{query_length=}")
 
-    attention_mask_wo_query = attention_mask[:, :, :-query_length, :-query_length]
+    attention_mask_wo_query = attention_mask[..., :-query_length, :-query_length]
+
+    attention_mask = ins.generate_attention_mask(
+            attention_mask=attention_mask_wo_query
+        ).cuda()
+    
     print(f"{attention_mask_wo_query.shape=}")
     print(f"{input_ids.shape=}")
 
     output: CausalLMOutputWithPast = model(
         input_ids=input_ids_wo_query,
-        attention_mask=attention_mask_wo_query,
+        attention_mask=attention_mask,
         use_cache=True,
         past_key_values=DynamicCache(),
         return_dict=True,
@@ -394,7 +399,7 @@ def parse_args() -> Args:
     parser.add_argument("--model_name", type=str)
     parser.add_argument("--input_file", type=str)
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--log_file", type=str, default="")
+    parser.add_argument("--log_file", type=str, default="dragonball_dep.json")
     parser.add_argument("--mode", type=str, default="dep_prompt_generate_new")
     args = parser.parse_args()
     if len(args.log_file) == 0:
