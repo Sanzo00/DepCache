@@ -1,15 +1,11 @@
 import argparse
-import logging
 import os
+import random
 
+import matplotlib.pylab as pylab
 import matplotlib.pyplot as plt
 import numpy as np
-
-# import sys
-# import json
 import torch
-
-# import json
 from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 from tqdm import tqdm
@@ -49,30 +45,15 @@ def process_attention_matrices(attentions, tokenizer, decoded_text):
     return processed_matrices, sequence_lengths
 
 
-import matplotlib.pylab as pylab
-
-
 def create_attention_visualization(
+    params,
     attn_matrix,
     token_ranges,
     output_path,
     format="pdf",
     top_bar=0.05,
+    suffix="",
 ):
-
-    params = {
-        "axes.labelsize": "11",
-        "xtick.labelsize": "10",
-        "ytick.labelsize": "10",
-        "lines.linewidth": 1,
-        "legend.fontsize": "10",
-        "figure.figsize": "4, 3.5",
-        "legend.loc": "upper center",  # []"upper right", "upper left"]
-        "legend.frameon": False,
-        "font.family": "Arial",
-        "font.serif": "Arial",
-    }
-
     # print(plt.rcParams.keys())
     pylab.rcParams.update(params)  # 更新自己的设置
     plt.rcParams["pdf.fonttype"] = 42
@@ -100,7 +81,6 @@ def create_attention_visualization(
 
     # cbar.ax.set_title("Attention Value", fontsize=10)
 
-    # 获取当前轴
     ax = plt.gca()
     ax.spines["top"].set_visible(False)
     ax.spines["bottom"].set_visible(False)
@@ -112,16 +92,19 @@ def create_attention_visualization(
     heatmap = plt.imshow(attn_matrix, aspect="auto", norm=norm, cmap="viridis")
     # cbar = plt.colorbar(heatmap, fraction=0.15, pad=0.04)
     # cbar = plt.colorbar(heatmap)
-    # 更新 colorbar 的范围和刻度
-    cbar = plt.colorbar(heatmap)
-    cbar.set_ticks(np.linspace(0, top_bar, 6))
+
+    cbar = plt.colorbar(heatmap, fraction=0.15, pad=0.02)
+    # cbar.set_ticks(np.linspace(0, top_bar, 6))
+    cbar.set_ticks(np.arange(0, top_bar + 0.01, 0.01))
     cbar.outline.set_visible(False)
+    cbar.ax.tick_params(length=0)
 
     total_height, total_width = attn_matrix.shape
-    xticks = np.linspace(0, total_height, num=10, dtype=int)
-    yticks = np.linspace(0, total_height, num=10, dtype=int)
-    plt.xticks(xticks, labels=[str(int(x)) for x in xticks], rotation=90)
-    plt.yticks(yticks, labels=[str(int(y)) for y in yticks])
+    xticks = np.linspace(0, total_height, num=5, dtype=int)
+    yticks = np.linspace(0, total_height, num=5, dtype=int)
+    plt.xticks(xticks, labels=[str(int(x)) for x in xticks], rotation=0)
+    plt.yticks(yticks, labels=[str(int(y)) for y in yticks], rotation=0)
+    plt.tick_params(axis="both", length=0)
 
     plt.xlabel("Input Tokens", labelpad=2)
     plt.ylabel("Input Tokens", labelpad=2)
@@ -140,19 +123,14 @@ def create_attention_visualization(
 
     plt.tight_layout()
 
-    save_path = f"{output_path}_{intra_attn_ratio:.2f}_{top_bar}.{format}"
+    save_path = f"{output_path}_{intra_attn_ratio:.2f}_{top_bar}{suffix}.{format}"
     plt.savefig(save_path, dpi=500, bbox_inches="tight", pad_inches=0, format=format)
-    print("save to", save_path)
-
     print("save to", save_path)
     plt.close()
 
 
 def encode(tokenizer, x):
     return tokenizer(x, return_tensors="pt").input_ids
-
-
-import random
 
 
 def data_process(tokenizer, preamble, query, item, ent=4, pruning=30, block_len=200):
@@ -258,6 +236,33 @@ def init_tokenizer_model(model_path: str, device):
     return tokenizer, model, preamble, query
 
 
+def plot_attn(attn_matrix, token_ranges, pdf_path, bar, suffix):
+
+    params = {
+        "axes.labelsize": "11",
+        "xtick.labelsize": "11",
+        "ytick.labelsize": "11",
+        "lines.linewidth": 1,
+        "legend.fontsize": "11",
+        "figure.figsize": "4, 3",
+        "legend.loc": "upper center",  # []"upper right", "upper left"]
+        "legend.frameon": False,
+        "font.family": "Arial",
+        "font.serif": "Arial",
+    }
+
+    for b in bar:
+        create_attention_visualization(
+            params,
+            attn_matrix,
+            # sequence_lengths,
+            token_ranges,
+            pdf_path,
+            top_bar=b,
+            suffix=suffix,
+        )
+
+
 def main():
     # logging.basicConfig(
     #     level=logging.INFO,
@@ -273,19 +278,20 @@ def main():
 
     data = read_json(args.input_file)
 
-    # ids = {
-    #     300: [181, 189, 195, 197, 199, 283,],
-    #     400: [83, 89, 105, 203, 282,],
-    #     # 600: [203, ],
-    # }
+    ids = {
+        300: [7],
+        # 300: [181, 189, 195, 197, 199, 283,],
+        # 400: [83, 89, 105, 203, 282,],
+        # 600: [203, ],
+    }
     # 300_7_0.37_0.03.pdf
 
     # for block_len_, id_ in ids.items():
     #     block_len = block_len_
 
     for item in tqdm(data[:], desc="Processing questions"):
-        # if item['id'] not in id_:
-        #     continue
+        if item["id"] not in ids[block_len]:
+            continue
 
         item = data_process(tokenizer, preambel, query, item, ent, pruning, block_len)
 
@@ -307,33 +313,34 @@ def main():
             temperature=0,
         )
 
+        os.makedirs(f"./pdf/{args.block_len}", exist_ok=True)
+
         # sequences = output.sequences
         attentions = output.attentions
 
-        attn_matrix = attentions[0][-1].squeeze(0).sum(dim=0).detach().cpu().numpy()
+        # output_path = f"./pdf/{block_len}/{id}"
+        # layer layer
+        # attn_matrix = attentions[0][-1].squeeze(0).sum(dim=0).detach().cpu().numpy()
+        # plot_attn(attn_matrix,  token_ranges, output_path, [0.03, 0.04, 0.05], suffix="")
+        os.makedirs(f"./pdf_all/layer", exist_ok=True)
+        for i in range(32):
+            if i not in [4, 16, 20, 21, 23, 24]:
+                continue
+            output_path = f"./pdf_all/layer/{id}_layer{i}"
+            attn_matrix = attentions[0][i].squeeze(0).sum(dim=0).detach().cpu().numpy()
+            plot_attn(attn_matrix, token_ranges, output_path, [0.03], suffix=f"")
 
-        # print(f"{attn_matrix.shape=}")
+        # for i in range(32):
+        #     output_path = f"./pdf_all/{id}_layer{i}"
+        #     attn_matrix = attentions[0][i].squeeze(0).sum(dim=0).detach().cpu().numpy()
+        #     plot_attn(attn_matrix,  token_ranges, output_path, [0.03], suffix=f"_layer{i}")
 
-        if not os.path.exists(f"./pdf/{args.block_len}"):
-            os.makedirs(f"./pdf/{args.block_len}")
-
-        output_path = f"./pdf/{block_len}/{id}"
-
-        create_attention_visualization(
-            attn_matrix,
-            # sequence_lengths,
-            token_ranges,
-            output_path,
-            top_bar=0.05,
-        )
-
-        create_attention_visualization(
-            attn_matrix,
-            # sequence_lengths,
-            token_ranges,
-            output_path,
-            top_bar=0.03,
-        )
+        #     os.makedirs(f"./pdf_all/layer{i}")
+        #     for j in range(32):
+        #         # (batch_size, num_heads, sequence_length, sequence_length)
+        #         output_path = f"./pdf_all/layer{i}/head{j}_{id}"
+        #         attn_matrix = attentions[0][i][:,j, ...].squeeze(0).detach().cpu().numpy()
+        #         plot_attn(attn_matrix,  token_ranges, output_path, [0.0005], suffix=f"")
 
         torch.cuda.empty_cache()  # Manually release memory from GPU
 

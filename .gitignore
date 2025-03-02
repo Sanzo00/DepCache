@@ -21,6 +21,7 @@ nohup.out
 test/
 
 # Experiment files
+*.json
 experiment/motivation
 experiment/**/*.pdf
 experiment/**/*.txt
