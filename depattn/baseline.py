@@ -340,6 +340,12 @@ if __name__ == "__main__":
         default=None,
         help="Select the inference backend.",
     )
+    parser.add_argument(
+        "--num",
+        type=int,
+        default=-1,
+        help="Select the inference backend.",
+    )
     args = parser.parse_args()
 
     print(args)
