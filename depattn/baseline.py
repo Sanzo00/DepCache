@@ -98,12 +98,13 @@ def llm_generate(
 # os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
-def load_llm_sglang(model_name, gpu_id=2):
+def load_llm_sglang(model_name, gpu_id=2, tp=1):
     server_args = ServerArgs(
         model_path=model_name,
         port=31000,
         host="127.0.0.1",
         device="cuda",
+        tp_size=tp,
         base_gpu_id=gpu_id,
         chunked_prefill_size=20000,
         # context_length=20000,  # 输入长度会超过默认值，需要设置
@@ -152,9 +153,12 @@ def llm_generate_sglang_depattn(prompt, system, context, query, model, max_token
 from vllm import LLM, SamplingParams
 
 
-def load_llm_vllm(model_name):
+def load_llm_vllm(model_name, tp=1):
     model = LLM(
-        model=model_name, gpu_memory_utilization=0.9, enable_prefix_caching=True
+        model=model_name,
+        gpu_memory_utilization=0.9,
+        enable_prefix_caching=True,
+        tensor_parallel_size=tp,
     )
     tokenizer = None
     return model, tokenizer
@@ -319,7 +323,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--model", type=str, default="/home/hdd/model/Meta-Llama-3-8B-Instruct"
     )
-    parser.add_argument("--device", type=int, default=0)
+    parser.add_argument(
+        "--device", type=int, nargs="+", default=[0], help="List of device IDs"
+    )
     parser.add_argument(
         "--input_file",
         type=str,
@@ -340,20 +346,17 @@ if __name__ == "__main__":
         default=None,
         help="Select the inference backend.",
     )
-    parser.add_argument(
-        "--num",
-        type=int,
-        default=-1,
-        help="Select the inference backend.",
-    )
+
     args = parser.parse_args()
 
     print(args)
     # torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(args.model, gpu_id=args.device)
+        model, tokenizer = load_llm_sglang(
+            args.model, gpu_id=args.device[0], tp=len(args.device)
+        )
     elif args.backend == "vllm":
-        model, tokenizer = load_llm_vllm(args.model)
+        model, tokenizer = load_llm_vllm(args.model, tp=len(args.device))
     else:
         model, tokenizer = load_llm(args.model, args.device)
 
@@ -390,9 +393,17 @@ if __name__ == "__main__":
         max_tokens=args.max_tokens,
     )
 
-# sglang后端运行指令
+# sglang后端运行指令(单卡)
 # python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang --max_tokens 20 --num 10
-# sglang_depattn后端运行指令
+# sglang后端运行指令(多卡)
+# python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang --max_tokens 20 --num 10
+
+# sglang_depattn后端运行指令(单卡)
 # python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang_depattn --max_tokens 20 --num 10
-# vllm后端运行指令
-# CUDA_VISIBLE_DEVICES=1 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend vllm --max_tokens 20 --num 10
+# sglang_depattn后端运行指令(多卡)
+# python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang_depattn --max_tokens 20 --num 10
+
+# vllm后端运行指令(单卡)
+# CUDA_VISIBLE_DEVICES=1 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 --backend vllm --max_tokens 20 --num 10
+# vllm后端运行指令(多卡)
+# CUDA_VISIBLE_DEVICES=1,2 python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend vllm --max_tokens 20 --num 10
