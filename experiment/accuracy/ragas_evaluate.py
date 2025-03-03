@@ -2,18 +2,24 @@
 import argparse
 import asyncio
 import json
-import logging
-import random  # noqa
-import time
-from tqdm import tqdm
+import os
 
-from langchain_openai import ChatOpenAI,OpenAI
-import torch
+# from sklearn.model_selection import train_test_split
+import sys
+
+from langchain_openai import ChatOpenAI, OpenAI
 
 # from data.rgb_info import get_rgb_questions_answer
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
+from ragas import SingleTurnSample, evaluate
+from ragas.dataset_schema import SingleTurnSample
+from ragas.llms import LangchainLLMWrapper
+from ragas.metrics import *
+from ragas.metrics import AspectCritic
+from ragas.metrics._factual_correctness import FactualCorrectness
+from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -27,15 +33,7 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
     LlamaForCausalLM,
 )
 
-# from sklearn.model_selection import train_test_split
-import sys
-import os
-from utils import checkanswer, get_accuracy
-
-sys.path.append(".")
-
-import numpy as np
-from prompt_template import (
+from depattn.prompt_template import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -43,160 +41,150 @@ from prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from ragas import evaluate
-from ragas.metrics import *
-from ragas.dataset_schema import SingleTurnSample
-from ragas.metrics._factual_correctness import FactualCorrectness
-from ragas import SingleTurnSample
-from ragas.metrics import AspectCritic
-from ragas.llms import LangchainLLMWrapper
-from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
+from utils import (
+    checkanswer,
+    create_dir,
+    file_exist,
+    get_accuracy,
+    get_date_now,
+    read_json,
+    save_to_json,
+)
 
 
+def convert_dragonball_dataset_from_ccy(
+    input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json",
+    output_path="dragonball.json",
+):
+    # 读取数据
+    with open(input_path, "r") as file:
+        data = json.load(file)
 
-class Ragas_evaluator():
-    def __init__(self, llm,mode):
+    # 遍历数据并处理
+    for item in data:
+        context = []
+        context_str = ""
+        retrieval_result = item["retrieve_results"]
+        for key, value in retrieval_result.items():
+            context.append(value)
+            for seq in value:
+                context_str = context_str + seq + "\n"
+
+        # 更新条目中的字段
+        item["context"] = context
+        item["context_str"] = context_str
+        item["question"] = item["query"]
+        item["preamble"] = llama_preamble  # 使用类变量
+        item["query"] = llama_query.format(question=item["question"])  # 使用类变量
+        item["prompt"] = item["preamble"] + item["context_str"] + item["query"]
+
+        # 删除不需要的字段
+        del item["retrieve_results"]
+        del item["evidences"]
+        del item["evidences_triplets"]
+        del item["time_info"]
+
+    save_to_json(output_path, data)
+
+    print(f"Data has been updated and saved to {output_path}")
+
+
+class Ragas_evaluator:
+    def __init__(self, llm, mode):
         self.evaluator_llm = LangchainLLMWrapper(ChatOpenAI(model=llm))
         self.mode = mode
 
-
-    def evaluate(self,file_path,out_path):
+    def evaluate(self, file_path, output_path):
         scorer = FactualCorrectness(mode=self.mode, atomicity="high", coverage="high")
         evaluator_llm = self.evaluator_llm
 
-        with open(file_path, 'r') as file:
-            data = json.load(file)
-        
-        output_file_path = out_path
-        
-        with open(output_file_path, 'w', encoding='utf-8') as outfile:  # 打开输出文件进行写入
-            outfile.write("[\n")  # 文件开头先写入 [
+        data = read_json(file_path)
 
-            for idx, item in enumerate(tqdm(data, desc="Evaluating", unit="item")):  # 进度条的设置
+        output_data = []
+
+        save_to_json(output_path, output_data)
+
+        for idx, item in enumerate(tqdm(data, desc="Evaluating", unit="item")):
+
+            for attempt in range(3):
                 try:
-                    response = item["generate"]
-                    response = response.rstrip("\n<|eot_id|>")  # 去掉多余的部分
-                    answer = item["answer"]
-                    
-                    # 创建 SingleTurnSample 并赋值
                     sample_item = SingleTurnSample()
-                    sample_item.response = response
-                    sample_item.reference = answer
-                    
-                    # 设置评分器的 LLM
+                    sample_item.response = item["generate"].rstrip("\n<|eot_id|>")
+                    sample_item.reference = item["answer"]
+
                     scorer.llm = evaluator_llm
-                    
-                    # 计算分数
                     score = asyncio.run(scorer.single_turn_ascore(sample_item))
-                    
-                    # 将计算的分数添加到条目中
+
                     item["score"] = score
-                    
-                    # 将当前条目写入到输出文件中
-                    outfile.write("\t")  # 写入 tab 缩进
-                    json.dump(item, outfile, ensure_ascii=False, indent=4)  # 写入 JSON 元素
-                    
-                    # 如果不是最后一个条目，写入逗号
-                    if idx < len(data) - 1:
-                        outfile.write(",\n")  
-                    else:
-                        outfile.write("\n") 
+
+                    output_data.append(item)
+                    save_to_json(output_path, output_data)
+
+                    break  # 成功时跳出循环
 
                 except Exception as e:
-                    print(f"Error processing item: {item['id']}, Error: {e}")
-                    continue
+                    print(
+                        f"Attempt {attempt + 1} failed for item: {item['id']}, Error: {e}"
+                    )
 
-            outfile.write("]")  
-
-    @staticmethod
-    def transfer_summary(input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json", output_path="dragonball.json"):
-        """
-        处理输入文件的数据，将其格式化并保存到输出文件。
-
-        :param input_path: 输入文件路径，默认为某个具体路径
-        :param output_path: 输出文件路径，默认为 "dragonball.json"
-        """
-        # 读取数据
-        with open(input_path, 'r') as file:
-            data = json.load(file)
-        
-        # 遍历数据并处理
-        for item in data:
-            context = []
-            context_str = ""
-            retrieval_result = item["retrieve_results"]
-            for key, value in retrieval_result.items():
-                context.append(value)
-                for seq in value:
-                    context_str = context_str + seq + "\n"
-
-            # 更新条目中的字段
-            item["context"] = context
-            item["context_str"] = context_str
-            item["question"] = item["query"]
-            item["preamble"] = llama_preamble  # 使用类变量
-            item["query"] = llama_query.format(question=item["question"])  # 使用类变量
-            item["prompt"] = item["preamble"] + item["context_str"] + item["query"]
-            
-            # 删除不需要的字段
-            del item["retrieve_results"]
-            del item["evidences"]
-            del item["evidences_triplets"]
-            del item["time_info"]
-        
-        # 写入更新后的数据
-        with open(output_path, 'w') as outfile:
-            json.dump(data, outfile, indent=4)
-
-        print(f"Data has been updated and saved to {output_path}")
-    
     @staticmethod
     def f1_mean(file_path):
-        with open(file_path, 'r') as file:
+        with open(file_path, "r") as file:
             data = json.load(file)
         score = 0
         num = len(data)
-        for item in  data:
+        for item in data:
             score = score + item["score"]
-        return score/num
+        return score / num
 
 
+def set_llm_env(model_name):
+    if "gpt" in model_name.lower():
+        config_path = "/home/yuanh/rag-cache/depattn/openai_config.json"
+    elif "deepseek" in model_name.lower():
+        config_path = "/home/yuanh/rag-cache/depattn/deepseek_config.json"
+    else:
+        config_path = "/home/yuanh/rag-cache/depattn/ollama_config.json"
 
+    assert file_exist(config_path)
+    with open(config_path, "r", encoding="utf-8") as f:
+        config = json.load(f)
 
+    print_text(f"llm config: {config}\n", color="yellow")
 
+    os.environ["OPENAI_API_KEY"] = config["api_key"]
+    os.environ["OPENAI_API_BASE"] = config["base_url"]
+    os.environ["LLM_MODEL"] = config["model"]
 
 
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s",
-    )
-
     parser.add_argument(
-        "--llm", type=str, default="/home/hdd/model/Meta-Llama-3-8B-Instruct"
+        "--llm", type=str, default="ollama", choices=["chatgpt", "ollama", "deepseek"]
     )
     # parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--mode", type=str, default="f1",choices=["precision", "recall", "f1"])
+    parser.add_argument(
+        "--mode", type=str, default="f1", choices=["precision", "recall", "f1"]
+    )
 
     args = parser.parse_args()
-    if "gpt" in args.llm.lower():
-        os.environ["OPENAI_API_KEY"] = "sk-6jOxYQjNjn9E1FMb9KlGo18gAWrWqfetKnUzQ4O6F5d7t23P"
-        os.environ["OPENAI_API_BASE"] = "https://api.aigc798.com/v1/"
-    elif "deepseek" in args.llm.lower():
-        os.environ["OPENAI_API_KEY"] = "sk-c5d7e9a460ef4747ba90fd586391efd3"
-        os.environ["OPENAI_API_BASE"] = "https://api.deepseek.com/v1"
-    else:
-        os.environ["OPENAI_API_KEY"] = "ollama"
-        os.environ["OPENAI_API_BASE"] = "http://localhost:11434/v1"
+
+    set_llm_env(args.llm)
+
+    llm_model = os.getenv("LLM_MODEL")
+
+    # convert_dragonball_dataset_from_ccy()
+
     # rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
     # rag-cache/depattn/cache/ragas/dragonball_dep.json
-    evaluator = Ragas_evaluator(llm=args.llm,mode=args.mode)
-    dragonball_basline = "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
-    dragonball_dep = "rag-cache/depattn/cache/ragas/dragonball_dep.json"
-    evaluator.evaluate(file_path=dragonball_dep,out_path="rag-cache/depattn/cache/ragas/.....")
 
+    evaluator = Ragas_evaluator(llm=llm_model, mode=args.mode)
+    dragonball_basline = (
+        "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
+    )
+    dragonball_dep = "./dragonball_dep.json"
+    evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")
 
-    # 指令   python ragas_evaluate.py --llm gpt-4o  --mode f1
+# python ragas_evaluate.py --llm ollama  --mode f1
