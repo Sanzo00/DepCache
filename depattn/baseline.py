@@ -107,6 +107,7 @@ def load_llm_sglang(model_name, gpu_id=2, tp=1):
         tp_size=tp,
         base_gpu_id=gpu_id,
         chunked_prefill_size=20000,
+        mem_fraction_static=0.9,
         # context_length=20000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
