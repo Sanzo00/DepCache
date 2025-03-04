@@ -1,35 +1,84 @@
 import os
 
+# dataset
+multihop_llama3 = "./cache/multihop_ent10_pruning30_llama3.json"
+multihop_mistral = "./cache/multihop_ent10_pruning30_mistral.json"
+multihop_qwen = "./cache/multihop_ent10_pruning30_qwen.json"
+rgb_llama3 = "./cache/rgb_ent10_pruning30_llama3.json"
+rgb_mistral = "./cache/rgb_ent10_pruning30_mistral.json"
+rgb_qwen = "./cache/rgb_ent10_pruning30_qwen.json"
+
+
+# model
+base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
+base_mistral = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
+base_qwen_32b = "/home/hdd/model/Qwen2.5-32B-Instruct"
+base_qwen_14b = "/home/hdd/model/Qwen2.5-14B-Instruct"
+
+# ft_llama3 = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67"
+# ft_mistral = "./model/Mistral-7B-Instruct-v0.3-2025-02-03_00-22-44/checkpoint-67"
+
 
 def run_baseline(
     model_name,
+    input_file,
+    device,
     backend="sglang_depattn",
-    dataset="rgb",
-    device="2",
-    num="50",
+    max_tokens=0,
+    num=-1,
 ):
+    if backend == "vllm":
+        if isinstance(device, str):
+            os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(device.split())
+        else:
+            os.environ["CUDA_VISIBLE_DEVICES"] = str(device)
+    else:
+        os.environ.pop("CUDA_VISIBLE_DEVICES", None)
 
     command = (
         f"python baseline.py --model {model_name} "
-        f"--backend {backend} --dataset {dataset} --device {device} --num {num}"
+        f"--input_file {input_file} "
+        f"--backend {backend}  --device {device} --num {num} --max_tokens {max_tokens} "
     )
     print("Running:", command)
     os.system(command)
 
 
-base_model_name = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
-# run_baseline(model_name=base_model_name, backend='sglang', num=10, device=2)
+##################### llama3-8b
+# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="vllm")
 
-# "dep_prompt_generate",
-ft_model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67"
-run_baseline(model_name=ft_model_name, backend="sglang_depattn", num=10, device=2)
-# model_name = "./model/Mistral-7B-Instruct-v0.3-2025-02-02_20-11-29/checkpoint-67"
-
-# "dep_prompt_generate_new",
-# ft_model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
-# model_name = "./model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
+# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="vllm")
 
 
-# "dep_generate_new"
-# ft_model_name = "./model/Mistral-7B-Instruct-v0.3-2025-02-03_00-22-44/checkpoint-67"
-# model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_18-19-46/checkpoint-67"
+##################### mistral-7b
+# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="vllm")
+
+# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="vllm")
+
+
+##################### qwen2.5-14b
+# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+
+# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+
+
+##################### qwen2.5-32b
+# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+
+# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
+# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
+# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")

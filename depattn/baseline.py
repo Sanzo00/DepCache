@@ -1,15 +1,24 @@
 # from llama_index.core.utils import print_text
 import argparse
-import logging
-import random  # noqa
+import sys
 import time
 
+import numpy as np
 import torch
 
 # from data.rgb_info import get_rgb_questions_answer
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
+from prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
+from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -23,10 +32,26 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
     LlamaForCausalLM,
 )
 
+import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import (
+    checkanswer,
+    create_dir,
+    file_exist,
+    get_accuracy,
+    get_date_now,
+    read_json,
+    save_to_json,
+)
+
 # from sklearn.model_selection import train_test_split
 
 
-def load_llm(model_name):
+sys.path.append(".")
+
+
+def load_llm(model_name, device):
+    torch.cuda.set_device(device)
     model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
         pretrained_model_name_or_path=model_name,
         torch_dtype=torch.bfloat16,
@@ -43,7 +68,9 @@ def load_llm(model_name):
     return model, tokenizer
 
 
-def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer):
+def llm_generate(
+    prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer, max_tokens=20
+):
     input_ids = tokenizer.encode(prompt, add_special_tokens=False)
     input_ids = torch.tensor(data=[input_ids], dtype=torch.int64).cuda()
     input_length = input_ids.size(-1)
@@ -54,7 +81,7 @@ def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer
         repetition_penalty=1.0,
         num_beams=1,
         eos_token_id=tokenizer.eos_token_id,
-        max_new_tokens=20,
+        max_new_tokens=max_tokens,
         stop_strings=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     )
     outputs = model.generate(
@@ -68,22 +95,20 @@ def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist())
 
 
-import os
-
-import third_party.sglang.python.sglang as sgl
-from third_party.sglang.python.sglang.srt.server_args import ServerArgs
-
-os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
+# os.environ["SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN"] = "1"
 
 
-def load_llm_sglang(model_name, gpu_id=2):
+def load_llm_sglang(model_name, gpu_id=2, tp=1):
     server_args = ServerArgs(
         model_path=model_name,
         port=31000,
         host="127.0.0.1",
         device="cuda",
+        tp_size=tp,
         base_gpu_id=gpu_id,
-        context_length=8192,  # 输入长度会超过默认值，需要设置
+        chunked_prefill_size=20000,
+        mem_fraction_static=0.9,
+        # context_length=20000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
     )
@@ -92,26 +117,27 @@ def load_llm_sglang(model_name, gpu_id=2):
     return model, tokenizer
 
 
-def llm_generate_sglang(prompt, model):
+def llm_generate_sglang(prompt, model, max_tokens=20):
     sampling_params = {
         "temperature": 0,
-        "max_new_tokens": 20,
+        "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
 
     outputs = model.generate(prompt, sampling_params)
-    print(outputs)
-    print(type(outputs))
-    return outputs.get("text", "").strip()
+    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+    cached_tokens = outputs["meta_info"]["cached_tokens"]
+    cache_hit_rate = cached_tokens / prompt_tokens
+    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
 
 
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
 
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model):
+def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
     sampling_params = {
         "temperature": 0,
-        "max_new_tokens": 20,
+        "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
 
@@ -119,29 +145,47 @@ def llm_generate_sglang_depattn(prompt, system, context, query, model):
     outputs = model.generate(
         prompt=prompt, sampling_params=sampling_params, depcache_info=depcache_info
     )
-    print(outputs)
-    print(type(outputs))
-    return outputs.get("text", "").strip()
+    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+    cached_tokens = outputs["meta_info"]["cached_tokens"]
+    cache_hit_rate = cached_tokens / prompt_tokens
+    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
 
 
-import sys
-
-from utils import checkanswer, get_accuracy
-
-sys.path.append(".")
-
-import numpy as np
-from prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
+from vllm import LLM, SamplingParams
 
 
-def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer=None):
+def load_llm_vllm(model_name, tp=1):
+    model = LLM(
+        model=model_name,
+        gpu_memory_utilization=0.9,
+        enable_prefix_caching=True,
+        tensor_parallel_size=tp,
+    )
+    tokenizer = None
+    return model, tokenizer
+
+
+def llm_generate_vllm(prompt, model, max_tokens=20):
+    sampling_params = SamplingParams(
+        temperature=0,
+        max_tokens=max_tokens,
+        stop=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+    )
+
+    outputs = model.generate(prompt, sampling_params)
+
+    return outputs[0].outputs[0].text.strip()
+
+
+def graphrag(
+    graphrag_data,
+    model_name,
+    log_file,
+    backend,
+    model=None,
+    tokenizer=None,
+    max_tokens=20,
+):
     if "llama" in model_name.lower():
         preamble = llama_preamble
         query = llama_query
@@ -154,20 +198,23 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
     else:
         raise NotImplementedError
 
-    from tqdm import tqdm
-
     all_labels = []
     data = []
     all_time = []
+    all_prompt_tokens = []
+    all_cache_tokens = []
+    all_cache_rate = []
     for i, item in enumerate(tqdm(graphrag_data, total=len(graphrag_data))):
         question = item["question"]
-        context = item["context"]
+        context = item["context"][:8]
         answer = item["answer"]
         # TODO(sanzo): remove this if
-        if "context_str" not in item:
-            context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
-        else:
-            context_str = item["context_str"]
+
+        context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
+        # if "context_str" not in item:
+        #     context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
+        # else:
+        # context_str = item["context_str"]
 
         knowledge_sequences_str = context_str
 
@@ -176,14 +223,32 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
 
         generate_time = -time.time()
         if backend == "sglang":
-            generate = llm_generate_sglang(prompt=prompt, model=model)
+            generate, prompt_tokens, cache_tokens, cache_rate = llm_generate_sglang(
+                prompt=prompt, model=model, max_tokens=max_tokens
+            )
+            all_prompt_tokens.append(prompt_tokens)
+            all_cache_tokens.append(cache_tokens)
+            all_cache_rate.append(cache_rate)
         elif backend == "sglang_depattn":
-            generate = llm_generate_sglang_depattn(
+            generate, prompt_tokens, cache_tokens, cache_rate = (
+                llm_generate_sglang_depattn(
+                    prompt=prompt,
+                    system=preamble,
+                    context=context,
+                    query=query_,
+                    model=model,
+                    max_tokens=max_tokens,
+                )
+            )
+            all_prompt_tokens.append(prompt_tokens)
+            all_cache_tokens.append(cache_tokens)
+            all_cache_rate.append(cache_rate)
+        elif backend == "vllm":
+
+            generate = llm_generate_vllm(
                 prompt=prompt,
-                system=preamble,
-                context=context,
-                query=query_,
                 model=model,
+                max_tokens=max_tokens,
             )
         else:
             generate = llm_generate(prompt=prompt, model=model, tokenizer=tokenizer)
@@ -197,12 +262,26 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
 
         # print_text(f'{prompt}\n', color='yellow')
         # print_text(f'query_{i}: {query_}\n', color='blue')
-        print_text(f"question_{i}: {question}\n", color="yellow")
+        print_text(f"question_{i}: {question}\n", color="blue")
         print_text(f"response_{i}: {generate}\n", color="green")
         print_text(f"answer_{i}: {answer}\n", color="green")
-        print_text(f"label_{i}: {label}\n", color="red")
-        print_text(f"accuracy_{i}: {accuracy}\n", color="red")
-        print_text(f"generate_time_{i}: {generate_time}\n", color="red")
+        # print_text(f"label_{i}: {label}\n", color="red")
+        print_text(f"accuracy_{i}: {accuracy}\n", color="green")
+        print_text(f"generate_time_{i}: {generate_time}\n", color="yellow")
+        print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="yellow")
+        if "sglang" in backend:
+            print_text(f"prompt_tokens_{i}: {prompt_tokens}\n", color=None)
+            print_text(f"cache_tokens_{i}: {cache_tokens}\n", color=None)
+            print_text(f"cache_rate_{i}: {cache_rate}\n", color="yellow")
+            print_text(
+                f"avg_prompt_tokens: {np.average(all_prompt_tokens)}\n", color=None
+            )
+            print_text(
+                f"avg_cache_tokens: {np.average(all_cache_tokens)}\n", color=None
+            )
+            print_text(
+                f"avg_cache_rate: {np.average(all_cache_rate)}\n", color="yellow"
+            )
 
         item["preamble"] = preamble
         item["query"] = query_
@@ -212,43 +291,55 @@ def graphrag(graphrag_data, model_name, log_file, backend, model=None, tokenizer
         item["prompt"] = prompt
         item["accuracy"] = accuracy
         item["generate_time"] = generate_time
+        item["avg_generate_time"] = np.average(all_time)
+
+        if "sglang" in backend:
+
+            item["prompt_tokens"] = prompt_tokens
+            item["cache_tokens"] = cache_tokens
+            item["cache_rate"] = cache_rate
+            item["avg_prompt_tokens"] = np.average(all_prompt_tokens)
+            item["avg_cache_tokens"] = np.average(all_cache_tokens)
+            item["avg_cache_rate"] = np.average(all_cache_rate)
+
         data.append(item)
         save_to_json(file_path=log_file, data=data)
 
-    accuracy = get_accuracy(all_labels)
-    print_text(f"accuracy: {accuracy}\n")
-    average_time = np.average(all_time[3:])
-    print_text(f"average_time: {average_time}\n")
-    return data
+    data.append(
+        {
+            "accuracy": get_accuracy(all_labels),
+            "average_time": np.average(all_time[3:]),
+            "sample_num": len(graphrag_data),
+            "max_tokens": max_tokens,
+        }
+    )
+    print_text(f"{data[-1]}\n", color="yellow")
+    save_to_json(file_path=log_file, data=data)
 
 
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(pathname)s:%(lineno)d - %(levelname)s - %(message)s",
-    )
-
     parser.add_argument(
         "--model", type=str, default="/home/hdd/model/Meta-Llama-3-8B-Instruct"
     )
-    parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--dataset", type=str, default="rgb")
-    # parser.add_argument("--db", type=str, default=None)
-    parser.add_argument("--ent", type=int, default=10, help="number of entities")
     parser.add_argument(
-        "--limit",
-        type=int,
-        default=30,
-        help="number of triples retrieved for each entity",
+        "--device", type=int, nargs="+", default=[0], help="List of device IDs"
     )
     parser.add_argument(
-        "--pruning",
+        "--input_file",
+        type=str,
+    )
+    parser.add_argument(
+        "--num",
         type=int,
-        default=30,
-        help="number of triples retrieved for each entity",
+        default=-1,
+    )
+    parser.add_argument(
+        "--max_tokens",
+        type=int,
+        default=20,
     )
     parser.add_argument(
         "--backend",
@@ -256,51 +347,64 @@ if __name__ == "__main__":
         default=None,
         help="Select the inference backend.",
     )
-    parser.add_argument(
-        "--num",
-        type=int,
-        default=-1,
-        help="Select the inference backend.",
-    )
+
     args = parser.parse_args()
 
     print(args)
-    torch.cuda.set_device(args.device)
+    # torch.cuda.set_device(args.device)
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(args.model, gpu_id=args.device)
+        model, tokenizer = load_llm_sglang(
+            args.model, gpu_id=args.device[0], tp=len(args.device)
+        )
+    elif args.backend == "vllm":
+        model, tokenizer = load_llm_vllm(args.model, tp=len(args.device))
     else:
-        model, tokenizer = load_llm(args.model)
+        model, tokenizer = load_llm(args.model, args.device)
 
     if "checkpoint" in args.model:
         model_name = args.model.split("/")[-2]
     else:
         model_name = args.model.split("/")[-1]
 
-    from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
+    create_dir(f"./log/{model_name}")
 
-    create_dir(f"./cache/{model_name}")
-    if args.pruning > 0:
-        data_file = f"./cache/{args.dataset}_ent{args.ent}_pruning{args.pruning}.json"
-        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_pruning{args.pruning}_baseline_{get_date_now()}.json"
-    else:
-        data_file = f"./cache/{args.dataset}_ent{args.ent}_limit{args.limit}.json"
-        log_file = f"./cache/{model_name}/{args.dataset}_ent{args.ent}_limit{args.limit}_baseline.json"
+    # data_file = f"./cache/rgb_ent10_pruning30.json"
+    # data_file = f"./cache/multihop_ent10_pruning30.json"
+
+    data_file = args.input_file
+
+    file_name = data_file.split("/")[-1]
+    log_file = (
+        f"./log/{model_name}/{file_name[:-5]}_{args.backend}_{get_date_now()}.json"
+    )
+
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
 
-    if args.num == -1:
-        args.num = len(data)
-    else:
-        args.num = min(args.num, len(data))
-
     data = data[: args.num]
-
     print(f"load from {data_file}")
-
-    data = graphrag(
-        data, model_name, log_file, args.backend, model=model, tokenizer=tokenizer
+    num = min(args.num, len(data)) if args.num > 0 else len(data)
+    graphrag(
+        data[:num],
+        model_name,
+        log_file,
+        args.backend,
+        model=model,
+        tokenizer=tokenizer,
+        max_tokens=args.max_tokens,
     )
-# sglang后端运行指令
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang
-# sglang_depattn后端运行指令
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --dataset rgb  --ent 10 --pruning 30 --device 2 --backend sglang_depattn
+
+# sglang后端运行指令(单卡)
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang --max_tokens 20 --num 10
+# sglang后端运行指令(多卡)
+# python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang --max_tokens 20 --num 10
+
+# sglang_depattn后端运行指令(单卡)
+# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang_depattn --max_tokens 20 --num 10
+# sglang_depattn后端运行指令(多卡)
+# python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang_depattn --max_tokens 20 --num 10
+
+# vllm后端运行指令(单卡)
+# CUDA_VISIBLE_DEVICES=1 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 --backend vllm --max_tokens 20 --num 10
+# vllm后端运行指令(多卡)
+# CUDA_VISIBLE_DEVICES=1,2 python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend vllm --max_tokens 20 --num 10
