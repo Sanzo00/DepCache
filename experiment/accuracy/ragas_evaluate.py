@@ -51,10 +51,9 @@ from utils import (
     save_to_json,
 )
 
-
 def convert_dragonball_dataset_from_ccy(
     input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json",
-    output_path="dragonball.json",
+    output_path="/home/lipz/rag-cache/depattn/cache/ragas/mistral_dragonball.json",
 ):
     # 读取数据
     with open(input_path, "r") as file:
@@ -74,8 +73,8 @@ def convert_dragonball_dataset_from_ccy(
         item["context"] = context
         item["context_str"] = context_str
         item["question"] = item["query"]
-        item["preamble"] = llama_preamble  # 使用类变量
-        item["query"] = llama_query.format(question=item["question"])  # 使用类变量
+        item["preamble"] = mistral_query  # 使用类变量
+        item["query"] = mistral_query.format(question=item["question"])  # 使用类变量
         item["prompt"] = item["preamble"] + item["context_str"] + item["query"]
 
         # 删除不需要的字段
@@ -108,19 +107,33 @@ class Ragas_evaluator:
 
             for attempt in range(3):
                 try:
-                    sample_item = SingleTurnSample()
-                    sample_item.response = item["generate"].rstrip("\n<|eot_id|>")
-                    sample_item.reference = item["answer"]
+                    if "llama" in file_path:
+                        sample_item = SingleTurnSample()
+                        sample_item.response = item["generated"].rstrip("\n<|eot_id|>")
+                        sample_item.reference = item["answer"]
 
-                    scorer.llm = evaluator_llm
-                    score = asyncio.run(scorer.single_turn_ascore(sample_item))
+                        scorer.llm = evaluator_llm
+                        score = asyncio.run(scorer.single_turn_ascore(sample_item))
 
-                    item["score"] = score
+                        item["score"] = score
 
-                    output_data.append(item)
-                    save_to_json(output_path, output_data)
+                        output_data.append(item)
+                        save_to_json(output_path, output_data)
 
-                    break  # 成功时跳出循环
+                        break  # 成功时跳出循环
+                    elif "mistral" in file_path:
+                        sample_item = SingleTurnSample()
+                        sample_item.response = item["generated"]
+                        sample_item.reference = item["answer"]                       
+
+                        scorer.llm = evaluator_llm
+                        score = asyncio.run(scorer.single_turn_ascore(sample_item))
+
+                        item["score"] = score
+
+                        output_data.append(item)
+                        save_to_json(output_path, output_data)
+
 
                 except Exception as e:
                     print(
@@ -159,32 +172,32 @@ def set_llm_env(model_name):
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser()
+    # parser = argparse.ArgumentParser()
 
-    parser.add_argument(
-        "--llm", type=str, default="ollama", choices=["chatgpt", "ollama", "deepseek"]
-    )
-    # parser.add_argument("--device", type=int, default=0)
-    parser.add_argument(
-        "--mode", type=str, default="f1", choices=["precision", "recall", "f1"]
-    )
+    # parser.add_argument(
+    #     "--llm", type=str, default="ollama", choices=["chatgpt", "ollama", "deepseek"]
+    # )
+    # # parser.add_argument("--device", type=int, default=0)
+    # parser.add_argument(
+    #     "--mode", type=str, default="f1", choices=["precision", "recall", "f1"]
+    # )
 
-    args = parser.parse_args()
+    # args = parser.parse_args()
 
-    set_llm_env(args.llm)
+    # set_llm_env(args.llm)
 
-    llm_model = os.getenv("LLM_MODEL")
+    # llm_model = os.getenv("LLM_MODEL")
 
-    # convert_dragonball_dataset_from_ccy()
+    convert_dragonball_dataset_from_ccy()
 
     # rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
     # rag-cache/depattn/cache/ragas/dragonball_dep.json
 
-    evaluator = Ragas_evaluator(llm=llm_model, mode=args.mode)
-    dragonball_basline = (
-        "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
-    )
-    dragonball_dep = "./dragonball_dep.json"
-    evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")
+    # evaluator = Ragas_evaluator(llm=llm_model, mode=args.mode)
+    # dragonball_basline = (
+    #     "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
+    # )
+    # dragonball_dep = "./dragonball_dep.json"
+    # evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")
 
 # python ragas_evaluate.py --llm ollama  --mode f1

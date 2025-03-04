@@ -10,6 +10,8 @@ import torch
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
+from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
+
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -266,7 +268,6 @@ if __name__ == "__main__":
         model, tokenizer = load_llm(args.model)
     model_name = args.model.split("/")[-1]
 
-    from utils import create_dir, file_exist, get_date_now, read_json, save_to_json
 
     create_dir(f"./cache/{model_name}")
     if args.pruning > 0:
