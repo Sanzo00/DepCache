@@ -151,6 +151,29 @@ class Ragas_evaluator:
         return score / num
 
 
+    @staticmethod
+    def remain_only(file_path):
+
+        with open(file_path, "r") as file:
+            data = json.load(file)
+        
+
+        seen_ids = set()  
+        filtered_data = []  
+        
+
+        for item in data:
+            item_id = item.get('id')  
+            if item_id not in seen_ids:
+                seen_ids.add(item_id)
+                filtered_data.append(item) 
+        
+
+        with open(file_path, "w") as file:
+            json.dump(filtered_data, file, indent=4)
+
+
+
 def set_llm_env(model_name):
     if "gpt" in model_name.lower():
         config_path = "/home/yuanh/rag-cache/depattn/openai_config.json"
