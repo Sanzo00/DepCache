@@ -73,7 +73,7 @@ def convert_dragonball_dataset_from_ccy(
         item["context"] = context
         item["context_str"] = context_str
         item["question"] = item["query"]
-        item["preamble"] = mistral_query  # 使用类变量
+        item["preamble"] = mistral_preamble  # 使用类变量
         item["query"] = mistral_query.format(question=item["question"])  # 使用类变量
         item["prompt"] = item["preamble"] + item["context_str"] + item["query"]
 
@@ -109,7 +109,7 @@ class Ragas_evaluator:
                 try:
                     if "llama" in file_path:
                         sample_item = SingleTurnSample()
-                        sample_item.response = item["generated"].rstrip("\n<|eot_id|>")
+                        sample_item.response = item["generate"].rstrip("\n<|eot_id|>")
                         sample_item.reference = item["answer"]
 
                         scorer.llm = evaluator_llm
