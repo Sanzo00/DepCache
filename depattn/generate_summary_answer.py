@@ -74,11 +74,14 @@ def run_ragas_evaluate(llm:str,mode:str,file_path,output_path):
 
 
 ###base evalue
-run_ragas_evaluate(os.environ["LLM_MODEL"],"f1",mistral_base_log,mistral_base_evaluate)
+# run_ragas_evaluate(os.environ["LLM_MODEL"],"f1",mistral_base_log,mistral_base_evaluate)
 ####dep evalue
 # run_ragas_evaluate(os.environ["LLM_MODEL"],"f1",mistral_dep_log,mistral_dep_evaluate)
 
 
 #calculate f1 mean
+
+# Ragas_evaluator.remain_only(mistral_base_evaluate)
+
 print("Baseline:",Ragas_evaluator.f1_mean(mistral_base_evaluate))
-print("Depatten:",Ragas_evaluator.f1_mean(dep_evaluate))
+print("Depatten:",Ragas_evaluator.f1_mean(mistral_dep_evaluate))
