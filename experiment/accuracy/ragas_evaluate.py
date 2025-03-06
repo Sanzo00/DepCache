@@ -51,6 +51,7 @@ from utils import (
     save_to_json,
 )
 
+
 def convert_dragonball_dataset_from_ccy(
     input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json",
     output_path="/home/lipz/rag-cache/depattn/cache/ragas/mistral_dragonball.json",
@@ -124,7 +125,7 @@ class Ragas_evaluator:
                     elif "mistral" in file_path:
                         sample_item = SingleTurnSample()
                         sample_item.response = item["generated"]
-                        sample_item.reference = item["answer"]                       
+                        sample_item.reference = item["answer"]
 
                         scorer.llm = evaluator_llm
                         score = asyncio.run(scorer.single_turn_ascore(sample_item))
@@ -133,7 +134,6 @@ class Ragas_evaluator:
 
                         output_data.append(item)
                         save_to_json(output_path, output_data)
-
 
                 except Exception as e:
                     print(
@@ -150,28 +150,23 @@ class Ragas_evaluator:
             score = score + item["score"]
         return score / num
 
-
     @staticmethod
     def remain_only(file_path):
 
         with open(file_path, "r") as file:
             data = json.load(file)
-        
 
-        seen_ids = set()  
-        filtered_data = []  
-        
+        seen_ids = set()
+        filtered_data = []
 
         for item in data:
-            item_id = item.get('id')  
+            item_id = item.get("id")
             if item_id not in seen_ids:
                 seen_ids.add(item_id)
-                filtered_data.append(item) 
-        
+                filtered_data.append(item)
 
         with open(file_path, "w") as file:
             json.dump(filtered_data, file, indent=4)
-
 
 
 def set_llm_env(model_name):
