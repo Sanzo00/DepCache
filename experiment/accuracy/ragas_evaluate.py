@@ -52,43 +52,6 @@ from utils import (
 )
 
 
-def convert_dragonball_dataset_from_ccy(
-    input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json",
-    output_path="/home/lipz/rag-cache/depattn/cache/ragas/mistral_dragonball.json",
-):
-    # 读取数据
-    with open(input_path, "r") as file:
-        data = json.load(file)
-
-    # 遍历数据并处理
-    for item in data:
-        context = []
-        context_str = ""
-        retrieval_result = item["retrieve_results"]
-        for key, value in retrieval_result.items():
-            context.append(value)
-            for seq in value:
-                context_str = context_str + seq + "\n"
-
-        # 更新条目中的字段
-        item["context"] = context
-        item["context_str"] = context_str
-        item["question"] = item["query"]
-        item["preamble"] = mistral_preamble  # 使用类变量
-        item["query"] = mistral_query.format(question=item["question"])  # 使用类变量
-        item["prompt"] = item["preamble"] + item["context_str"] + item["query"]
-
-        # 删除不需要的字段
-        del item["retrieve_results"]
-        del item["evidences"]
-        del item["evidences_triplets"]
-        del item["time_info"]
-
-    save_to_json(output_path, data)
-
-    print(f"Data has been updated and saved to {output_path}")
-
-
 class Ragas_evaluator:
     def __init__(self, llm, mode):
         self.evaluator_llm = LangchainLLMWrapper(ChatOpenAI(model=llm))
@@ -190,32 +153,28 @@ def set_llm_env(model_name):
 
 if __name__ == "__main__":
 
-    # parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser()
 
-    # parser.add_argument(
-    #     "--llm", type=str, default="ollama", choices=["chatgpt", "ollama", "deepseek"]
-    # )
-    # # parser.add_argument("--device", type=int, default=0)
-    # parser.add_argument(
-    #     "--mode", type=str, default="f1", choices=["precision", "recall", "f1"]
-    # )
+    parser.add_argument(
+        "--llm", type=str, default="ollama", choices=["chatgpt", "ollama", "deepseek"]
+    )
+    # parser.add_argument("--device", type=int, default=0)
+    parser.add_argument(
+        "--mode", type=str, default="f1", choices=["precision", "recall", "f1"]
+    )
 
-    # args = parser.parse_args()
+    args = parser.parse_args()
 
-    # set_llm_env(args.llm)
-
-    # llm_model = os.getenv("LLM_MODEL")
-
-    convert_dragonball_dataset_from_ccy()
+    set_llm_env(args.llm)
 
     # rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
     # rag-cache/depattn/cache/ragas/dragonball_dep.json
 
-    # evaluator = Ragas_evaluator(llm=llm_model, mode=args.mode)
+    evaluator = Ragas_evaluator(llm=args.llm, mode=args.mode)
     # dragonball_basline = (
     #     "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
     # )
     # dragonball_dep = "./dragonball_dep.json"
     # evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")
 
-# python ragas_evaluate.py --llm ollama  --mode f1
+    # python ragas_evaluate.py --llm ollama  --mode f1
