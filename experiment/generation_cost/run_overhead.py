@@ -28,11 +28,21 @@ def run_graphrag_generation_overhead(
     backend="huggingface",
     max_tokens=1,
     num=-1,
+    ent=10,
+    limit=30,
 ):
+    if backend == "huggingface":
+        if isinstance(device, str):
+            os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(device.split())
+        else:
+            os.environ["CUDA_VISIBLE_DEVICES"] = str(device)
+    else:
+        os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+
     command = (
         f"python graphrag_generation_overhead.py --model {model_name} "
         f"--input_file {input_file} "
-        f"--backend {backend}  --device {device} --num {num} --max_tokens {max_tokens} "
+        f"--backend {backend}  --device {device} --num {num} --max_tokens {max_tokens} --ent {ent} --limit {limit}"
     )
     print("Running:", command)
     os.system(command)
@@ -47,6 +57,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=llama3,
@@ -55,6 +67,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=llama3,
@@ -63,6 +77,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 
 ##################### qwen2.5-32b
@@ -73,6 +89,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=qwen_32b,
@@ -81,6 +99,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=qwen_32b,
@@ -89,6 +109,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="huggingface",
+    ent=10,
+    limit=30,
 )
 
 
@@ -101,6 +123,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=llama3,
@@ -109,6 +133,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=llama3,
@@ -117,6 +143,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )
 
 ##################### qwen2.5-32b
@@ -127,6 +155,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=qwen_32b,
@@ -135,6 +165,8 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )
 run_graphrag_generation_overhead(
     model_name=qwen_32b,
@@ -143,4 +175,6 @@ run_graphrag_generation_overhead(
     num=-1,
     max_tokens=1,
     backend="sglang",
+    ent=10,
+    limit=30,
 )

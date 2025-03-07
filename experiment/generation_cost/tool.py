@@ -37,7 +37,7 @@ def extract_log_info(directory):
 
 
 if __name__ == "__main__":
-    log_directory = "./log/1"
+    log_directory = "./log/ent10_limit30"
     extracted_info = extract_log_info(log_directory)
 
     for item in extracted_info:

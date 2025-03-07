@@ -117,7 +117,7 @@ def load_llm_sglang(model_name, gpu_id=2, tp=1):
         tp_size=tp,
         base_gpu_id=gpu_id,
         chunked_prefill_size=20000,
-        mem_fraction_static=0.98,
+        mem_fraction_static=0.9,
         context_length=20000,  # 输入长度会超过默认值，需要设置
         log_level="info",
         disable_overlap_schedule=True,
@@ -137,34 +137,30 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
     generate_time = -time.time()
     outputs = model.generate(prompt, sampling_params)
     generate_time += time.time()
-    return generate_time, outputs.get("text", "").strip()
+    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+    return generate_time, outputs.get("text", "").strip(), prompt_tokens
 
 
 from tqdm import tqdm
 
-llama_preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
-
-llama_query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
-
-llama_query_norag = "<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
-
-
-qwen_preamble = "<|im_start|>system\nWrite a high-quality answer for the given question using only the following relevant search results."
-
-qwen_query = "<|im_end|>\n<|im_start|>user\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
-
-qwen_query_norag = "<|im_start|>user\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
+from depattn.prompt_template import (
+    llama_preamble,
+    llama_query,
+    llama_query_norag,
+    qwen_preamble,
+    qwen_query,
+    qwen_query_norag,
+)
 
 
 def generate_cost(prompts, log_file, model, tokenizer, backend, max_tokens=20):
     data = []
     for prompt in prompts:
         if backend == "sglang":
-            generate_time, generate_text = llm_generate_sglang(
+            generate_time, generate_text, input_ids_l = llm_generate_sglang(
                 prompt=prompt, model=model, max_tokens=max_tokens
             )
-            input_ids_l = 0
-            output_ids_l = 0
+            output_ids_l = len(generate_text)
         else:
             input_ids, output_ids, generate_time = llm_generate(
                 prompt=prompt, model=model, tokenizer=tokenizer, max_tokens=max_tokens
@@ -231,6 +227,13 @@ if __name__ == "__main__":
         default=None,
         help="Select the inference backend.",
     )
+    parser.add_argument("--ent", type=int, default=10, help="number of entities")
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=30,
+        help="number of triples retrieved for each entity",
+    )
     args = parser.parse_args()
 
     print(args)
@@ -255,16 +258,34 @@ if __name__ == "__main__":
     num = min(args.num, len(data)) if args.num > 0 else len(data)
     data = data[:num]
 
-    create_dir("./log/1")
+    create_dir("./log/ent10_limit30")
     from utils.base import get_date_now
 
     # graphrag
-    log_file = (
-        f"./log/1/graphrag_{args.backend}_{dataset}_{model_name}_{get_date_now()}.json"
-    )
+    log_file = f"./log/ent10_limit30/graphrag_{args.backend}_{dataset}_{model_name}_{get_date_now()}.json"
     graphrag_prompts = []
+
+    if "llama" in model_name.lower():
+        preamble = llama_preamble
+        query = llama_query
+    elif "qwen" in model_name.lower():
+        preamble = qwen_preamble
+        query = qwen_query
+    else:
+        raise NotImplementedError
     for i, item in enumerate(tqdm(data, total=len(data))):
-        prompt = item["prompt"]
+        question = item["question"]
+        context = item["context"][: args.ent]
+        answer = item["answer"]
+
+        context_str = "".join(["".join(kg_seqs[: args.limit]) for kg_seqs in context])
+        knowledge_sequences_str = context_str
+
+        query_ = query.format(question=question)
+        prompt = preamble + knowledge_sequences_str + query_
+        print("len(prompt)", len(prompt))
+        prompt1 = item["prompt"]
+        print("len(prompt1)", len(prompt1))
         graphrag_prompts.append(prompt)
 
     generate_cost(
@@ -277,7 +298,7 @@ if __name__ == "__main__":
     )
 
     # no_graphrag
-    log_file = f"./log/1/no_graphrag_{args.backend}_{dataset}_{model_name}_{get_date_now()}.json"
+    log_file = f"./log/ent10_limit30/no_graphrag_{args.backend}_{dataset}_{model_name}_{get_date_now()}.json"
     no_graphrag_prompts = []
 
     if "llama" in model_name.lower():
