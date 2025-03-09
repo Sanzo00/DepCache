@@ -133,6 +133,8 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
 
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
 
+# from sglang.srt.openai_api.protocol import DepCacheInfo
+
 
 def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
     sampling_params = {
@@ -358,8 +360,10 @@ if __name__ == "__main__":
         )
     elif args.backend == "vllm":
         model, tokenizer = load_llm_vllm(args.model, tp=len(args.device))
-    else:
+    elif args.backend == "huggingface":
         model, tokenizer = load_llm(args.model, args.device)
+    else:
+        raise NotImplementedError
 
     if "checkpoint" in args.model:
         model_name = args.model.split("/")[-2]

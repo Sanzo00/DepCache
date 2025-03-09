@@ -6,48 +6,52 @@ import queue
 import random
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Union
 
 import aiohttp
 import numpy as np
 import requests
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
 
+from depattn.prompt_template import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
 from third_party.sglang.python.sglang.bench_serving import (
     RequestFuncOutput,
     get_tokenizer,
     remove_prefix,
 )
-from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
+from utils import read_json
+
+preamble, query = None, None
 
 
-def llm_generate_sglang(prompt, model, max_tokens=20):
-    sampling_params = {
-        "temperature": 0,
-        "max_new_tokens": max_tokens,
-        "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
-    }
-    outputs = model.generate(prompt, sampling_params)
-    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
-    cached_tokens = outputs["meta_info"]["cached_tokens"]
-    cache_hit_rate = cached_tokens / prompt_tokens
-    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
+def set_preamble_query(model_name):
+    global preamble, query
+    if "llama" in model_name.lower():
+        preamble = llama_preamble
+        query = llama_query
+    elif "mistral" in model_name.lower():
+        preamble = mistral_preamble
+        query = mistral_query
+    elif "qwen" in model_name.lower():
+        preamble = qwen_preamble
+        query = qwen_query
+    else:
+        raise NotImplementedError
 
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
-    sampling_params = {
-        "temperature": 0,
-        "max_new_tokens": max_tokens,
-        "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
-    }
-    depcache_info = DepCacheInfo(system=system, context=context, query=query)
-    outputs = model.generate(
-        prompt=prompt, sampling_params=sampling_params, depcache_info=depcache_info
-    )
-    prompt_tokens = outputs["meta_info"]["prompt_tokens"]
-    cached_tokens = outputs["meta_info"]["cached_tokens"]
-    cache_hit_rate = cached_tokens / prompt_tokens
-    return outputs.get("text", "").strip(), prompt_tokens, cached_tokens, cache_hit_rate
+class DepCacheInfo(BaseModel):
+    system: str
+    context: Union[str, List[List[str]]]
+    query: str
 
 
 def parse_args():
@@ -118,26 +122,22 @@ def parse_args():
     return parser.parse_args()
 
 
+def home_path():
+    return os.path.expanduser("~")
+
+
 def load_dataset(dataset_name):
     dataset_paths = {
-        "multihop_llama3": "/home/yujy/rag-cache/depattn/cache/multihop_ent10_pruning30_llama3.json",
-        "rgb_llama3": "/home/yujy/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3.json",
+        "multihop_llama3": f"{home_path()}/rag-cache/depattn/cache/multihop_ent10_pruning30_llama3.json",
+        "rgb_llama3": f"{home_path()}/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3.json",
     }
-
     path = dataset_paths.get(dataset_name)
-    if not path or not os.path.exists(path):
-        raise ValueError(f"Dataset {dataset_name} not found at {path}")
-
-    with open(path, "r") as f:
-        data = json.load(f)
-
-    return data
+    return read_json(path)
 
 
 async def async_request_sglang_generate(
     payload,
     url,
-    use_depattn=False,
     pbar: Optional[tqdm] = None,
 ):
     """
@@ -208,48 +208,41 @@ async def async_request_sglang_generate(
 
 
 def gen_payload(item, output_len, use_depattn=False):
+    question = item["question"]
+    context = item["context"][:8]
+    context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
+    query_ = query.format(question=question)
+    prompt = preamble + context_str + query_
+
+    # For base attention
+    payload = {
+        "text": prompt,
+        "sampling_params": {
+            "temperature": 0.0,
+            "max_new_tokens": output_len,
+            "ignore_eos": True,
+            "stop": [
+                "<|im_end|>",
+                "<|eot_id|>",
+                "<|end_of_text|>",
+                "<|endoftext|>",
+            ],
+        },
+        "stream": True,
+        "lora_path": "",
+        "return_logprob": False,
+        "logprob_start_len": -1,
+    }
+
     if use_depattn:
         # For dependency attention
-        payload = {
-            "text": item["prompt"],
-            "system": item.get("system", ""),
-            "context": item.get("context", ""),
-            "query": item.get("query", ""),
-            "sampling_params": {
-                "temperature": 0.0,
-                "max_new_tokens": output_len,
-                "ignore_eos": True,
-                "stop": [
-                    "<|im_end|>",
-                    "<|eot_id|>",
-                    "<|end_of_text|>",
-                    "<|endoftext|>",
-                ],
-            },
-            "stream": True,
-            "use_depattn": True,
-        }
-    else:
-        # For base attention
-        payload = {
-            "text": item["prompt"],
-            "sampling_params": {
-                "temperature": 0.0,
-                "max_new_tokens": output_len,
-                "ignore_eos": True,
-                "stop": [
-                    "<|im_end|>",
-                    "<|eot_id|>",
-                    "<|end_of_text|>",
-                    "<|endoftext|>",
-                ],
-            },
-            "stream": True,
-            "lora_path": "",
-            "return_logprob": False,
-            "logprob_start_len": -1,
-            "use_depattn": False,
-        }
+        payload.update(
+            {
+                "depcache_info": jsonable_encoder(
+                    DepCacheInfo(context=context, system=preamble, query=query_)
+                ),
+            }
+        )
     return payload
 
 
@@ -294,7 +287,8 @@ class AttentionBenchmark:
         # Load the dataset
         self.dataset = load_dataset(args.dataset)
         num_samples = min(len(self.dataset), args.num_clients * args.num_rounds)
-        self.dataset = random.sample(self.dataset, num_samples)
+        # self.dataset = random.sample(self.dataset, num_samples)
+        self.dataset = self.dataset[:num_samples]
 
         init_requests = [
             (i, gen_payload(self.dataset[i], args.output_length, self.use_depattn))
@@ -321,9 +315,7 @@ class AttentionBenchmark:
     async def handle_request(self, item):
         try:
             client_id, payload = item
-            response = await async_request_sglang_generate(
-                payload, self.url, self.use_depattn, self.pbar
-            )
+            response = await async_request_sglang_generate(payload, self.url, self.pbar)
             if self.pbar.n == self.pbar.total:
                 self.finished_time = time.time()
             self.response_queue.put((client_id, response))
@@ -459,10 +451,8 @@ def run_benchmark_comparison(args):
 
     # Run with base attention first
     print("\n\n====== Running benchmark with Base Attention ======")
-    base_args = args
-    base_args.use_depattn = False
-    benchmarker = AttentionBenchmark(base_args)
-    results["base"] = benchmarker.run()
+    args.use_depattn = False
+    results["base"] = AttentionBenchmark(args).run()
 
     # Flush cache between tests
     flush_cache_url = f"http://{args.host}:{args.port}/flush_cache"
@@ -474,10 +464,8 @@ def run_benchmark_comparison(args):
 
     # Run with dependency attention
     print("\n\n====== Running benchmark with Dependency Attention ======")
-    depattn_args = args
-    depattn_args.use_depattn = True
-    benchmarker = AttentionBenchmark(depattn_args)
-    results["depattn"] = benchmarker.run()
+    args.use_depattn = True
+    results["depattn"] = AttentionBenchmark(args).run()
 
     # Compare results
     print("\n\n====== Performance Comparison ======")
@@ -485,19 +473,19 @@ def run_benchmark_comparison(args):
     # TTFT comparison
     base_ttft = np.mean(results["base"]["ttft"])
     depattn_ttft = np.mean(results["depattn"]["ttft"])
-    ttft_improvement = ((base_ttft - depattn_ttft) / base_ttft) * 100
+    ttft_improvement = base_ttft / depattn_ttft
     print(
         f"TTFT: Base = {base_ttft:.4f}s, DepAttn = {depattn_ttft:.4f}s "
-        f"({ttft_improvement:.2f}% {'improvement' if ttft_improvement > 0 else 'slower'})"
+        f"({ttft_improvement:.2f} improvement)"
     )
 
     # Latency comparison
     base_latency = np.mean(results["base"]["latency"])
     depattn_latency = np.mean(results["depattn"]["latency"])
-    latency_improvement = ((base_latency - depattn_latency) / base_latency) * 100
+    latency_improvement = base_latency / depattn_latency
     print(
         f"Latency: Base = {base_latency:.4f}s, DepAttn = {depattn_latency:.4f}s "
-        f"({latency_improvement:.2f}% {'improvement' if latency_improvement > 0 else 'slower'})"
+        f"({latency_improvement:.2f} improvement)"
     )
 
     # Cache hit rate comparison
@@ -562,8 +550,13 @@ def run_benchmark_comparison(args):
 
 if __name__ == "__main__":
     args = parse_args()
+    set_preamble_query(args.model)
+    print(args)
 
     if args.use_depattn:
         AttentionBenchmark(args).run()
     else:
         run_benchmark_comparison(args)
+
+# lancu a server
+#  python -m sglang.launch_server --model-path /home/hdd/model/Meta-Llama-3-8B-Instruct  --port 30000 --host 127.0.0.1 --device cuda --base-gpu-id 1 --log-level debug --tp 1  --disable-overlap-schedule --mem-fraction-static 0.9 --chunked-prefill-size 20000
