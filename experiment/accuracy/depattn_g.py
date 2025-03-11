@@ -245,6 +245,9 @@ class Args:
     mode: str
 
 
+from utils.base import create_dir, get_date_now
+
+
 def parse_args() -> Args:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_name", type=str)
@@ -252,6 +255,7 @@ def parse_args() -> Args:
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--max_tokens", type=int, default=20)
     parser.add_argument("--log_file", type=str, default="")
+    parser.add_argument("--log_dir", type=str, default="")
     parser.add_argument("--mode", type=str, default="block_system")
 
     args = parser.parse_args()
@@ -261,26 +265,21 @@ def parse_args() -> Args:
         checkanswer = checkanswer_rougel
         get_accuracy = get_accuracy_rougel
 
-    if len(args.log_file) == 0:
-        from utils.base import create_dir, get_date_now
+    # assert args.model_name[-1] != "/"
+    # if "checkpoint" in args.model_name:
+    #     model_name_short = args.model_name.split("/")[-2]
+    # else:
+    #     model_name_short = args.model_name.split("/")[-1]
+    # print(model_name_short)
 
-        # assert args.model_name[-1] != "/"
-        # if "checkpoint" in args.model_name:
-        #     model_name_short = args.model_name.split("/")[-2]
-        # else:
-        #     model_name_short = args.model_name.split("/")[-1]
-        # print(model_name_short)
+    assert args.input_file[-1] != "/"
+    input_file_short = args.input_file.split("/")[-1]
 
-        assert args.input_file[-1] != "/"
-        input_file_short = args.input_file.split("/")[-1]
+    create_dir(f"./log/{args.log_dir}")
 
-        create_dir(f"./log/")
+    args.log_file = f"./log/{args.log_dir}/{input_file_short[:-5]}_{args.mode}_{get_date_now()}.json"
 
-        args.log_file = (
-            f"./log/{input_file_short[:-5]}_{args.mode}_{get_date_now()}.json"
-        )
-
-        print(args.log_file)
+    print(args.log_file)
 
     torch.cuda.set_device(args.device)
     return args

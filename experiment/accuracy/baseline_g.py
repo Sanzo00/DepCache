@@ -149,6 +149,12 @@ if __name__ == "__main__":
         "--input_file",
         type=str,
     )
+
+    parser.add_argument(
+        "--log_dir",
+        type=str,
+        default="",
+    )
     parser.add_argument(
         "--num",
         type=int,
@@ -166,7 +172,7 @@ if __name__ == "__main__":
 
     model, tokenizer = load_llm(args.model, args.device)
 
-    create_dir(f"./log/")
+    create_dir(f"./log/{args.log_dir}")
 
     data_file = args.input_file
 
@@ -175,14 +181,14 @@ if __name__ == "__main__":
         get_accuracy = get_accuracy_rougel
 
     file_name = data_file.split("/")[-1]
-    log_file = f"./log/{file_name[:-5]}_{get_date_now()}.json"
+    log_file = f"./log/{args.log_dir}/{file_name[:-5]}_{get_date_now()}.json"
 
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
 
-    data = data[: args.num]
     print(f"load from {data_file}")
     num = min(args.num, len(data)) if args.num > 0 else len(data)
+    data = data[: args.num]
     graphrag(
         data[:num],
         log_file,
