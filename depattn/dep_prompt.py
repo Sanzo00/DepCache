@@ -5,59 +5,88 @@ import numpy as np
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizer
 
-from depattn.graph_utils import dfs_find_ancestors
+from depattn.graph_utils import find_ancestors
 from depattn.trie import Trie
+
+
+def process_attention_mask(attention_mask_bool):
+    attention_mask_bool = attention_mask_bool.to(dtype=torch.bfloat16)
+    attention_mask_bool_inv = 1.0 - attention_mask_bool
+    attention_mask = attention_mask_bool_inv.masked_fill_(
+        mask=attention_mask_bool_inv.to(dtype=torch.bool),
+        value=torch.finfo(torch.bfloat16).min,
+    )
+    return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
 
 
 class Node:
     id_counter = 0  # 共享的类变量，用于唯一递增 ID
 
-    def __init__(self, text: str, tokenizer):
+    def __init__(self, text: str = None, tokenizer=None, input_ids: List[int] = None):
+
         self.text = text
+        # self.tokenizer = tokenizer
+
+        if input_ids is None:
+            assert text is not None and tokenizer is not None
+
+            if isinstance(self.text, str):
+                self.origin_input_ids = tokenizer.encode(
+                    self.text, add_special_tokens=False
+                )
+                self.input_ids = self.origin_input_ids
+                self.num_tokens = len(self.input_ids)
+
+            elif isinstance(self.text, list):
+                assert isinstance(self.text[0], str)
+                self.origin_input_ids = [
+                    tokenizer.encode(text, add_special_tokens=False)
+                    for text in self.text
+                ]
+                self.input_ids = None
+                self.num_tokens = 0
+
+            else:
+                raise NotImplementedError
+        else:
+            self.origin_input_ids = input_ids  # origin input ids for input text
+            self.input_ids = input_ids  # sepcifial for Trie Node, trie input ids
+            self.num_tokens = len(self.input_ids)
+
         self.id = Node.id_counter
         Node.id_counter += 1
 
-        self.num_tokens = None
-        self.origin_input_ids = None  # origin input ids for input text
-        self.input_ids = None  # sepcifial for Trie Node, trie input ids
-
-        if isinstance(self.text, str):
-            self.origin_input_ids = tokenizer.encode(
-                self.text, add_special_tokens=False
-            )
-            self.input_ids = self.origin_input_ids
-        elif isinstance(self.text, list):
-            assert isinstance(self.text[0], str)
-            self.origin_input_ids = [
-                tokenizer.encode(text, add_special_tokens=False) for text in self.text
-            ]
-        else:
-            raise NotImplementedError
-
-        self.attention_mask_inv = None
-        self.attention_mask = None
+        self.attention_mask_bool = (
+            None  # 0,1 attention mask, need replace the zero to -inf
+        )
+        self.attention_mask = None  # final attention mask, input to the LLM
 
         # compute prefix info for each node in dep_prompt
-        self.prefix_order = None
-        self.prefix_attention_mask = None
-        self.prefix_input_ids = None
+        # self.prefix_order = None
+
+        # self.prefix_attention_mask = None
+        # self.prefix_input_ids = None
+        self.attention_mask_with_prefix = None
+        self.input_ids_with_prefix = None
+
+        # self.attention_mask_bool_with_prefix = None
+        # self.attention_mask_with_prefix = None
+
+    def compute_attention_mask_bool(self):
+        raise NotImplementedError
+
+    def compute_attention_mask_bool_with_prefix(self):
+        raise NotImplementedError
 
     def compute_attention_mask(self):
-        raise NotImplementedError("compute_attention_mask() 必须在子类中实现")
-
-    def generate_attention_mask(self):
         if self.attention_mask is not None:
             return self.attention_mask
-        attention_mask = self.compute_attention_mask()  # attention_mask_inv
-        attention_mask = attention_mask.to(dtype=torch.bfloat16)
-        self.attention_mask_inv = attention_mask
 
-        attention_mask = 1.0 - attention_mask
-        attention_mask = attention_mask.masked_fill_(
-            mask=attention_mask.to(dtype=torch.bool),
-            value=torch.finfo(torch.bfloat16).min,
-        )
-        self.attention_mask = attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
+        if self.attention_mask_bool is None:
+            self.attention_mask_bool = self.compute_attention_mask_bool()
+
+        self.attention_mask = process_attention_mask(self.attention_mask_bool)
+
         return self.attention_mask
 
     def format_print_string(self, x):
@@ -80,13 +109,13 @@ class Node:
             f"input_ids: {self.input_ids[:10]}, total length: {len(self.input_ids)}\n"
         )
 
-        if self.prefix_input_ids is not None:
-            info += f"prefix_input_ids: {self.prefix_input_ids[:20]}, total length: {len(self.prefix_input_ids)}\n"
+        if self.input_ids_with_prefix is not None:
+            info += f"input_ids_with_prefix: {self.input_ids_with_prefix[:20]}, total length: {len(self.input_ids_with_prefix)}\n"
 
-        if self.prefix_attention_mask is not None:
+        if self.attention_mask_with_prefix is not None:
             info += (
-                f"prefix_attention_mask: {self.prefix_attention_mask.shape}\n"
-                f"{self.prefix_attention_mask}\n"
+                f"attention_mask_with_prefix: {self.attention_mask_with_prefix.shape}\n"
+                f"{self.attention_mask_with_prefix}\n"
             )
 
         return info
@@ -94,38 +123,63 @@ class Node:
 
 class LinearNode(Node):
 
-    def __init__(self, text: str, tokenizer):
-        super().__init__(text, tokenizer)
-        self.num_tokens = len(self.input_ids)
+    def __init__(self, text: str = None, tokenizer=None, input_ids: List[int] = None):
+        super().__init__(text=text, tokenizer=tokenizer, input_ids=input_ids)
 
-    def compute_attention_mask(self):
-        if self.attention_mask_inv is not None:
-            return self.attention_mask_inv
-        self.attention_mask_inv = torch.tril(
+    def compute_attention_mask_bool(self):
+        if self.attention_mask_bool is not None:
+            return self.attention_mask_bool
+        self.attention_mask_bool = torch.tril(
             torch.ones((self.num_tokens, self.num_tokens), dtype=torch.bool), diagonal=0
         )
-        return self.attention_mask_inv
+        return self.attention_mask_bool
 
 
 class TreeNode(Node):
 
-    def __init__(self, text: str, tokenizer):
-        super().__init__(text, tokenizer)
+    def __init__(
+        self, text: str = None, tokenizer=None, input_ids: List[List[int]] = None
+    ):
+        super().__init__(text=text, tokenizer=tokenizer, input_ids=input_ids)
         assert isinstance(self.origin_input_ids, list)
         self.trie = Trie.build(self.origin_input_ids)
-        self.num_tokens = len(self.trie.dfs_order())
-
-        assert self.input_ids is None
         self.input_ids = self.trie.dfs_order_input_ids()
         # self.input_ids = self.trie.topo_order_input_ids()
+        self.num_tokens = len(self.input_ids)
 
-    def compute_attention_mask(self):
-        if self.attention_mask_inv is not None:
-            return self.attention_mask_inv
+        self.path_input_ids_to_loc = None
+
+        # self.init_(self.origin_input_ids)
+
+    def init_(self, input_ids: List[List[int]]):
+        super().__init__(input_ids=input_ids)
+        assert isinstance(self.origin_input_ids, list)
+        self.trie = Trie.build(input_ids)
+        self.input_ids = self.trie.dfs_order_input_ids()
+        # self.input_ids = self.trie.topo_order_input_ids()
+        self.num_tokens = len(self.input_ids)
+
+    def path_input_ids_to_kv_loc(self):
+        if self.path_input_ids_to_loc is None:
+            path_input_ids_to_loc = {}
+            all_path = self.trie.get_all_path_gid()
+            all_path_input_ids = self.trie.get_all_path_input_ids()
+            for path, input_ids in zip(all_path, all_path_input_ids):
+                path_input_ids_to_loc[input_ids] = path
+
+            self.path_input_ids_to_loc = path_input_ids_to_loc
+        return self.path_input_ids_to_loc
+
+    def get_all_path_input_ids(self):
+        return self.trie.get_all_path_input_ids()
+
+    def compute_attention_mask_bool(self):
+        if self.attention_mask_bool is not None:
+            return self.attention_mask_bool
         # dep_edge = self.trie.dep_edge()
+        # TODO(performance): speed up
         dep_edge = self.trie.dep_edge_dfs()
         node_order = self.trie.dfs_order()
-        self.num_tokens = len(node_order)
 
         # 检查graph节点的合法性
         u_nodes = [u for u, _ in dep_edge]
@@ -135,18 +189,18 @@ class TreeNode(Node):
             and max(u_nodes + v_nodes) == self.num_tokens - 1
         )
         # 初始每个节点拥有与自己attention
-        attention_mask = torch.eye(self.num_tokens, dtype=torch.bool)
+        attention_mask_bool = torch.eye(self.num_tokens, dtype=torch.bool)
         # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
         node_pos = {x: i for i, x in enumerate(node_order)}
-        # dep_edge是graph的反向闭包
+
         for i, j in dep_edge:
             # 按照节点下标来将对应位置标记为1
             ii, jj = node_pos[i], node_pos[j]
-            attention_mask[ii, jj] = 1
+            attention_mask_bool[ii, jj] = 1
 
-        assert attention_mask.sum().item() == len(dep_edge)
-        self.attention_mask_inv = attention_mask
-        return self.attention_mask_inv
+        assert attention_mask_bool.sum().item() == len(dep_edge)
+        self.attention_mask_bool = attention_mask_bool
+        return self.attention_mask_bool
 
 
 class DepPrompt:
@@ -210,12 +264,15 @@ class DepPrompt:
             )
         }
 
+        self.ancestors: Dict[int, Set[int]] = find_ancestors(self.dag)
         # print(self.prompt_order)
         # print(self.prompt_offset)
         self.input_ids = self.get_input_ids()
+        self.origin_input_ids = self.get_origin_input_ids()
 
         self.attention_mask = None
-        self.prefix_input_ids = None
+        self.attention_mask_bool = None
+        self.input_ids_with_prefix = None
 
     def get_input_ids(self):
         input_ids = []
@@ -223,6 +280,39 @@ class DepPrompt:
             assert node.input_ids is not None
             input_ids += node.input_ids
         return input_ids
+
+    # def get_input_ids_with_prefix(self):
+    #     # get system and [context] prefix input ids
+    #     if self.input_ids_with_prefix is not None:
+    #         return self.input_ids_with_prefix
+    #     node_ids = [self.system.id] + [x.id for x in self.context]
+    #     self.input_ids_with_prefix = [
+    #         self.id2node[x].input_ids_with_prefix for x in node_ids
+    #     ]
+    #     return self.input_ids_with_prefix
+
+    # def compute_input_idx_with_prefix(self):
+    #     for node_id in self.prompt_order:
+    #         node = self.id2node[node_id]
+    #         node_ancestors = list(self.ancestors[node_id])
+    #         prefix_node_order = sorted(
+    #             node_ancestors, key=lambda x: self.prompt_order.index(x)
+    #         )
+    #         # index_map = {val: idx for idx, val in enumerate(self.prompt_order)}
+
+    #         input_ids_with_prefix = []
+    #         for x in prefix_node_order:
+    #             input_ids_with_prefix += self.id2node[x].input_ids
+    #         node.input_ids_with_prefix = input_ids_with_prefix
+    def get_origin_input_ids(self):
+        origin_input_ids = []
+        for node in self.get_prompt_order_nodes():
+            assert node.origin_input_ids is not None
+            if isinstance(node.origin_input_ids[0], list):
+                origin_input_ids += sum(node.origin_input_ids, [])
+            else:
+                origin_input_ids += node.origin_input_ids
+        return origin_input_ids
 
     def get_prompt_order_nodes(self):
         return [self.id2node[id] for id in self.prompt_order]
@@ -252,15 +342,6 @@ class DepPrompt:
         if self.answer:
             self.dag.add_edge(self.query.id, self.answer.id)  # query → answer
 
-    def generate_attention_mask(self, attention_mask):
-        attention_mask = attention_mask.to(dtype=torch.bfloat16)
-        attention_mask = 1.0 - attention_mask
-        attention_mask = attention_mask.masked_fill_(
-            mask=attention_mask.to(dtype=torch.bool),
-            value=torch.finfo(torch.bfloat16).min,
-        )
-        return attention_mask.unsqueeze(dim=0).unsqueeze(dim=0)
-
     def get_last_token_length(self):  # query and answer length
         assert self.prompt_order[-2] == self.query.id
         if self.answer:
@@ -279,84 +360,70 @@ class DepPrompt:
         # intra-prompt attention mask
         block_attention_mask = []
         for u in self.prompt_order:
-            attention_mask_inv = self.id2node[u].compute_attention_mask()
-            block_attention_mask.append(attention_mask_inv)
-        attention_mask_inv = torch.block_diag(*block_attention_mask)
+            attention_mask_bool = self.id2node[u].compute_attention_mask()
+            block_attention_mask.append(attention_mask_bool)
+        attention_mask_bool = torch.block_diag(*block_attention_mask)
 
-        assert attention_mask_inv.shape[-2] == attention_mask_inv.shape[-1]
-        assert attention_mask_inv.shape[-2] == len(self.input_ids)
-        assert attention_mask_inv.shape[-2] == self.token_offset[-1]
+        assert attention_mask_bool.shape[-2] == attention_mask_bool.shape[-1]
+        assert attention_mask_bool.shape[-2] == len(self.input_ids)
+        assert attention_mask_bool.shape[-2] == self.token_offset[-1]
 
         last_num_tokens = self.get_last_token_length()
         total_num_tokens = len(self.input_ids)
-        attention_mask_inv[-last_num_tokens:, : total_num_tokens - last_num_tokens] = 1
+        attention_mask_bool[-last_num_tokens:, : total_num_tokens - last_num_tokens] = 1
 
-        attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
+        attention_mask = self.compute_attention_mask(attention_mask=attention_mask_bool)
 
         return attention_mask
 
     def compute_attention_mask(self):
-        # Fix(sanzo): hack way only suit for (system, [context], query) the simple prompt dependency
         if self.attention_mask is not None:
             return self.attention_mask
 
-        # print("compute_attention_mask")
-        # for compute mask between prompt part
-        ancestors_dict = {node: {node} for node in self.dag}
-        visited = set()
+        if self.attention_mask_bool is None:
+            self.compute_attention_mask_bool()
 
-        for node in self.dag.nodes():
-            if node not in visited:
-                dfs_find_ancestors(self.dag, node, ancestors_dict, visited)
+        attention_mask = process_attention_mask(self.attention_mask_bool)
+        assert attention_mask.shape[-2] == attention_mask.shape[-1]
+        assert attention_mask.shape[-2] == len(self.input_ids)
+        self.attention_mask = attention_mask
+
+        return self.attention_mask
+
+    def compute_attention_mask_bool(self):
+        # Fix(sanzo): hack way only suit for (system, [context], query) the simple prompt dependency
+        if self.attention_mask_bool is not None:
+            return self.attention_mask_bool
 
         mask_range_between_prompt = {}
 
-        for u, vs in ancestors_dict.items():
+        for u, vs in self.ancestors.items():
             mask_range_between_prompt[u] = [self.prompt_offset[v] for v in vs if v != u]
-        # print(f'{mask_range_between_prompt=}')
 
         # intra-prompt attention mask
-        block_attention_mask = []
+        block_attention_mask_bool = []
         for u in self.prompt_order:
-            attention_mask_inv = self.id2node[u].compute_attention_mask()
-            block_attention_mask.append(attention_mask_inv)
-        attention_mask_inv = torch.block_diag(*block_attention_mask)
+            block_attention_mask_bool.append(
+                self.id2node[u].compute_attention_mask_bool()
+            )
+        attention_mask_bool = torch.block_diag(*block_attention_mask_bool)
 
         # inter-prompt attention mask
         for u, rge in mask_range_between_prompt.items():
             row_idx = self.prompt_offset[u]
             for col_idx in rge:
-                attention_mask_inv[row_idx[0] : row_idx[1], col_idx[0] : col_idx[1]] = (
-                    True
-                )
+                attention_mask_bool[
+                    row_idx[0] : row_idx[1], col_idx[0] : col_idx[1]
+                ] = True
+        assert attention_mask_bool.shape[0] == self.token_offset[-1]
+        self.attention_mask_bool = attention_mask_bool
 
-        assert attention_mask_inv.shape[0] == self.token_offset[-1]
-        attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
+        return self.attention_mask_bool
 
-        # torch.set_printoptions(linewidth=500)
-        # print(attention_mask_inv)
-
-        assert attention_mask.shape[-2] == attention_mask.shape[-1]
-        assert attention_mask.shape[-2] == len(self.input_ids)
-        self.attention_mask = attention_mask
-        return attention_mask_inv
-
-    def compute_prefix_input_idx(self):
-        for node_id in self.dag.nodes():
-            node = self.id2node[node_id]
-            prefix_input_ids = []
-            # assert node.prefix_order is not None
-            for prefix_node_id in node.prefix_order:
-                prefix_node = self.id2node[prefix_node_id]
-                prefix_input_ids += prefix_node.input_ids
-            node.prefix_input_ids = prefix_input_ids
-            # from itertools import chain
-            # node.prefix_input_ids = list(chain.from_iterable(self.id2node[prefix_node_id].input_ids for prefix_node_id in node.prefix_order))
-
-    def compute_prefix_attention_mask(self):
+    def compute_attention_mask_with_prefix(self):
         root_node_id = self.system.id
 
-        def dfs(graph: nx.DiGraph, node_id: int, pre_attention_mask_inv=None):
+        def dfs(graph: nx.DiGraph, node_id: int, pre_attention_mask_bool=None):
 
             # jumpy the query node
             if node_id == self.query.id:
@@ -364,67 +431,49 @@ class DepPrompt:
 
             node = self.id2node[node_id]
 
-            node_attention_mask_inv = node.compute_attention_mask()
+            node_attention_mask_bool = node.compute_attention_mask()
 
-            if pre_attention_mask_inv is None:
-                attention_mask_inv = node_attention_mask_inv
+            if pre_attention_mask_bool is None:
+                attention_mask_bool = node_attention_mask_bool
             else:
-                block_attention_mask = [pre_attention_mask_inv, node_attention_mask_inv]
-                attention_mask_inv = torch.block_diag(*block_attention_mask)
+                block_attention_mask = [
+                    pre_attention_mask_bool,
+                    node_attention_mask_bool,
+                ]
+                attention_mask_bool = torch.block_diag(*block_attention_mask)
 
-                pre_row_num = pre_attention_mask_inv.shape[-2]
-                pre_col_num = pre_attention_mask_inv.shape[-2]
-                curr_row_num = node_attention_mask_inv.shape[-2]
-                curr_col_num = node_attention_mask_inv.shape[-2]
+                pre_row_num = pre_attention_mask_bool.shape[-2]
+                pre_col_num = pre_attention_mask_bool.shape[-2]
+                curr_row_num = node_attention_mask_bool.shape[-2]
+                curr_col_num = node_attention_mask_bool.shape[-2]
                 assert curr_row_num == curr_col_num
                 assert pre_row_num == pre_col_num
                 assert (
                     curr_row_num + pre_col_num
-                    == attention_mask_inv.shape[-1]
-                    == attention_mask_inv.shape[-2]
+                    == attention_mask_bool.shape[-1]
+                    == attention_mask_bool.shape[-2]
                 )
 
-                attention_mask_inv[-curr_row_num:, :pre_row_num] = 1
+                attention_mask_bool[-curr_row_num:, :pre_row_num] = 1
 
             for child in graph.successors(node_id):
-                dfs(graph, child, attention_mask_inv)
+                dfs(graph, child, attention_mask_bool)
 
             torch.set_printoptions(linewidth=220)
-            node.prefix_attention_mask = attention_mask_inv
-            # node.prefix_attention_mask = self.generate_attention_mask(attention_mask=attention_mask_inv)
+            node.attention_mask_with_prefix = attention_mask_bool
+            # node.attention_mask_with_prefix = self.compute_attention_mask(attention_mask=attention_mask_bool)
 
         dfs(self.dag, root_node_id)
 
         # Sanzo: only for inference, so answer is None
         assert self.answer is None
-        self.query.prefix_attention_mask = self.compute_attention_mask()
-
-    def get_prefix_input_ids(self):
-        # get system and [context] prefix input ids
-        if self.prefix_input_ids is not None:
-            return self.prefix_input_ids
-        node_ids = [self.system.id] + [x.id for x in self.context]
-        self.prefix_input_ids = [self.id2node[x].prefix_input_ids for x in node_ids]
-        return self.prefix_input_ids
+        self.query.attention_mask_with_prefix = self.compute_attention_mask()
 
     def pre_processing(self):
         # first compute ancestors of each node
-        ancestors_dict = {node: {node} for node in self.dag}
-        visited = set()
-        for node in self.dag.nodes():
-            if node not in visited:
-                dfs_find_ancestors(self.dag, node, ancestors_dict, visited)
-
-        # then compute prefix order, e.g., adjust the ancestors order base on the top sort order
-        index_map = {val: idx for idx, val in enumerate(self.prompt_order)}
-        for node_id in self.dag.nodes():
-            node = self.id2node[node_id]
-            ancestors = ancestors_dict[node_id]
-            node.prefix_order = sorted(ancestors, key=lambda v: index_map[v])
-
         self.compute_prefix_input_idx()
-        # Fix(sanzo): ref compute_refix input_idx and compute_attention_mask to compute the prefix_attention_mask
-        self.compute_prefix_attention_mask()
+        # Fix(sanzo): ref compute_refix input_idx and compute_attention_mask to compute the attention_mask_with_prefix
+        self.compute_attention_mask_with_prefix()
 
     def print_dag(self):
         dag_dict = nx.to_dict_of_lists(self.dag)

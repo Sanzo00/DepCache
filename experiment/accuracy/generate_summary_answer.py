@@ -86,21 +86,25 @@ if __name__ == "__main__":
     ft_llama3 = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
 
     ###################### generate sumary dataset answer
-    generate_baseline(data_file=mistral_dragonball_path, log_file=mistral_base_log, backend="huggingface", model=base_mistral)
+    generate_baseline(
+        data_file=mistral_dragonball_path,
+        log_file=mistral_base_log,
+        backend="huggingface",
+        model=base_mistral,
+    )
 
-    generate_depattn(model_name=ft_mistral, mode="dep_prompt_generate_new", input_files=[mistral_dragonball_path],log_file=mistral_dep_log)
+    generate_depattn(
+        model_name=ft_mistral,
+        mode="dep_prompt_generate_new",
+        input_files=[mistral_dragonball_path],
+        log_file=mistral_dep_log,
+    )
     #######################################################
-
-    
 
     base_evaluate = "./cache/ragas/llama_dragonball_baseline_f12.json"
     mistral_base_evaluate = "./cache/ragas/mistral_dragonball_baseline_f1.json"
     dep_evaluate = "./cache/ragas/llama_dragonball_dep_f12.json"
     mistral_dep_evaluate = "./cache/ragas/mistral_dragonball_dep_f1.json"
-
-    
-
-    
 
     ###################### evalute
     def run_ragas_evaluate(llm: str, mode: str, file_path, output_path):
@@ -109,8 +113,6 @@ if __name__ == "__main__":
 
     base_log = "./cache/ragas/llama_dragonball_baseline2.json"
     dep_log = "./cache/ragas/llama_dragonball_dep2.json"
-
-    
 
     run_ragas_evaluate("ollama", "f1", mistral_base_log, mistral_base_evaluate)
     run_ragas_evaluate("ollama", "f1", dep_log, dep_evaluate)

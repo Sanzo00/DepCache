@@ -19,20 +19,21 @@ def run_model_generate(
     generate_name="dep_prompt_generate",
     mode="dep_prompt_generate_new",
     input_files=[rgb_llama3, multihop_llama3],
+    device="2",
 ):
 
     for input_file in input_files:
         command = (
             f"python {generate_name}.py --model_name {model_name} "
-            f"--mode {mode} --input_file {input_file} --device 0"
+            f"--mode {mode} --input_file {input_file} --device {device}"
         )
         print("Running:", command)
         os.system(command)
 
 
-# bash train_scripts/dep_llama3_inst_prompt.sh > dep_llama3_inst_prompt.log
-# sleep 60
-# ./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67
+# # bash train_scripts/dep_llama3_inst_prompt.sh > dep_llama3_inst_prompt.log
+# # sleep 60
+# # ./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67
 # model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67"
 # run_model_generate(
 #     model_name,
@@ -46,13 +47,14 @@ def run_model_generate(
 # # sleep 60
 # # ./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67
 
-model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
-run_model_generate(
-    model_name,
-    "dep_prompt_generate",
-    "dep_prompt_generate_new",
-    [rgb_llama3, multihop_llama3],
-)
+# model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
+# run_model_generate(
+#     model_name,
+#     "dep_prompt_generate",
+#     "dep_prompt_generate_new",
+#     [rgb_llama3, multihop_llama3],
+#     device=2,
+# )
 
 
 # # bash train_scripts/dep_mistral_inst_prompt.sh > dep_mistral_inst_prompt.log

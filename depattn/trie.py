@@ -2,7 +2,7 @@ from typing import Dict, List, Literal, Optional, Set, Tuple, TypedDict  # noqa
 
 import networkx as nx
 
-from depattn.graph_utils import dfs_find_ancestors
+from depattn.graph_utils import find_all_paths, find_ancestors
 
 
 class Trie:
@@ -17,8 +17,17 @@ class Trie:
         self.dfs_order_cache = None
         self.topo_order_cache = None
 
+        self.all_path_gid = None
+        self.all_path_input_ids = None
+
     @classmethod
     def build(cls, input_ids_list: List[List[int]]):
+
+        all_first_ids = [ids[0] for ids in input_ids_list]
+        assert (
+            len(set(all_first_ids)) == 1
+        ), "All lists must have the same first element."
+
         trie = cls(idx=-1)
         for input_ids in input_ids_list:
             trie.insert(input_ids)
@@ -72,6 +81,24 @@ class Trie:
             self.remove_root()
         return self.graph.number_of_nodes()
 
+    def get_all_path_gid(self) -> List[Tuple[int]]:
+        if self.all_path_gid is None:
+            if self.root:
+                self.remove_root()
+            self.all_path_gid = find_all_paths(self.graph)
+        return self.all_path_gid
+
+    def get_all_path_input_ids(self) -> List[Tuple[int]]:
+        if self.all_path_input_ids is None:
+            all_path_gid = self.get_all_path_gid()
+            all_path_input_ids = []
+            for path in all_path_gid:
+                input_ids = tuple([self.graph.nodes[x]["input_id"] for x in path])
+                all_path_input_ids.append(input_ids)
+            self.all_path_input_ids = all_path_input_ids
+
+        return self.all_path_input_ids
+
     def dfs_order(self):
         if self.dfs_order_cache is None:
             if self.root:
@@ -114,15 +141,8 @@ class Trie:
 
         if self.root:
             self.remove_root()
-        # print(self.graph.nodes())
-        ancestors_dict = {
-            node: {node} for node in self.graph.nodes()
-        }  # 每个节点的初始祖先是自己
-        visited = set()
 
-        for node in self.graph.nodes():
-            if node not in visited:
-                dfs_find_ancestors(self.graph, node, ancestors_dict, visited)
+        ancestors_dict = find_ancestors(self.graph)
 
         dep_edges = []
         for node, anc in ancestors_dict.items():

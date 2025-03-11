@@ -17,3 +17,6 @@ gpt_preamble = "You are an intelligent AI assistant. Please answer questions bas
 gpt_query = "\nPlease answer the given question using only the provided context. Respond with the exact answer only, without any additional text or explanation. If the provided context information is insufficient to answer the question, respond with 'Insufficient Information.'\nQuestion: {question}\n"
 
 # gpt_query = "\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation and keep the response short and direct.\nQuestion: {question}\n"
+
+llama_query_norag = "<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
+qwen_query_norag = "<|im_start|>user\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
