@@ -19,6 +19,17 @@ multihop_qwen = f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_qw
 
 rgb_llama3 = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3.json"
 rgb_mistral = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_mistral.json"
+
+# rgb_llama3 = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3_0-300.json"
+# rgb_mistral = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_mistral_0-300.json"
+
+
+# rgb_llama3 = "./cache/rgb_ent10_pruning30_llama3_0-300.json"
+# rgb_mistral = "./cache/rgb_ent10_pruning30_mistral_0-300.json"
+
+# multihop_llama3 = "./cache/multihop_ent10_pruning30_llama3_0-200.json"
+# multihop_mistral = "./cache/multihop_ent10_pruning30_mistral_0-200.json"
+
 rgb_qwen = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_qwen.json"
 
 dragon_llama3 = f"{home_dir}/rag-cache/depattn/cache/dragonball_llama3.json"
@@ -86,6 +97,9 @@ def run_depattn(
 # run_depattn(mistral,"without_ft", "block_system", dragon_mistral, device=0, max_tokens=200, bg="&")
 # run_depattn(mistral,"without_ft", "block", dragon_mistral, device=1, max_tokens=200, bg="&")
 
+# run_depattn(llama3,"without_ft", "block_system", dragon_llama3, device=1, max_tokens=200)
+# run_depattn(llama3,"without_ft", "block", dragon_llama3, device=1, max_tokens=200)
+
 
 ################## depattn with FT
 
@@ -97,6 +111,9 @@ def run_depattn(
 
 # run_depattn(mistral_block_system,"with_ft","block_system",dragon_mistral,device=1, max_tokens=200, bg='&')
 # run_depattn(mistral_block,"with_ft","block",dragon_mistral,device=2, max_tokens=200, bg='&')
+
+# run_depattn(llama3_block_system,"with_ft","block_system",dragon_llama3,device=0, max_tokens=200,bg='&')
+# run_depattn(llama3_block,"with_ft","block",dragon_llama3,device=1, max_tokens=200,bg='&')
 
 
 ################## baseline

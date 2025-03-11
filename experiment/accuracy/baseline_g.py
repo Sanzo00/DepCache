@@ -64,7 +64,7 @@ def llm_generate(
     generation_config = GenerationConfig(
         do_sample=False,
         temperature=0,
-        repetition_penalty=1.0,
+        # repetition_penalty=1.0,
         num_beams=1,
         eos_token_id=tokenizer.eos_token_id,
         max_new_tokens=max_tokens,
@@ -188,9 +188,9 @@ if __name__ == "__main__":
 
     print(f"load from {data_file}")
     num = min(args.num, len(data)) if args.num > 0 else len(data)
-    data = data[: args.num]
+    data = data[:num]
     graphrag(
-        data[:num],
+        data,
         log_file,
         model=model,
         tokenizer=tokenizer,
