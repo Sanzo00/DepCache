@@ -73,3 +73,4 @@ fire==0.7.0
 # for ragas
 appdirs==1.4.4
 ragas==0.2.13
+pytorch-ignite==0.5.1

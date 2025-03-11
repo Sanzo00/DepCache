@@ -26,6 +26,8 @@ from transformers.models.llama.modeling_llama import (
     LlamaForCausalLM,
     LlamaRotaryEmbedding,
 )
+from transformers.models.mistral.modeling_mistral import MistralRotaryEmbedding
+from transformers.models.qwen2.modeling_qwen2 import Qwen2RotaryEmbedding
 
 from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
@@ -35,37 +37,12 @@ from utils import checkanswer, get_accuracy
 
 
 def rotate_half(x):
-    """
-    transformers.models.llama.modeling_llama.rotate_half
-    Rotates half the hidden dims of the input.
-    """
     x1 = x[..., : x.shape[-1] // 2]
     x2 = x[..., x.shape[-1] // 2 :]
     return torch.cat(tensors=(-x2, x1), dim=-1)
 
 
 def apply_rotary_pos_emb(k, cos, sin, position_ids, unsqueeze_dim=1):
-    """
-    transformers.models.llama.modeling_llama.apply_rotary_pos_emb
-    Applies Rotary Position Embedding to the query and key tensors.
-
-    Args:
-        k (`torch.Tensor`): The key tensor.
-        cos (`torch.Tensor`): The cosine part of the rotary embedding.
-        sin (`torch.Tensor`): The sine part of the rotary embedding.
-        position_ids (`torch.Tensor`):
-            The position indices of the tokens corresponding to the query and key tensors. For example, this can be
-            used to pass offsetted position ids when working with a KV-cache.
-        unsqueeze_dim (`int`, *optional*, defaults to 1):
-            The 'unsqueeze_dim' argument specifies the dimension along which to unsqueeze cos[position_ids] and
-            sin[position_ids] so that they can be properly broadcasted to the dimensions of q and k. For example, note
-            that cos[position_ids] and sin[position_ids] have the shape [batch_size, seq_len, head_dim]. Then, if q and
-            k have the shape [batch_size, heads, seq_len, head_dim], then setting unsqueeze_dim=1 makes
-            cos[position_ids] and sin[position_ids] broadcastable to the shapes of q and k. Similarly, if q and k have
-            the shape [batch_size, seq_len, heads, head_dim], then set unsqueeze_dim=2.
-    Returns:
-        `tuple(torch.Tensor)` comprising of the query and key tensors rotated using the Rotary Position Embedding.
-    """
     cos = cos.unsqueeze(unsqueeze_dim)
     sin = sin.unsqueeze(unsqueeze_dim)
     # q_embed = (q * cos) + (rotate_half(q) * sin)
@@ -141,11 +118,10 @@ def merge_and_rotary_past_key_values(
 
 
 @torch.no_grad()
-def build_block_past_key_values(
+def make_dep_attention_block(
     item: DepPrompt,
-    tokenizer: PreTrainedTokenizer,
-    model: LlamaForCausalLM,
-    emb: LlamaRotaryEmbedding,
+    model: AutoModelForCausalLM,
+    emb: Union[LlamaRotaryEmbedding, MistralRotaryEmbedding, Qwen2RotaryEmbedding],
 ) -> Tuple[List[DynamicCache], torch.Tensor]:
 
     caches: List[DynamicCache] = []
@@ -162,7 +138,7 @@ def build_block_past_key_values(
         else:
             input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
 
-        attention_mask = node.generate_attention_mask().cuda()
+        attention_mask = node.compute_attention_mask().cuda()
 
         output: CausalLMOutputWithPast = model(
             input_ids=block_input_ids,
@@ -188,112 +164,8 @@ def build_block_past_key_values(
     return caches, input_ids
 
 
-@torch.no_grad()
-def build_block_past_key_values_new(
-    item: DepPrompt,
-    tokenizer: PreTrainedTokenizer,
-    model: LlamaForCausalLM,
-    emb: LlamaRotaryEmbedding,
-) -> Tuple[List[DynamicCache], torch.Tensor]:
-
-    caches: List[DynamicCache] = []
-    input_ids = None
-
-    sys_input_ids = torch.tensor(
-        data=[item.system.input_ids], dtype=torch.int64, device=model.device
-    )
-    sys_attention_mask = item.system.generate_attention_mask().cuda()
-
-    output: CausalLMOutputWithPast = model(
-        input_ids=sys_input_ids,
-        attention_mask=sys_attention_mask,
-        use_cache=True,
-        past_key_values=DynamicCache(),
-        return_dict=True,
-    )
-
-    sys_past_key_values = output.past_key_values
-    if isinstance(sys_past_key_values, Tuple):
-        sys_past_key_values = DynamicCache.from_legacy_cache(sys_past_key_values)
-
-    pkv = apply_pkv_rerotary_position_embeddings(pkv=sys_past_key_values, emb=emb)
-    caches.append(pkv)
-    input_ids = sys_input_ids
-
-    # sys_mask_num_rows = sys_attention_mask.shape[-2]
-    sys_mask_num_cols = sys_attention_mask.shape[-1]
-
-    for node in item.prompt_order_nodes[1:-1]:  # ignore system and query block
-        assert node.input_ids  # is not None
-        block_input_ids = torch.tensor(
-            data=[node.input_ids], dtype=torch.int64, device=model.device
-        )
-
-        if input_ids is None:
-            input_ids = block_input_ids
-        else:
-            input_ids = torch.cat(tensors=[input_ids, block_input_ids], dim=-1)
-
-        # attention_mask = node.generate_attention_mask()
-
-        attention_mask_inv = node.compute_attention_mask().cuda()
-
-        mask_num_rows = attention_mask_inv.shape[-2]
-        # mask_num_cols = attention_mask_inv.shape[-1]
-
-        extended_sys_mask_inv = torch.ones(
-            (mask_num_rows, sys_mask_num_cols),
-            dtype=torch.bool,
-            device=sys_attention_mask.device,
-        )
-
-        combined_attention_mask_inv = torch.cat(
-            (extended_sys_mask_inv, attention_mask_inv), dim=1
-        )
-
-        attention_mask = item.generate_attention_mask(
-            attention_mask=combined_attention_mask_inv
-        ).cuda()
-
-        import copy
-
-        sys_past_key_values_curr = copy.deepcopy(sys_past_key_values)
-
-        output: CausalLMOutputWithPast = model(
-            input_ids=block_input_ids,
-            attention_mask=attention_mask,
-            use_cache=True,
-            past_key_values=sys_past_key_values_curr,
-            return_dict=True,
-        )
-
-        past_key_values = output.past_key_values
-
-        block_length = block_input_ids.size(1)
-
-        current_cache = DynamicCache()
-        for key in past_key_values.key_cache:
-            current_cache.key_cache.append(key[:, :, -block_length:, :])
-        for value in past_key_values.value_cache:
-            current_cache.value_cache.append(value[:, :, -block_length:, :])
-
-        if isinstance(current_cache, Tuple):
-            current_cache = DynamicCache.from_legacy_cache(current_cache)
-
-        pkv = apply_pkv_rerotary_position_embeddings(pkv=current_cache, emb=emb)
-        caches.append(pkv)
-
-    query_input_ids = torch.tensor(
-        data=[item.query.input_ids], dtype=torch.int64, device=model.device
-    )
-    input_ids = torch.cat(tensors=[input_ids, query_input_ids], dim=-1)
-
-    # TODO(sanzo): check input_ids length with dep_prompt
-    return caches, input_ids
-
-
-def make_dep_attention_for_llama3_new(
-    ins: DepPrompt, tokenizer: PreTrainedTokenizer, model: LlamaForCausalLM
+def make_dep_attention_block_system(
+    ins: DepPrompt, model: AutoModelForCausalLM
 ) -> torch.Tensor:
 
     query_length = len(ins.query.input_ids)
@@ -305,14 +177,6 @@ def make_dep_attention_for_llama3_new(
         data=[ins.input_ids[:-query_length]], dtype=torch.int64, device=model.device
     )
 
-    # method 1
-    # attention_mask_bool = ins.compute_attention_mask_bool().cuda()
-    # attention_mask_wo_query = attention_mask_bool[..., :-query_length, :-query_length]
-    # attention_mask = process_attention_mask(
-    #     attention_mask_wo_query
-    # ).cuda()
-
-    # method 2
     attention_mask = ins.compute_attention_mask().cuda()
     attention_mask = attention_mask[..., :-query_length, :-query_length]
 
@@ -342,41 +206,23 @@ def block_generate(
     mode: str,
 ) -> str:
 
-    if mode == "dep_prompt_generate":
-
-        past_key_values, input_ids = build_block_past_key_values(
-            item=item, tokenizer=tokenizer, model=model, emb=emb
+    if mode == "block":
+        past_key_values, input_ids = make_dep_attention_block(
+            item=item, model=model, emb=emb
         )
-
-        # TODO(sanzo): new mask inference is not comparable with dep_generate
-        # past_key_values, input_ids = build_block_past_key_values_new(
-        #     item=item, tokenizer=tokenizer, model=model, emb=emb)
-
         past_key_values = merge_and_rotary_past_key_values(
             pkvs=past_key_values, emb=emb
         )
         input_length = input_ids.size(-1)
 
-    elif mode == "dep_prompt_generate_new":
-
-        # past_key_values, input_ids = build_block_past_key_values_new(
-        #     item=item, tokenizer=tokenizer, model=model, emb=emb
-        # )
-
-        # past_key_values = merge_and_rotary_past_key_values(
-        #     pkvs=past_key_values, emb=emb
-        # )
-        # input_length = input_ids.size(-1)
-
-        past_key_values, input_ids = make_dep_attention_for_llama3_new(
-            ins=item, tokenizer=tokenizer, model=model
+    elif mode == "block_system":
+        past_key_values, input_ids = make_dep_attention_block_system(
+            ins=item, model=model
         )
         input_length = input_ids.size(-1)
 
-        print(past_key_values[0][0].shape)
-        print(input_ids.shape)
-
-        # exit(0)
+    else:
+        raise NotImplementedError
 
     outputs = model.generate(
         input_ids=input_ids,
@@ -404,8 +250,8 @@ def parse_args() -> Args:
     parser.add_argument("--model_name", type=str)
     parser.add_argument("--input_file", type=str)
     parser.add_argument("--device", type=int, default=0)
-    parser.add_argument("--log_file", type=str, default="dragonball_dep.json")
-    parser.add_argument("--mode", type=str, default="dep_prompt_generate_new")
+    parser.add_argument("--log_file", type=str, default="")
+    parser.add_argument("--mode", type=str, default="block_system")
     args = parser.parse_args()
     if len(args.log_file) == 0:
         from utils.base import create_dir, get_date_now
@@ -423,9 +269,7 @@ def parse_args() -> Args:
 
         create_dir(f"./cache/{model_name_short}")
 
-        args.log_file = (
-            f"./cache/{model_name_short}/{input_file_short}_dep_{get_date_now()}"
-        )
+        args.log_file = f"./cache/{model_name_short}/{input_file_short}_{args.mode}_{get_date_now()}"
 
         print(args.log_file)
 
@@ -491,31 +335,46 @@ def load_test_data_prompt(test_fp, tokenizer, max_length=8000):
     return prompts
 
 
-def main():
-    args = parse_args()
-    set_seed(seed=42)
-
-    model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
-        pretrained_model_name_or_path=args.model_name,
+def load_llm(model_name):
+    model = AutoModelForCausalLM.from_pretrained(
+        pretrained_model_name_or_path=model_name,
         torch_dtype=torch.bfloat16,
-        # device_map="cuda:0",
+        attn_implementation="sdpa",  # 适用于 LLaMA & Mistral, 但 Qwen 可能不同
         # attn_implementation="flash_attention_2",
-        attn_implementation="sdpa",
     ).cuda()
-    config: LlamaConfig = AutoConfig.from_pretrained(
-        pretrained_model_name_or_path=args.model_name
-    )
-    emb: LlamaRotaryEmbedding = LlamaRotaryEmbedding(
-        dim=config.hidden_size // config.num_attention_heads,
-        max_position_embeddings=config.max_position_embeddings,
-        base=config.rope_theta,
-    ).to(device=model.device, dtype=torch.float32)
+
+    config = AutoConfig.from_pretrained(pretrained_model_name_or_path=model_name)
+
+    if "llama" in model_name.lower():
+        emb = LlamaRotaryEmbedding(config=config).to(
+            device=model.device, dtype=torch.float32
+        )
+    elif "mistral" in model_name.lower():
+        emb = MistralRotaryEmbedding(config=config).to(
+            device=model.device, dtype=torch.float32
+        )
+    elif "qwen" in model_name.lower():
+        emb = Qwen2RotaryEmbedding(config=config).to(
+            device=model.device, dtype=torch.float32
+        )
+    else:
+        raise ValueError("Unsupported model type: {}".format(model_name))
+
     model.eval()
     emb.eval()
 
     tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=args.model_name, use_fast=False
+        pretrained_model_name_or_path=model_name, use_fast=False
     )
+
+    return model, emb, tokenizer
+
+
+def main():
+    args = parse_args()
+    set_seed(seed=42)
+
+    model, emb, tokenizer = load_llm(args.model_name)
 
     generation_config = GenerationConfig(
         do_sample=False,
