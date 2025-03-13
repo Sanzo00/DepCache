@@ -8,10 +8,8 @@ import threading
 import time
 from typing import Dict, List, Optional, Tuple, Union
 
-import aiohttp
 import numpy as np
-import requests
-from fastapi.encoders import jsonable_encoder
+import sglang as sgl
 from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
 
@@ -23,14 +21,11 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from third_party.sglang.python.sglang.bench_serving import (
-    RequestFuncOutput,
-    get_tokenizer,
-    remove_prefix,
-)
+from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
 from utils import read_json
 
 preamble, query = None, None
+llm = None
 
 
 def set_preamble_query(model_name):
@@ -90,18 +85,6 @@ def parse_args():
         help="Average number of requests per second",
     )
     parser.add_argument(
-        "--host",
-        type=str,
-        default="localhost",
-        help="Server hostname or IP (default: localhost)",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=30000,
-        help="Server port (default: 30000)",
-    )
-    parser.add_argument(
         "--model",
         type=str,
         default="meta-llama/Llama-3.1-8B-Instruct",
@@ -119,6 +102,18 @@ def parse_args():
         action="store_true",
         help="Use dependency attention algorithm",
     )
+    parser.add_argument(
+        "--output-file",
+        type=str,
+        default=None,
+        help="Output file to save results (JSON format)",
+    )
+    parser.add_argument(
+        "--log-file",
+        type=str,
+        default=None,
+        help="Log file to append results",
+    )
     return parser.parse_args()
 
 
@@ -135,72 +130,57 @@ def load_dataset(dataset_name):
     return read_json(path)
 
 
-async def async_request_sglang_generate(
+async def async_generate_with_engine(
     payload,
-    url,
     pbar: Optional[tqdm] = None,
 ):
     """
-    Sends a streaming request to the server. Gathers text token-by-token.
+    Generates text using sglang Engine.
     """
-    async with aiohttp.ClientSession() as session:
-        headers = {}
-        generated_text = ""
-        ttft = 0.0
-        st = time.perf_counter()
-        most_recent_timestamp = st
-        output = RequestFuncOutput()
+    global llm
 
-        try:
-            async with session.post(url=url, json=payload, headers=headers) as response:
-                if response.status == 200:
-                    async for chunk_bytes in response.content:
-                        chunk_bytes = chunk_bytes.strip()
-                        if not chunk_bytes:
-                            continue
+    generated_text = ""
+    ttft = 0.0
+    st = time.perf_counter()
+    output = RequestFuncOutput()
 
-                        chunk = remove_prefix(chunk_bytes.decode("utf-8"), "data: ")
-                        latency = time.perf_counter() - st
-                        if chunk == "[DONE]":
-                            pass
-                        else:
-                            data = json.loads(chunk)
+    try:
+        prompt = payload["text"]
+        sampling_params = {
+            "temperature": payload["sampling_params"].get("temperature", 0.0),
+            "max_new_tokens": payload["sampling_params"].get("max_new_tokens", 64),
+            "stop": payload["sampling_params"].get("stop", []),
+        }
 
-                            if data["text"]:
-                                timestamp = time.perf_counter()
-                                # First token
-                                if ttft == 0.0:
-                                    ttft = time.perf_counter() - st
-                                    output.ttft = ttft
+        # Record start time for TTFT
+        generation_start = time.perf_counter()
 
-                                # Decoding phase
-                                else:
-                                    output.itl.append(timestamp - most_recent_timestamp)
+        result = await llm.async_generate([prompt], sampling_params)
+        generation_result = result[0]
 
-                                most_recent_timestamp = timestamp
-                                generated_text = data["text"]
+        # Record generation complete time
+        generation_end = time.perf_counter()
 
-                    output.generated_text = generated_text
-                    output.success = True
-                    output.latency = latency
+        # Set up results
+        generated_text = generation_result["text"]
+        ttft = generation_end - generation_start
+        output.ttft = ttft
+        output.generated_text = generated_text
+        output.success = True
+        output.latency = generation_end - st
 
-                    # Add cache performance metrics
-                    if "meta_info" in data:
-                        output.prompt_tokens = data["meta_info"].get("prompt_tokens", 0)
-                        output.cached_tokens = data["meta_info"].get("cached_tokens", 0)
-                        if output.prompt_tokens > 0:
-                            output.cache_hit_rate = (
-                                output.cached_tokens / output.prompt_tokens
-                            )
-                        else:
-                            output.cache_hit_rate = 0
-                else:
-                    output.error = response.reason or ""
-                    output.success = False
-        except Exception as e:
-            output.success = False
-            output.error = str(e)
-            print(f"Request failed: {e}")
+        meta_info = generation_result.get("meta_info", {})
+        output.prompt_tokens = meta_info.get("prompt_tokens", 0)
+        output.cached_tokens = meta_info.get("cached_tokens", 0)
+        if output.prompt_tokens > 0:
+            output.cache_hit_rate = output.cached_tokens / output.prompt_tokens
+        else:
+            output.cache_hit_rate = 0
+
+    except Exception as e:
+        output.success = False
+        output.error = str(e)
+        print(f"Generation failed: {e}")
 
     if pbar:
         pbar.update(1)
@@ -238,9 +218,11 @@ def gen_payload(item, output_len, use_depattn=False):
         # For dependency attention
         payload.update(
             {
-                "depcache_info": jsonable_encoder(
-                    DepCacheInfo(context=context, system=preamble, query=query_)
-                ),
+                "depcache_info": {
+                    "system": preamble,
+                    "context": context,
+                    "query": query_,
+                },
             }
         )
     return payload
@@ -273,9 +255,6 @@ class ReadyQueue:
 
 class AttentionBenchmark:
     def __init__(self, args):
-        # Construct the base URL for requests
-        self.url = f"http://{args.host}:{args.port}/generate"
-
         self.use_depattn = args.use_depattn
         self.distribution = args.distribution
         self.request_rate = args.request_rate
@@ -283,11 +262,13 @@ class AttentionBenchmark:
         self.finished_time = None
         self.output_length = args.output_length
         self.num_rounds = args.num_rounds
+        self.output_file = args.output_file
+        self.log_file = args.log_file
+        self.dataset_name = args.dataset
 
         # Load the dataset
         self.dataset = load_dataset(args.dataset)
         num_samples = min(len(self.dataset), args.num_clients * args.num_rounds)
-        # self.dataset = random.sample(self.dataset, num_samples)
         self.dataset = self.dataset[:num_samples]
 
         init_requests = [
@@ -315,7 +296,7 @@ class AttentionBenchmark:
     async def handle_request(self, item):
         try:
             client_id, payload = item
-            response = await async_request_sglang_generate(payload, self.url, self.pbar)
+            response = await async_generate_with_engine(payload, self.pbar)
             if self.pbar.n == self.pbar.total:
                 self.finished_time = time.time()
             self.response_queue.put((client_id, response))
@@ -412,11 +393,23 @@ class AttentionBenchmark:
 
         self.pbar.close()
         self.print_metrics()
+
+        # Save metrics to file if specified
+        if self.output_file:
+            self.save_metrics(self.output_file)
+
+        # Log metrics to log file if specified
+        if self.log_file:
+            self.log_metrics_to_file(self.log_file)
+
         return self.performance_metrics
 
     def print_metrics(self):
         attn_type = "Dependency Attention" if self.use_depattn else "Base Attention"
         print(f"\n===== {attn_type} Benchmark Results =====")
+        print(f"Dataset: {self.dataset_name}")
+        print(f"Distribution: {self.distribution}")
+        print(f"Request Rate: {self.request_rate} requests per second")
         print(
             f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} requests per second"
         )
@@ -444,108 +437,57 @@ class AttentionBenchmark:
         throughput = self.pbar.total / (self.finished_time - self.start_time)
         print(f"Throughput: {throughput:.2f} requests per second")
 
-
-def run_benchmark_comparison(args):
-    """Run benchmarks for both base attention and dependency attention for comparison."""
-    results = {}
-
-    # Run with base attention first
-    print("\n\n====== Running benchmark with Base Attention ======")
-    args.use_depattn = False
-    results["base"] = AttentionBenchmark(args).run()
-
-    # Flush cache between tests
-    flush_cache_url = f"http://{args.host}:{args.port}/flush_cache"
-    try:
-        requests.post(flush_cache_url)
-        print("\nCache flushed between tests.")
-    except Exception as e:
-        print(f"\nWarning: Could not flush cache: {e}")
-
-    # Run with dependency attention
-    print("\n\n====== Running benchmark with Dependency Attention ======")
-    args.use_depattn = True
-    results["depattn"] = AttentionBenchmark(args).run()
-
-    # Compare results
-    print("\n\n====== Performance Comparison ======")
-
-    # TTFT comparison
-    base_ttft = np.mean(results["base"]["ttft"])
-    depattn_ttft = np.mean(results["depattn"]["ttft"])
-    ttft_improvement = base_ttft / depattn_ttft
-    print(
-        f"TTFT: Base = {base_ttft:.4f}s, DepAttn = {depattn_ttft:.4f}s "
-        f"({ttft_improvement:.2f} improvement)"
-    )
-
-    # Latency comparison
-    base_latency = np.mean(results["base"]["latency"])
-    depattn_latency = np.mean(results["depattn"]["latency"])
-    latency_improvement = base_latency / depattn_latency
-    print(
-        f"Latency: Base = {base_latency:.4f}s, DepAttn = {depattn_latency:.4f}s "
-        f"({latency_improvement:.2f} improvement)"
-    )
-
-    # Cache hit rate comparison
-    if results["base"]["cache_hit_rate"] and results["depattn"]["cache_hit_rate"]:
-        base_hit_rate = np.mean(results["base"]["cache_hit_rate"]) * 100
-        depattn_hit_rate = np.mean(results["depattn"]["cache_hit_rate"]) * 100
-        hit_rate_diff = depattn_hit_rate - base_hit_rate
-        print(
-            f"Cache Hit Rate: Base = {base_hit_rate:.2f}%, DepAttn = {depattn_hit_rate:.2f}% "
-            f"({hit_rate_diff:.2f}% {'improvement' if hit_rate_diff > 0 else 'reduction'})"
-        )
-
-    # Save results to file
-    output_file = f"benchmark_results_{args.dataset}_{args.request_rate}rps.json"
-    with open(output_file, "w") as f:
-        json.dump(
-            {
-                "base_attention": {
-                    "ttft_mean": float(base_ttft),
-                    "ttft_median": float(np.median(results["base"]["ttft"])),
-                    "latency_mean": float(base_latency),
-                    "latency_median": float(np.median(results["base"]["latency"])),
-                    "cache_hit_rate": (
-                        float(base_hit_rate)
-                        if results["base"]["cache_hit_rate"]
-                        else None
-                    ),
-                },
-                "dep_attention": {
-                    "ttft_mean": float(depattn_ttft),
-                    "ttft_median": float(np.median(results["depattn"]["ttft"])),
-                    "latency_mean": float(depattn_latency),
-                    "latency_median": float(np.median(results["depattn"]["latency"])),
-                    "cache_hit_rate": (
-                        float(depattn_hit_rate)
-                        if results["depattn"]["cache_hit_rate"]
-                        else None
-                    ),
-                },
-                "improvements": {
-                    "ttft_improvement": float(ttft_improvement),
-                    "latency_improvement": float(latency_improvement),
-                    "cache_hit_rate_improvement": (
-                        float(hit_rate_diff)
-                        if results["base"]["cache_hit_rate"]
-                        else None
-                    ),
-                },
-                "config": {
-                    "dataset": args.dataset,
-                    "request_rate": args.request_rate,
-                    "num_clients": args.num_clients,
-                    "output_length": args.output_length,
-                },
+    def save_metrics(self, output_file):
+        """Save metrics to JSON file"""
+        metrics_data = {
+            "attention_type": "dependency" if self.use_depattn else "base",
+            "metrics": {
+                "ttft_mean": float(np.mean(self.performance_metrics["ttft"])),
+                "ttft_median": float(np.median(self.performance_metrics["ttft"])),
+                "latency_mean": float(np.mean(self.performance_metrics["latency"])),
+                "latency_median": float(np.median(self.performance_metrics["latency"])),
             },
-            f,
-            indent=2,
+            "config": {
+                "dataset": self.dataset_name,
+                "distribution": self.distribution,
+                "request_rate": self.request_rate,
+                "num_clients": args.num_clients,
+                "output_length": self.output_length,
+            },
+        }
+
+        # Add cache metrics if available
+        if self.performance_metrics["cache_hit_rate"]:
+            metrics_data["metrics"]["cache_hit_rate"] = float(
+                np.mean(self.performance_metrics["cache_hit_rate"]) * 100
+            )
+
+        with open(output_file, "w") as f:
+            json.dump(metrics_data, f, indent=2)
+
+        print(f"\nResults saved to {output_file}")
+
+    def log_metrics_to_file(self, log_file):
+        """Append metrics to a log file in the format expected by the plotting script"""
+        # Calculate metrics
+        ttft_median = np.median(self.performance_metrics["ttft"])
+        throughput = self.pbar.total / (self.finished_time - self.start_time)
+
+        log_entry = (
+            f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
+            f"Dataset: {self.dataset_name}\n"
+            f"Distribution: {self.distribution}\n"
+            f"Request Rate: {self.request_rate} requests per second\n"
+            f"Median TTFT: {ttft_median:.4f} s\n"
+            f"Throughput: {throughput:.2f} requests per second\n"
+            f"--------------------------------------------------------\n"
         )
 
-    print(f"\nResults saved to {output_file}")
+        # Append to log file
+        with open(log_file, "a") as f:
+            f.write(log_entry)
+
+        print(f"Results appended to {log_file}")
 
 
 if __name__ == "__main__":
@@ -553,10 +495,6 @@ if __name__ == "__main__":
     set_preamble_query(args.model)
     print(args)
 
-    if args.use_depattn:
-        AttentionBenchmark(args).run()
-    else:
-        run_benchmark_comparison(args)
+    llm = sgl.Engine(model_path=args.model)
 
-# lancu a server
-#  python -m sglang.launch_server --model-path /home/hdd/model/Meta-Llama-3-8B-Instruct  --port 30000 --host 127.0.0.1 --device cuda --base-gpu-id 1 --log-level debug --tp 1  --disable-overlap-schedule --mem-fraction-static 0.9 --chunked-prefill-size 20000
+    AttentionBenchmark(args).run()

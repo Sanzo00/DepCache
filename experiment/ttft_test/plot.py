@@ -29,7 +29,7 @@ def parse_log_file(file_path):
 
 
 # List of log files
-log_files = ["wo_radix_cache.log", "fcfs.log", "lpm.log", "hicache.log"]
+log_files = ["wo_radix_cache.log"]
 
 # Prepare a DataFrame to store the parsed data
 all_data = pd.DataFrame()
