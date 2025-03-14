@@ -43,9 +43,9 @@ def run_model_generate(
 # )
 
 
-# bash train_scripts/dep_llama3_inst_prompt_new.sh > dep_llama3_inst_prompt_new.log
-# sleep 60
-# ./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67
+# # bash train_scripts/dep_llama3_inst_prompt_new.sh > dep_llama3_inst_prompt_new.log
+# # sleep 60
+# # ./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67
 
 # model_name = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
 # run_model_generate(
