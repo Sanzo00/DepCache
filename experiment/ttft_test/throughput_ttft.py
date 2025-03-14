@@ -22,6 +22,7 @@ from depattn.prompt_template import (
     qwen_query,
 )
 from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import read_json
 
 preamble, query = None, None
@@ -94,12 +95,12 @@ def parse_args():
         "--dataset",
         type=str,
         default="multihop_llama3",
-        choices=["multihop_llama3", "rgb_llama3"],
         help="Dataset to use for testing",
     )
     parser.add_argument(
         "--use-depattn",
-        action="store_true",
+        type=bool,
+        default=False,
         help="Use dependency attention algorithm",
     )
     parser.add_argument(
@@ -114,20 +115,26 @@ def parse_args():
         default=None,
         help="Log file to append results",
     )
+    parser.add_argument(
+        "--device",
+        type=int,
+        default=0,
+        help="gpu id",
+    )
+
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=31000,
+        help="port id",
+    )
+    parser.add_argument(
+        "--ent",
+        type=int,
+        default=-1,
+        help="context num",
+    )
     return parser.parse_args()
-
-
-def home_path():
-    return os.path.expanduser("~")
-
-
-def load_dataset(dataset_name):
-    dataset_paths = {
-        "multihop_llama3": f"{home_path()}/rag-cache/depattn/cache/multihop_ent10_pruning30_llama3.json",
-        "rgb_llama3": f"{home_path()}/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3.json",
-    }
-    path = dataset_paths.get(dataset_name)
-    return read_json(path)
 
 
 async def async_generate_with_engine(
@@ -173,6 +180,7 @@ async def async_generate_with_engine(
         output.prompt_tokens = meta_info.get("prompt_tokens", 0)
         output.cached_tokens = meta_info.get("cached_tokens", 0)
         if output.prompt_tokens > 0:
+            assert output.cached_tokens <= output.prompt_tokens
             output.cache_hit_rate = output.cached_tokens / output.prompt_tokens
         else:
             output.cache_hit_rate = 0
@@ -189,7 +197,7 @@ async def async_generate_with_engine(
 
 def gen_payload(item, output_len, use_depattn=False):
     question = item["question"]
-    context = item["context"][:8]
+    context = item["context"]
     context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
     query_ = query.format(question=question)
     prompt = preamble + context_str + query_
@@ -253,6 +261,19 @@ class ReadyQueue:
                 raise ValueError(f"{self.policy} not implemented")
 
 
+def load_dataset(path, ent):
+
+    dataset = read_json(path)
+
+    if ent == -1:
+        return dataset
+
+    for item in dataset:
+        item["context"] = item["context"][:ent]
+
+    return dataset
+
+
 class AttentionBenchmark:
     def __init__(self, args):
         self.use_depattn = args.use_depattn
@@ -267,7 +288,8 @@ class AttentionBenchmark:
         self.dataset_name = args.dataset
 
         # Load the dataset
-        self.dataset = load_dataset(args.dataset)
+        self.dataset = load_dataset(args.dataset, args.ent)
+
         num_samples = min(len(self.dataset), args.num_clients * args.num_rounds)
         self.dataset = self.dataset[:num_samples]
 
@@ -440,12 +462,13 @@ class AttentionBenchmark:
     def save_metrics(self, output_file):
         """Save metrics to JSON file"""
         metrics_data = {
-            "attention_type": "dependency" if self.use_depattn else "base",
+            "attention_type": "depattn" if self.use_depattn else "selfattn",
             "metrics": {
                 "ttft_mean": float(np.mean(self.performance_metrics["ttft"])),
                 "ttft_median": float(np.median(self.performance_metrics["ttft"])),
                 "latency_mean": float(np.mean(self.performance_metrics["latency"])),
                 "latency_median": float(np.median(self.performance_metrics["latency"])),
+                "throughput": self.pbar.total / (self.finished_time - self.start_time),
             },
             "config": {
                 "dataset": self.dataset_name,
@@ -459,11 +482,11 @@ class AttentionBenchmark:
         # Add cache metrics if available
         if self.performance_metrics["cache_hit_rate"]:
             metrics_data["metrics"]["cache_hit_rate"] = float(
-                np.mean(self.performance_metrics["cache_hit_rate"]) * 100
+                np.mean(self.performance_metrics["cache_hit_rate"])
             )
 
-        with open(output_file, "w") as f:
-            json.dump(metrics_data, f, indent=2)
+        with open(output_file, "a") as f:
+            f.write(json.dumps(metrics_data) + "\n")
 
         print(f"\nResults saved to {output_file}")
 
@@ -495,6 +518,18 @@ if __name__ == "__main__":
     set_preamble_query(args.model)
     print(args)
 
-    llm = sgl.Engine(model_path=args.model)
+    server_args = ServerArgs(
+        model_path=args.model,
+        port=args.port,
+        host="127.0.0.1",
+        device="cuda",
+        tp_size=1,
+        base_gpu_id=args.device,
+        chunked_prefill_size=20000,
+        mem_fraction_static=0.9,
+        log_level="info",
+        disable_overlap_schedule=True,
+    )
+    llm = sgl.Engine(server_args=server_args)
 
     AttentionBenchmark(args).run()

@@ -28,34 +28,109 @@ def parse_log_file(file_path):
     return pd.DataFrame(data)
 
 
-# List of log files
-log_files = ["wo_radix_cache.log"]
+DATASETS = ["rgb_llama3"]
+# DATASETS = ['multihop_llama3', 'rgb_llama3']
+DISTRIBUTIONS = ["poisson", "uniform"]
 
-# Prepare a DataFrame to store the parsed data
-all_data = pd.DataFrame()
+import json
 
-# Parse each log file
-for log_file in log_files:
-    df = parse_log_file(log_file)
-    # print(df)
-    df["File"] = log_file  # Add the file name for identification
-    all_data = pd.concat([all_data, df])
+from utils import file_exist
 
-# Plotting
-plt.figure(figsize=(10, 6))
 
-for log_file in log_files:
-    subset = all_data[all_data["File"] == log_file]
-    plt.plot(subset["Throughput"], subset["Median TTFT"], label=log_file)
+def parse_result(path):
 
-plt.xlabel("Achieved Throughput (req/s)")
-plt.ylabel("Median TTFT (s)")
-plt.title("Throughput vs Median TTFT for Multi-turn Conversation")
-plt.legend(title="Settings")
-plt.grid(True)
+    assert file_exist(path), path
 
-# Save the plot to a file
-plt.savefig("throughput_vs_median_ttft.png")
+    result_data = []
 
-# Close the plot to free memory
-plt.close()
+    with open(path, "r") as f:
+        for line in f:
+            result_data.append(json.loads(line.strip()))
+
+    # assert result_data[0]['attention_type'] == attn_type
+
+    # plt.legend()
+    throughput = [item["metrics"]["throughput"] for item in result_data]
+    avg_ttft = [item["metrics"]["ttft_mean"] for item in result_data]
+    mid_ttft = [item["metrics"]["ttft_median"] for item in result_data]
+    cache_hit_rate = [item["metrics"]["cache_hit_rate"] for item in result_data]
+
+    return throughput, avg_ttft, mid_ttft, cache_hit_rate
+
+
+def plot_one(X, Y, save_path, labels):
+
+    plt.figure(figsize=(10, 6))
+    plt.xlabel("Achieved Throughput (req/s)")
+    plt.ylabel("Median TTFT (s)")
+    plt.title("Throughput vs Median TTFT for Multi-turn Conversation")
+    # plt.legend(title="Settings")
+    plt.grid(True)
+
+    for x, y, label in zip(X, Y, labels):
+        plt.plot(x, y, label=label)
+    plt.legend()
+
+    plt.savefig(save_path)
+
+    print(f"save to {save_path}")
+
+
+from utils import create_dir
+
+create_dir("./pdf")
+
+for dataset in ["rgb_llama3"]:
+    for dist in ["poisson", "uniform"]:
+
+        X_throuthput = []
+        Y_ttft = []
+        for attn in ["depattn", "selfattn"]:
+            result_file = f"./result/{dataset}_{dist}_{attn}.log"
+            throughput, avg_ttft, mid_ttft, cache_hit_rate = parse_result(result_file)
+
+            sorted_data = sorted(zip(throughput, avg_ttft))
+            sorted_throughput, sorted_avg_ttft = zip(*sorted_data)
+
+            X_throuthput.append(sorted_throughput)
+            Y_ttft.append(sorted_avg_ttft)
+
+            # print(throughput)
+            # print(avg_ttft)
+
+        plot_one(
+            X_throuthput, Y_ttft, f"./pdf/{dataset}_{dist}.png", ["depattn", "selfattn"]
+        )
+
+
+# # List of log files
+# log_files = ["wo_radix_cache.log"]
+
+# # Prepare a DataFrame to store the parsed data
+# all_data = pd.DataFrame()
+
+# # Parse each log file
+# for log_file in log_files:
+#     df = parse_log_file(log_file)
+#     # print(df)
+#     df["File"] = log_file  # Add the file name for identification
+#     all_data = pd.concat([all_data, df])
+
+# # Plotting
+# plt.figure(figsize=(10, 6))
+
+# for log_file in log_files:
+#     subset = all_data[all_data["File"] == log_file]
+#     plt.plot(subset["Throughput"], subset["Median TTFT"], label=log_file)
+
+# plt.xlabel("Achieved Throughput (req/s)")
+# plt.ylabel("Median TTFT (s)")
+# plt.title("Throughput vs Median TTFT for Multi-turn Conversation")
+# plt.legend(title="Settings")
+# plt.grid(True)
+
+# # Save the plot to a file
+# plt.savefig("throughput_vs_median_ttft.png")
+
+# # Close the plot to free memory
+# plt.close()
