@@ -5,6 +5,9 @@ import random
 import re
 from typing import Dict, List
 
+import numpy as np
+from ignite.metrics import RougeL
+
 # from utils import print_text
 from llama_index.core.utils import print_text
 
@@ -226,6 +229,31 @@ def get_accuracy(labels, info=None):
         print_text(f"{info} accuracy {acc}\n", color="green")
 
     return acc
+
+
+def checkanswer_rougel(prediction, ground_truth):
+
+    m = RougeL(multiref="best")
+
+    candidate = prediction.split()
+    references = [ground_truth.split()]
+
+    m.update(([candidate], [references]))
+
+    return m.compute()
+
+
+def get_accuracy_rougel(labels):
+
+    precision = np.array([x["Rouge-L-P"] for x in labels])
+    recall = np.array([x["Rouge-L-R"] for x in labels])
+    f1 = np.array([x["Rouge-L-F"] for x in labels])
+
+    return {
+        "precision": np.average(precision),
+        "recall": np.average(recall),
+        "f1": np.average(f1),
+    }
 
 
 def generate_sample_idx(range_length, num):

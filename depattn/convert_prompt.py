@@ -26,6 +26,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
 
     parser.add_argument("--input", type=str, required=True, help="dataset name.")
+    parser.add_argument(
+        "--mode", type=str, default="QA", help="query type (QA or summary)."
+    )
 
     args = parser.parse_args()
 
@@ -41,7 +44,7 @@ if __name__ == "__main__":
     model_list = ["mistral", "qwen", "llama3", "llama3.1"]
 
     for model in model_list:
-        output_prompt_file = gpt_prompt_file + "_" + model
+        output_prompt_file = gpt_prompt_file[:-5] + "_" + model + ".json"
         data = []
         for item in gpt_data:
 
@@ -58,13 +61,27 @@ if __name__ == "__main__":
                 raise NotImplementedError
 
             question = item["question"]
-            knowledge_sequences_str = item["context_str"]
+            context = item["context"]
+            context_str = "".join(["".join(kg_seqs) for kg_seqs in context])
             item["preamble"] = preamble
-            item["query"] = query.format(question=question)
-            prompt = preamble + knowledge_sequences_str + item["query"]
+
+            query_ = query.format(question=question)
+
+            # if args.mode == "summary":
+            #     query_ = query_.replace(
+            #         " Answer directly without explanation and keep the response short and direct.",
+            #         " Answer directly without explanation and keep the response direct.",
+            #     )
+
+            item["query"] = query_
+            prompt = preamble + context_str + query_
             item["prompt"] = prompt
             if "generated" not in item:
                 item["generated"] = "generated"
             data.append(item)
 
         save_to_json(output_prompt_file, data)
+
+
+# python convert_prompt.py --input ./cache/ragas/dragonball.json --mode summary
+# python convert_prompt.py --input ./cache/ragas/dragonball.json --mode QA

@@ -360,8 +360,7 @@ class DepPrompt:
         # intra-prompt attention mask
         block_attention_mask = []
         for u in self.prompt_order:
-            attention_mask_bool = self.id2node[u].compute_attention_mask()
-            block_attention_mask.append(attention_mask_bool)
+            block_attention_mask.append(self.id2node[u].compute_attention_mask_bool())
         attention_mask_bool = torch.block_diag(*block_attention_mask)
 
         assert attention_mask_bool.shape[-2] == attention_mask_bool.shape[-1]
@@ -372,7 +371,7 @@ class DepPrompt:
         total_num_tokens = len(self.input_ids)
         attention_mask_bool[-last_num_tokens:, : total_num_tokens - last_num_tokens] = 1
 
-        attention_mask = self.compute_attention_mask(attention_mask=attention_mask_bool)
+        attention_mask = process_attention_mask(attention_mask_bool)
 
         return attention_mask
 
