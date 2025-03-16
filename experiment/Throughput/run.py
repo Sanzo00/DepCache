@@ -1,4 +1,5 @@
 import asyncio
+import multiprocessing
 import os
 import time
 
@@ -40,25 +41,17 @@ NUM_CLIENTS = 50
 OUTPUT_LENGTH = 1
 NUM_ROUNDS = 1
 
-MODEL_PATH = [llama3]
-DATASETS = ["rgb_llama3", "multihop_llama3"]
-DISTRIBUTIONS = ["poisson", "uniform"]
-REQUEST_RATES = np.arange(1, 11, 2).tolist()
-print(REQUEST_RATES)
-
 
 create_dir("./log")
 create_dir("./result")
 
 
-def run_benchmark(device=0, port=31000, ent=-1):
-    for model in MODEL_PATH:
-        for dataset in DATASETS:
-            for dist in DISTRIBUTIONS:
-                for rate in REQUEST_RATES:
+def run_benchmark(models, datasets, dists, rates, device, port, ent=-1):
+    for model in models:
+        for dataset in datasets:
+            for dist in dists:
+                for rate in rates:
                     for attn in ["depattn", "selfattn"]:
-
-                        use_dep = attn == "depattn"
 
                         print(f"======================================")
                         print(f"Running {attn} benchmark...")
@@ -70,7 +63,10 @@ def run_benchmark(device=0, port=31000, ent=-1):
                         log_file = f"./log/{dataset}_{dist}_{attn}.log"
                         output_file = f"./result/{dataset}_{dist}_{attn}.log"
 
-                        command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --use-depattn {use_dep} --device {device} --port {port} --ent {ent}"
+                        command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent}"
+
+                        if attn == "depattn":
+                            command += " --use-depattn"
 
                         print(f"{command=}")
                         os.system(command)
@@ -78,7 +74,53 @@ def run_benchmark(device=0, port=31000, ent=-1):
                         time.sleep(1)
 
 
+def run_all_test():
+    rates = np.arange(1, 11, 2).tolist()
+    dists = ["poisson", "uniform"]
+
+    run_benchmark(
+        models=[llama3],
+        datasets=["rgb_llama3", "multihop_llama3"],
+        dists=dists,
+        rates=rates,
+        device=1,
+        port=31000,
+        ent=8,
+    )
+
+    run_benchmark(
+        models=[mistral],
+        datasets=["rgb_mistral", "multihop_mistral"],
+        dists=dists,
+        rates=rates,
+        device=2,
+        port=32000,
+        ent=8,
+    )
+
+
+def run_all_test_parallel():
+    rates = np.arange(1, 11, 2).tolist()
+    dists = ["poisson", "uniform"]
+
+    llama3_task = multiprocessing.Process(
+        target=run_benchmark,
+        args=([llama3], ["rgb_llama3", "multihop_llama3"], dists, rates, 1, 31000, 8),
+    )
+
+    mistral_task = multiprocessing.Process(
+        target=run_benchmark,
+        args=(mistral, ["rgb_mistral", "multihop_mistral"], dists, rates, 2, 32000, 8),
+    )
+
+    llama3_task.start()
+    mistral_task.start()
+
+    llama3_task.join()
+    mistral_task.join()
+
+
 if __name__ == "__main__":
 
-    # run all test
-    run_benchmark(device=0, port=31000, ent=3)
+    run_all_test()
+    # run_all_test_parallel()

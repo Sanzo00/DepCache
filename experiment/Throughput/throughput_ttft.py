@@ -9,10 +9,10 @@ import time
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
-import sglang as sgl
 from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
 
+import third_party.sglang.python.sglang as sgl
 from depattn.prompt_template import (
     llama_preamble,
     llama_query,
@@ -22,6 +22,7 @@ from depattn.prompt_template import (
     qwen_query,
 )
 from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import read_json
 
@@ -99,9 +100,8 @@ def parse_args():
     )
     parser.add_argument(
         "--use-depattn",
-        type=bool,
-        default=False,
-        help="Use dependency attention algorithm",
+        action="store_true",
+        help="Use dependency attention algorithm (default: False).",
     )
     parser.add_argument(
         "--output-file",
@@ -153,16 +153,24 @@ async def async_generate_with_engine(
 
     try:
         prompt = payload["text"]
-        sampling_params = {
-            "temperature": payload["sampling_params"].get("temperature", 0.0),
-            "max_new_tokens": payload["sampling_params"].get("max_new_tokens", 64),
-            "stop": payload["sampling_params"].get("stop", []),
-        }
+        sampling_params = payload["sampling_params"]
 
         # Record start time for TTFT
         generation_start = time.perf_counter()
 
-        result = await llm.async_generate([prompt], sampling_params)
+        depcache_info = None
+
+        if "depcache_info" in payload:
+            depcache_info = DepCacheInfo(
+                system=payload["depcache_info"]["system"],
+                context=payload["depcache_info"]["context"],
+                query=payload["depcache_info"]["query"],
+            )
+
+        # set stream to True if need measure inter-token latencies
+        result = await llm.async_generate(
+            prompt, sampling_params, stream=False, depcache_info=depcache_info
+        )
         generation_result = result[0]
 
         # Record generation complete time
@@ -216,10 +224,10 @@ def gen_payload(item, output_len, use_depattn=False):
                 "<|endoftext|>",
             ],
         },
-        "stream": True,
-        "lora_path": "",
-        "return_logprob": False,
-        "logprob_start_len": -1,
+        # "stream": True,
+        # "lora_path": "",
+        # "return_logprob": False,
+        # "logprob_start_len": -1,
     }
 
     if use_depattn:
@@ -233,6 +241,7 @@ def gen_payload(item, output_len, use_depattn=False):
                 },
             }
         )
+
     return payload
 
 
@@ -494,6 +503,7 @@ class AttentionBenchmark:
         """Append metrics to a log file in the format expected by the plotting script"""
         # Calculate metrics
         ttft_median = np.median(self.performance_metrics["ttft"])
+        ttft_mean = np.mean(self.performance_metrics["ttft"])
         throughput = self.pbar.total / (self.finished_time - self.start_time)
 
         log_entry = (
@@ -502,6 +512,7 @@ class AttentionBenchmark:
             f"Distribution: {self.distribution}\n"
             f"Request Rate: {self.request_rate} requests per second\n"
             f"Median TTFT: {ttft_median:.4f} s\n"
+            f"Average TTFT: {ttft_mean:.4f} s\n"
             f"Throughput: {throughput:.2f} requests per second\n"
             f"--------------------------------------------------------\n"
         )
@@ -516,7 +527,8 @@ class AttentionBenchmark:
 if __name__ == "__main__":
     args = parse_args()
     set_preamble_query(args.model)
-    print(args)
+
+    print(f"{args=}")
 
     server_args = ServerArgs(
         model_path=args.model,
@@ -530,6 +542,6 @@ if __name__ == "__main__":
         log_level="info",
         disable_overlap_schedule=True,
     )
-    llm = sgl.Engine(server_args=server_args)
+    llm: Engine = sgl.Engine(server_args=server_args)
 
     AttentionBenchmark(args).run()

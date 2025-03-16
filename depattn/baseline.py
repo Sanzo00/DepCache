@@ -33,6 +33,7 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
 )
 
 import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import (
     checkanswer,
@@ -136,7 +137,9 @@ from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInf
 # from sglang.srt.openai_api.protocol import DepCacheInfo
 
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
+def llm_generate_sglang_depattn(
+    prompt, system, context, query, model: Engine, max_tokens=20
+):
     sampling_params = {
         "temperature": 0,
         "max_new_tokens": max_tokens,
