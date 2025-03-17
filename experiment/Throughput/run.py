@@ -1,5 +1,3 @@
-import asyncio
-import multiprocessing
 import os
 import time
 
@@ -46,12 +44,12 @@ create_dir("./log")
 create_dir("./result")
 
 
-def run_benchmark(models, datasets, dists, rates, device, port, ent=-1):
+def run_benchmark(models, datasets, dists, rates, attns, device, port, ent=-1):
     for model in models:
         for dataset in datasets:
             for dist in dists:
                 for rate in rates:
-                    for attn in ["depattn", "selfattn"]:
+                    for attn in attns:
 
                         print(f"======================================")
                         print(f"Running {attn} benchmark...")
@@ -74,53 +72,42 @@ def run_benchmark(models, datasets, dists, rates, device, port, ent=-1):
                         time.sleep(1)
 
 
-def run_all_test():
-    rates = np.arange(1, 11, 2).tolist()
-    dists = ["poisson", "uniform"]
-
-    run_benchmark(
-        models=[llama3],
-        datasets=["rgb_llama3", "multihop_llama3"],
-        dists=dists,
-        rates=rates,
-        device=1,
-        port=31000,
-        ent=8,
-    )
-
-    run_benchmark(
-        models=[mistral],
-        datasets=["rgb_mistral", "multihop_mistral"],
-        dists=dists,
-        rates=rates,
-        device=2,
-        port=32000,
-        ent=8,
-    )
-
-
-def run_all_test_parallel():
-    rates = np.arange(1, 11, 2).tolist()
-    dists = ["poisson", "uniform"]
-
-    llama3_task = multiprocessing.Process(
-        target=run_benchmark,
-        args=([llama3], ["rgb_llama3", "multihop_llama3"], dists, rates, 1, 31000, 8),
-    )
-
-    mistral_task = multiprocessing.Process(
-        target=run_benchmark,
-        args=(mistral, ["rgb_mistral", "multihop_mistral"], dists, rates, 2, 32000, 8),
-    )
-
-    llama3_task.start()
-    mistral_task.start()
-
-    llama3_task.join()
-    mistral_task.join()
-
-
 if __name__ == "__main__":
+    # run_all_test()
+    # rates = np.arange(1, 5.5, 0.5).tolist()
+    # dists = ["poisson", "uniform"]
+    # rates = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
+    # rates = [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0]
 
-    run_all_test()
-    # run_all_test_parallel()
+    # rates = np.arange(0.3, 20.1, 0.3).tolist()
+    rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
+    print(rates)
+
+    # for i in range(3):
+    #     run_benchmark(
+    #         models=[llama3],
+    #         # datasets=["rgb_llama3"],
+    #         datasets=["multihop_llama3"],
+    #         dists=['uniform'],
+    #         rates=rates,
+    #         # attns=["depattn", "selfattn"],
+    #         attns=["selfattn"],
+    #         device=1,
+    #         port=34000,
+    #         ent=8,
+    #     )
+
+    # for i in range(3):
+    #     run_benchmark(
+    #         models=[mistral],
+    #         datasets=["rgb_mistral", "multihop_mistral"],
+    #         # models=[llama3],
+    #         # datasets=["multihop_llama3"],
+    #         dists=['uniform'],
+    #         rates=rates,
+    #         attns=["depattn", "selfattn"],
+    #         # attns=["depattn"],
+    #         device=2,
+    #         port=32000,
+    #         ent=8,
+    #     )

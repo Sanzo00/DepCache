@@ -146,57 +146,62 @@ async def async_generate_with_engine(
     """
     global llm
 
+    prompt = payload["text"]
+    sampling_params = payload["sampling_params"]
+    depcache_info = None
+    if "depcache_info" in payload:
+        depcache_info = DepCacheInfo(
+            system=payload["depcache_info"]["system"],
+            context=payload["depcache_info"]["context"],
+            query=payload["depcache_info"]["query"],
+        )
+
+    st = time.perf_counter()
     generated_text = ""
     ttft = 0.0
-    st = time.perf_counter()
     output = RequestFuncOutput()
+    most_recent_timestamp = st
 
     try:
-        prompt = payload["text"]
-        sampling_params = payload["sampling_params"]
-
-        # Record start time for TTFT
-        generation_start = time.perf_counter()
-
-        depcache_info = None
-
-        if "depcache_info" in payload:
-            depcache_info = DepCacheInfo(
-                system=payload["depcache_info"]["system"],
-                context=payload["depcache_info"]["context"],
-                query=payload["depcache_info"]["query"],
-            )
-
-        # set stream to True if need measure inter-token latencies
         result = await llm.async_generate(
-            prompt, sampling_params, stream=False, depcache_info=depcache_info
+            prompt, sampling_params, stream=True, depcache_info=depcache_info
         )
-        generation_result = result[0]
+        async for x in result:
+            text = x["text"]
+            meta_info = x["meta_info"]
+            # print(f"{text=}")
+            # print(f"{meta_info=}")
 
-        # Record generation complete time
-        generation_end = time.perf_counter()
+            timestamp = time.perf_counter()
+            latency = timestamp - st
 
-        # Set up results
-        generated_text = generation_result["text"]
-        ttft = generation_end - generation_start
-        output.ttft = ttft
+            # First token
+            if ttft == 0.0:
+                ttft = timestamp - st
+            # Decoding phase
+            else:
+                output.itl.append(timestamp - most_recent_timestamp)
+                most_recent_timestamp = timestamp
+
+            generated_text = text
+
+        output.prompt_tokens = meta_info["prompt_tokens"]
+        output.cached_tokens = meta_info["cached_tokens"]
+
+        output.cache_hit_rate = (
+            output.cached_tokens / output.prompt_tokens
+            if output.prompt_tokens > 0
+            else 0
+        )
+
         output.generated_text = generated_text
+        output.latency = latency
+        output.ttft = ttft
         output.success = True
-        output.latency = generation_end - st
-
-        meta_info = generation_result.get("meta_info", {})
-        output.prompt_tokens = meta_info.get("prompt_tokens", 0)
-        output.cached_tokens = meta_info.get("cached_tokens", 0)
-        if output.prompt_tokens > 0:
-            assert output.cached_tokens <= output.prompt_tokens
-            output.cache_hit_rate = output.cached_tokens / output.prompt_tokens
-        else:
-            output.cache_hit_rate = 0
 
     except Exception as e:
-        output.success = False
         output.error = str(e)
-        print(f"Generation failed: {e}")
+        print(f"Error processing response: {e}")
 
     if pbar:
         pbar.update(1)
@@ -442,7 +447,7 @@ class AttentionBenchmark:
         print(f"Distribution: {self.distribution}")
         print(f"Request Rate: {self.request_rate} requests per second")
         print(
-            f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} requests per second"
+            f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} req/s"
         )
 
         # Performance metrics
@@ -505,6 +510,7 @@ class AttentionBenchmark:
         ttft_median = np.median(self.performance_metrics["ttft"])
         ttft_mean = np.mean(self.performance_metrics["ttft"])
         throughput = self.pbar.total / (self.finished_time - self.start_time)
+        avg_cache_hit_rate = np.mean(self.performance_metrics["cache_hit_rate"])
 
         log_entry = (
             f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
@@ -513,6 +519,7 @@ class AttentionBenchmark:
             f"Request Rate: {self.request_rate} requests per second\n"
             f"Median TTFT: {ttft_median:.4f} s\n"
             f"Average TTFT: {ttft_mean:.4f} s\n"
+            f"Average cache hit rate: {avg_cache_hit_rate:.4f} \n"
             f"Throughput: {throughput:.2f} requests per second\n"
             f"--------------------------------------------------------\n"
         )
