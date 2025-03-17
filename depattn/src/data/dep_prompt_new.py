@@ -53,16 +53,6 @@ class DepPromptAttentionRawDataset:
             answer=generated,
         )
 
-        ##############################
-        # input_ids = dep_prompt.input_ids
-
-        # carefully for the parameter, (id, answer, generate)
-        # dep_prompt.id = id
-        # dep_prompt.answer = answer
-        # dep_prompt.generated = generated
-        # dep_prompt.question = query
-        # dep_prompt.prompt = prompt
-
         pre_num_tokens = len(dep_prompt.input_ids) - dep_prompt.get_answer_length()
         dep_prompt.labels = [-100] * pre_num_tokens + dep_prompt.answer.input_ids
         # labels = [-100] * len(prompt_inupt_ids) + ans_input_ids
