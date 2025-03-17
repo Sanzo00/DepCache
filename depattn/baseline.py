@@ -33,6 +33,7 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
 )
 
 import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import (
     checkanswer,
@@ -133,8 +134,12 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
 
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
 
+# from sglang.srt.openai_api.protocol import DepCacheInfo
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
+
+def llm_generate_sglang_depattn(
+    prompt, system, context, query, model: Engine, max_tokens=20
+):
     sampling_params = {
         "temperature": 0,
         "max_new_tokens": max_tokens,
@@ -358,8 +363,10 @@ if __name__ == "__main__":
         )
     elif args.backend == "vllm":
         model, tokenizer = load_llm_vllm(args.model, tp=len(args.device))
-    else:
+    elif args.backend == "huggingface":
         model, tokenizer = load_llm(args.model, args.device)
+    else:
+        raise NotImplementedError
 
     if "checkpoint" in args.model:
         model_name = args.model.split("/")[-2]
