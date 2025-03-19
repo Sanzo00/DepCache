@@ -6,6 +6,7 @@ from llama_index.core import Document
 
 from data.paths import RGB_DATAPATH
 from utils import file_exist
+from utils.generate_question import generate_similar_question, set_chatbot
 
 
 def get_rgb_instances(data_file):
@@ -162,7 +163,20 @@ def get_rgb_info(*args, data_file="/home/hdd/dataset/kg-data/rgb/en.json"):
     return [results[arg] for arg in args]
 
 
+def generate_question(num=5):
+    questions, _ = get_rgb_questions_answer("en")
+
+    output_path = "./rgb/en_sim.json"
+    set_chatbot("deepseek")
+
+    generate_similar_question(questions=questions, output_path=output_path, num=num)
+
+
 if __name__ == "__main__":
+
+    generate_question(num=5)
+
+    exit(0)
 
     q1, a1 = get_rgb_questions_answer("en")
     q2, a2 = get_rgb_questions_answer("en_refine")
