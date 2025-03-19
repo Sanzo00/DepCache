@@ -8,6 +8,11 @@ from llama_index.core.utils import print_text
 
 from data.paths import MULTIHOP_DATAPATH
 from utils.base import file_exist
+from utils.generate_question import (
+    generate_retrieve_with_similar_question,
+    generate_similar_question,
+    set_chatbot,
+)
 
 
 def get_multihop_docs(data_file) -> List[Document]:
@@ -110,7 +115,29 @@ def calculate_metrics(pred_list, gold_list):
     return precision, recall, f1
 
 
+def generate_question(num=5):
+    # generate similary question
+    questions, _ = get_multihop_infer_questions_answer()
+    output_path = "./multihop/dataset/corpus_sim.json"
+    set_chatbot("deepseek")
+    generate_similar_question(questions=questions, output_path=output_path, num=num)
+
+    # generate similary retrieve dataset
+    home_dir = os.path.expanduser("~")
+    retrieve_input_path = (
+        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30.json"
+    )
+    retrieve_output_path = (
+        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_similary.json"
+    )
+    generate_retrieve_with_similar_question(
+        retrieve_input_path, retrieve_output_path, output_path
+    )
+
+
 if __name__ == "__main__":
+
+    # generate_question(num=5)
 
     parser = argparse.ArgumentParser()
 

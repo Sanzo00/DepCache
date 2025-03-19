@@ -5,8 +5,14 @@ import os
 from llama_index.core import Document
 
 from data.paths import RGB_DATAPATH
-from utils import file_exist
-from utils.generate_question import generate_similar_question, set_chatbot
+from utils import file_exist, read_json, save_to_json
+from utils.generate_question import (
+    generate_retrieve_with_similar_question,
+    generate_similar_question,
+    set_chatbot,
+)
+
+home_dir = os.path.expanduser("~")
 
 
 def get_rgb_instances(data_file):
@@ -164,19 +170,25 @@ def get_rgb_info(*args, data_file="/home/hdd/dataset/kg-data/rgb/en.json"):
 
 
 def generate_question(num=5):
+    # generate similary question
     questions, _ = get_rgb_questions_answer("en")
-
     output_path = "./rgb/en_sim.json"
     set_chatbot("deepseek")
-
     generate_similar_question(questions=questions, output_path=output_path, num=num)
+
+    # generate similary retrieve dataset
+    retrieve_input_path = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30.json"
+    retrieve_output_path = (
+        f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_similary.json"
+    )
+    generate_retrieve_with_similar_question(
+        retrieve_input_path, retrieve_output_path, output_path
+    )
 
 
 if __name__ == "__main__":
 
-    generate_question(num=5)
-
-    exit(0)
+    # generate_question(num=5)
 
     q1, a1 = get_rgb_questions_answer("en")
     q2, a2 = get_rgb_questions_answer("en_refine")
