@@ -1,0 +1,262 @@
+import json
+import os
+
+import matplotlib.pylab as pylab
+import matplotlib.pyplot as plt
+import numpy as np
+
+from utils import create_dir
+
+
+def plot(
+    plot_params,
+    my_params,
+    Y,
+    labels,
+    xlabel,
+    ylabel,
+    xticks,
+    yticks,
+    ylims,
+    figpath=None,
+):
+    # print(plt.rcParams.keys())
+    pylab.rcParams.update(plot_params)  # 更新自己的设置
+    plt.rcParams["pdf.fonttype"] = 42
+
+    width = my_params["bar_width"]
+    colors = my_params["colors"]
+    hatchs = my_params["hatchs"]
+
+    # fig, ax = plt.subplots()
+
+    h_legs, e_legs = [], []
+
+    def one_ax(ax, Y, xlabel, ylabel, xticks, yticks, ylims):
+        n = len(Y[0])
+        m = len(labels)
+        ind = np.arange(n)
+        offset = np.arange(m) - (m - 1) / 2 + 0
+        # print(offset)
+        # print(xticks)
+
+        ax.set_xticks(np.arange(n), xticks, rotation=0)
+        yticks_str = [f"{x:.1f}" for x in yticks]
+        ax.set_yticks(yticks, yticks_str, rotation=0)
+        #   ax.set_yticks()
+        ax.set_xlabel(xlabel, labelpad=5)
+        ax.set_ylabel(ylabel, labelpad=2)
+        ax.set_ylim(*ylims)
+
+        #   ax.xlabel(xlabel, labelpad=2)
+        #   ax.set_title(f'{xlabel}',x=0.5,y=-.3, fontsize=14)
+
+        #   for i, y in enumerate(Y):
+        #     print(i, y)
+        #     ax.bar(i,y,width,color=colors[i], hatch=hatchs[i], label=labels[i] ,edgecolor='black', lw=my_params['bar_line'])
+
+        for i, y in enumerate(Y):
+            leg1 = plt.bar(
+                ind + (offset[i] * width),
+                y,
+                width,
+                color=colors[i],
+                hatch=hatchs[i],
+                label=labels[i],
+                edgecolor="white",
+            )
+            leg2 = plt.bar(
+                ind + (offset[i] * width),
+                y,
+                width,
+                color="none",
+                lw=my_params["bar_line"],
+                edgecolor="black",
+            )
+            h_legs.append(leg1)
+            e_legs.append(leg2)
+
+    h_legs = h_legs[: len(labels)]
+    e_legs = e_legs[: len(labels)]
+
+    # ax.set_xticks(np.arange(n), xticks, rotation=0)
+    # ax.tick_params(axis='x', pad=5)
+    # ax.set_ylim(*ylim)
+
+    ax = plt.subplot(111)
+    one_ax(ax, Y, xlabel, ylabel, xticks, yticks, ylims)
+
+    legs = [(x, y) for x, y in zip(h_legs, e_legs)]
+    plt.legend(
+        legs,
+        labels,
+        ncol=my_params["ncol"],
+        bbox_to_anchor=my_params["anchor"],
+        columnspacing=my_params["columnspacing"],
+        labelspacing=my_params["labelspacing"],
+        handletextpad=my_params["handletextpad"],
+        handleheight=my_params["handleheight"],
+        handlelength=my_params["handlelength"],
+    )
+
+    # plt.xlabel(xlabel, labelpad=2)
+    # plt.ylabel(ylabel, labelpad=2)
+
+    # axes = plt.gca()
+
+    plt.subplots_adjust(wspace=0.25, hspace=0)  # 调整子图间距
+
+    ax.spines[["right", "top"]].set_visible(True)
+    ax.tick_params(bottom=True, left=True)  # x,y轴的刻度线
+
+    ax.spines["bottom"].set_linewidth(params["lines.linewidth"])
+    ax.spines["left"].set_linewidth(params["lines.linewidth"])
+    ax.spines["right"].set_linewidth(params["lines.linewidth"])
+    ax.spines["top"].set_linewidth(params["lines.linewidth"])
+    # ax.grid(visible=True,axis="y")
+
+    figpath = "plot.pdf" if not figpath else figpath
+    plt.savefig(figpath, dpi=1000, bbox_inches="tight", pad_inches=0.02, format="pdf")
+    print(figpath, "is plot.")
+    plt.close()
+
+
+# 提取数据
+def load_data_from_directory(base_dir, model_name, dataset_list, token_lengths):
+    data = {}
+    for dataset in dataset_list:
+        data[f"{model_name}_{dataset}"] = {"SelfAttn": [0] * 8, "DepAttn": [0] * 8}
+
+    dir_path = os.path.join(base_dir, model_name)
+    if not os.path.exists(dir_path):
+        print(f"Directory {dir_path} does not exist.")
+        return data
+
+    for file_name in os.listdir(dir_path):
+        if not file_name.endswith(".json"):
+            continue
+
+        dataset = None
+        for ds in dataset_list:
+            if ds.lower() in file_name.lower():
+                dataset = ds
+                break
+        if not dataset:
+            continue
+
+        if "sglang_depattn" in file_name.lower():
+            attn_type = "DepAttn"
+        elif "sglang" in file_name.lower():
+            attn_type = "SelfAttn"
+        else:
+            raise ValueError(f"No valid attn_type in {file_name}")
+
+        token_idx = -1
+        for i, token in enumerate(token_lengths):
+            if f"token_{token}.json" in file_name:
+                token_idx = i
+                break
+        assert token_idx != -1, f"No valid token length found in {file_name}"
+
+        file_path = os.path.join(dir_path, file_name)
+        assert os.path.exists(file_path), f"File {file_path} does not exist!"
+        try:
+            with open(file_path, "r") as f:
+                json_data = json.load(f)
+                if json_data and isinstance(json_data, list) and len(json_data) > 0:
+                    avg_time = json_data[-1].get("average_time", 0)
+                    data[f"{model_name}_{dataset}"][attn_type][token_idx] = avg_time
+        except Exception as e:
+            print(f"Error reading {file_path}: {e}")
+
+    return data
+
+
+if __name__ == "__main__":
+
+    params = {
+        "axes.labelsize": "11",
+        "xtick.labelsize": "11",
+        "ytick.labelsize": "11",
+        "lines.linewidth": 1,
+        "legend.fontsize": "11",
+        "figure.figsize": "4, 2.5",
+        "legend.loc": "upper center",  # []"upper right", "upper left"]
+        "legend.frameon": False,
+        "font.family": "Arial",
+        "font.serif": "Arial",
+    }
+
+    my_params = {
+        "ncol": 3,  # 图例列数
+        "anchor": (0.5, 1.2),  # 图例位置
+        "columnspacing": 1.2,  # 横向图例间距
+        "labelspacing": 1.5,  # 纵向图例间距
+        "handletextpad": 0.3,  # 文字距离
+        "handleheight": 1,  # 图例高度
+        "handlelength": 1.3,  # 图例宽度
+        "bar_width": 0.25,
+        "bar_line": 1.0,
+        "colors": [
+            "C2",
+            "C1",
+            "C0",
+        ],
+        "hatchs": ["xx", "..", "**", "++"],
+    }
+
+    base_dir = "./log/TTFT"
+    # model_list = ["Llama3-8B", "Mistral0.3-7B", "Qwen2.5-14B", "Qwen2.5-32B"]
+    model_list = ["Llama3-8B", "Mistral0.3-7B"]
+    dataset_list = ["RGB", "MultiHop"]
+
+    xticks = ["1k", "2k", "3k", "4k", "5k", "6k", "7k", "8k"]
+    token_lengths = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
+    ylims = (0, 2)
+    yticks = np.linspace(*ylims, num=5)
+
+    labels = ["SelfAttn", "DepAttn"]
+    ylabel = "TTFT (s)"
+    xlabel = "Input Prompt Length"
+
+    create_dir("./pdf/TTFT")
+
+    for model in model_list:
+
+        data = load_data_from_directory(base_dir, model, dataset_list, token_lengths)
+        for key, value in data.items():
+            print(f"{key}:")
+            print(f"SelfAttn: {value['SelfAttn']}")
+            print(f"DepAttn: {value['DepAttn']}")
+
+        for dataset in dataset_list:
+            key = f"{model}_{dataset}"
+            Y = [
+                data[key]["SelfAttn"],
+                data[key]["DepAttn"],
+            ]
+
+            # 动态调整y轴
+            max_val = max(max(data[key]["SelfAttn"]), max(data[key]["DepAttn"]))
+            ylims = (0, max_val * 1.1) if max_val > 0 else (0, 1)
+
+            target_step = 0.5  # 可以调整
+            range_val = ylims[1] - ylims[0]
+            num = max(
+                4, min(10, int(np.ceil(range_val / target_step)) + 1)
+            )  # num 在 4 到 10 之间
+            yticks = np.linspace(*ylims, num=num)
+
+            figpath = f"./pdf/TTFT/{model}_{dataset}.pdf"
+            plot(
+                params,
+                my_params,
+                Y,
+                labels,
+                xlabel,
+                ylabel,
+                xticks,
+                yticks,
+                ylims,
+                figpath=figpath,
+            )

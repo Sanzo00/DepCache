@@ -23,6 +23,13 @@ dragonball_llama3 = f"{home_dir}/rag-cache/depattn/cache/dragonball_llama3.json"
 dragonball_mistral = f"{home_dir}/rag-cache/depattn/cache/dragonball_mistral.json"
 dragonball_qwen = f"{home_dir}/rag-cache/depattn/cache/dragonball_qwen.json"
 
+rgb_refine = (
+    "/home/yuanh/rag-cache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
+)
+multihop_refine = (
+    "/home/yuanh/rag-cache/depattn/cache/multihop_refine_ent100_pruning1000.json0-300"
+)
+
 # model
 base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
 base_mistral = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
@@ -59,20 +66,20 @@ def run_baseline(
 #################### llama3-8b
 run_baseline(
     model_name=base_llama3,
-    input_file=[rgb_llama3, multihop_llama3, dragonball_llama3],
-    log_dir="baseline",
-    num=-1,
-    device=2,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Llama3-8B",
+    num=55,
+    device=1,
     max_tokens=1,
     backend="sglang",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
 )
 run_baseline(
     model_name=base_llama3,
-    input_file=[rgb_llama3, multihop_llama3, dragonball_llama3],
-    log_dir="baseline",
-    num=-1,
-    device=2,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Llama3-8B",
+    num=55,
+    device=1,
     max_tokens=1,
     backend="sglang_depattn",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
@@ -82,9 +89,9 @@ run_baseline(
 #################### mistral-7b
 run_baseline(
     model_name=base_mistral,
-    input_file=[rgb_mistral, multihop_mistral, dragonball_mistral],
-    log_dir="baseline",
-    num=-1,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Mistral0.3-7B",
+    num=55,
     device=2,
     max_tokens=1,
     backend="sglang",
@@ -92,9 +99,9 @@ run_baseline(
 )
 run_baseline(
     model_name=base_mistral,
-    input_file=[rgb_mistral, multihop_mistral, dragonball_mistral],
-    log_dir="baseline",
-    num=-1,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Mistral0.3-7B",
+    num=55,
     device=2,
     max_tokens=1,
     backend="sglang_depattn",
@@ -105,9 +112,9 @@ run_baseline(
 #################### qwen2.5-14b
 run_baseline(
     model_name=base_qwen_14b,
-    input_file=[rgb_qwen, multihop_qwen, dragonball_qwen],
-    log_dir="baseline",
-    num=-1,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-14B",
+    num=55,
     device=2,
     max_tokens=1,
     backend="sglang",
@@ -115,9 +122,9 @@ run_baseline(
 )
 run_baseline(
     model_name=base_qwen_14b,
-    input_file=[rgb_qwen, multihop_qwen, dragonball_qwen],
-    log_dir="baseline",
-    num=-1,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-14B",
+    num=55,
     device=2,
     max_tokens=1,
     backend="sglang_depattn",
@@ -128,19 +135,19 @@ run_baseline(
 #################### qwen2.5-32b
 run_baseline(
     model_name=base_qwen_32b,
-    input_file=[rgb_qwen, multihop_qwen, dragonball_qwen],
-    log_dir="baseline",
-    num=-1,
-    device="1 2",
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-32B",
+    num=55,
+    device="0 1",
     max_tokens=1,
     backend="sglang",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
 )
 run_baseline(
     model_name=base_qwen_32b,
-    input_file=[rgb_qwen, multihop_qwen, dragonball_qwen],
-    log_dir="baseline",
-    num=-1,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-32B",
+    num=55,
     device="1 2",
     max_tokens=1,
     backend="sglang_depattn",
