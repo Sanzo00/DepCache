@@ -190,12 +190,12 @@ if __name__ == "__main__":
     my_params = {
         "ncol": 3,  # 图例列数
         "anchor": (0.5, 1.2),  # 图例位置
-        "columnspacing": 1.2,  # 横向图例间距
+        "columnspacing": 2.5,  # 横向图例间距
         "labelspacing": 1.5,  # 纵向图例间距
         "handletextpad": 0.3,  # 文字距离
-        "handleheight": 1,  # 图例高度
+        "handleheight": 0.8,  # 图例高度
         "handlelength": 1.3,  # 图例宽度
-        "bar_width": 0.25,
+        "bar_width": 0.3,
         "bar_line": 1.0,
         "colors": [
             "C2",
@@ -205,17 +205,34 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
+    data_config = {
+        "Llama3-8B_RGB_ylim": (0, 2),
+        "Llama3-8B_RGB_yticks": np.linspace(*(0, 2), num=5),
+        "Llama3-8B_MultiHop_ylim": (0, 2),
+        "Llama3-8B_MultiHop_yticks": np.linspace(*(0, 2), num=5),
+        "Mistral0.3-7B_RGB_ylim": (0, 2),
+        "Mistral0.3-7B_RGB_yticks": np.linspace(*(0, 2), num=5),
+        "Mistral0.3-7B_MultiHop_ylim": (0, 2),
+        "Mistral0.3-7B_MultiHop_yticks": np.linspace(*(0, 2), num=5),
+        "Qwen2.5-14B_RGB_ylim": (0, 3),
+        "Qwen2.5-14B_RGB_yticks": np.linspace(*(0, 3), num=6),
+        "Qwen2.5-14B_MultiHop_ylim": (0, 3),
+        "Qwen2.5-14B_MultiHop_yticks": np.linspace(*(0, 3), num=6),
+        "Qwen2.5-32B_RGB_ylim": (0, 4),
+        "Qwen2.5-32B_RGB_yticks": np.linspace(*(0, 4), num=5),
+        "Qwen2.5-32B_MultiHop_ylim": (0, 4),
+        "Qwen2.5-32B_MultiHop_yticks": np.linspace(*(0, 4), num=5),
+    }
+
     base_dir = "./log/TTFT"
-    # model_list = ["Llama3-8B", "Mistral0.3-7B", "Qwen2.5-14B", "Qwen2.5-32B"]
-    model_list = ["Llama3-8B", "Mistral0.3-7B"]
+    model_list = ["Llama3-8B", "Mistral0.3-7B", "Qwen2.5-14B", "Qwen2.5-32B"]
+    # model_list = ["Llama3-8B", "Mistral0.3-7B"]
     dataset_list = ["RGB", "MultiHop"]
 
     xticks = ["1k", "2k", "3k", "4k", "5k", "6k", "7k", "8k"]
     token_lengths = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
-    ylims = (0, 2)
-    yticks = np.linspace(*ylims, num=5)
 
-    labels = ["SelfAttn", "DepAttn"]
+    labels = ["SelfAttn", "DepAttn (our)"]
     ylabel = "TTFT (s)"
     xlabel = "Input Prompt Length"
 
@@ -224,10 +241,10 @@ if __name__ == "__main__":
     for model in model_list:
 
         data = load_data_from_directory(base_dir, model, dataset_list, token_lengths)
-        for key, value in data.items():
-            print(f"{key}:")
-            print(f"SelfAttn: {value['SelfAttn']}")
-            print(f"DepAttn: {value['DepAttn']}")
+        # for key, value in data.items():
+        # print(f"{key}:")
+        # print(f"SelfAttn: {value['SelfAttn']}")
+        # print(f"DepAttn: {value['DepAttn']}")
 
         for dataset in dataset_list:
             key = f"{model}_{dataset}"
@@ -236,16 +253,16 @@ if __name__ == "__main__":
                 data[key]["DepAttn"],
             ]
 
-            # 动态调整y轴
-            max_val = max(max(data[key]["SelfAttn"]), max(data[key]["DepAttn"]))
-            ylims = (0, max_val * 1.1) if max_val > 0 else (0, 1)
+            # # 动态调整y轴
+            # max_val = max(max(data[key]["SelfAttn"]), max(data[key]["DepAttn"]))
+            # ylims = (0, max_val * 1.1) if max_val > 0 else (0, 1)
 
-            target_step = 0.5  # 可以调整
-            range_val = ylims[1] - ylims[0]
-            num = max(
-                4, min(10, int(np.ceil(range_val / target_step)) + 1)
-            )  # num 在 4 到 10 之间
-            yticks = np.linspace(*ylims, num=num)
+            # target_step = 0.5  # 可以调整
+            # range_val = ylims[1] - ylims[0]
+            # num = max(
+            #     4, min(10, int(np.ceil(range_val / target_step)) + 1)
+            # )  # num 在 4 到 10 之间
+            # yticks = np.linspace(*ylims, num=num)
 
             figpath = f"./pdf/TTFT/{model}_{dataset}.pdf"
             plot(
@@ -256,7 +273,7 @@ if __name__ == "__main__":
                 xlabel,
                 ylabel,
                 xticks,
-                yticks,
-                ylims,
+                yticks=data_config[f"{model}_{dataset}_yticks"],
+                ylims=data_config[f"{model}_{dataset}_ylim"],
                 figpath=figpath,
             )
