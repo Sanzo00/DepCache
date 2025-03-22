@@ -56,6 +56,12 @@ def parse_args():
         default=42,
         help="seed (default 42)",
     )
+    parser.add_argument(
+        "--flush-token-limit",
+        type=int,
+        default=10000,
+        help=" flushing the kv cache memory when generate token exceed flush_token_limit",
+    )
     return parser.parse_args()
 
 
@@ -85,6 +91,7 @@ class SGLangCacheProfiler:
             self.test_points[-1] = self.total_tokens
 
         self.results = []
+        self.flush_token_limit = args.flush_token_limit
 
         server_args = ServerArgs(
             model_path=args.model,
@@ -97,6 +104,8 @@ class SGLangCacheProfiler:
             mem_fraction_static=0.9,
             log_level="info",
             disable_overlap_schedule=True,
+            disable_dummy_request=True,
+            # enable_metrics=True,
             # enable_hierarchical_cache=True,
         )
         self.llm = sgl.Engine(server_args=server_args)
@@ -163,7 +172,6 @@ class SGLangCacheProfiler:
         self.append_one_result(None)  # append [0, 0]
 
         full_tokens = self.generate_random_tokens(self.total_tokens)
-
         print(f"{self.test_points=}")
 
         for cached_size in tqdm(self.test_points):
@@ -171,17 +179,31 @@ class SGLangCacheProfiler:
             # [cache_size, 0]
             curr_tokens = full_tokens[:cached_size]
             if len(curr_tokens) > 0:
-                prompt = self.token_ids_to_text(curr_tokens)
+                # prompt = self.token_ids_to_text(curr_tokens)
                 # result = self.request_sglang_process(prompt)
                 result = self.request_sglang_process(input_ids=curr_tokens)
 
                 self.append_one_result(result)
 
             first_token = set()
+            curr_tokens_num = cached_size
 
-            for uncache_size in self.test_points:
+            for i, uncache_size in enumerate(self.test_points):
+
                 if uncache_size == 0 or cached_size + uncache_size > self.total_tokens:
                     continue
+
+                if curr_tokens_num + uncache_size >= self.flush_token_limit:
+                    print(
+                        f"### cache usage: {curr_tokens_num}/{self.flush_token_limit}, need {uncache_size} tokens, flush_cache..."
+                    )
+                    self.llm.tokenizer_manager.flush_cache()
+                    if len(curr_tokens) > 0:
+                        self.request_sglang_process(input_ids=curr_tokens)
+                    first_token = set()
+                    curr_tokens_num = cached_size
+
+                curr_tokens_num += uncache_size
 
                 while True:
                     uncache_tokens = self.generate_random_tokens(uncache_size)
@@ -190,7 +212,7 @@ class SGLangCacheProfiler:
                 first_token.add(uncache_tokens[0])
                 all_tokens = curr_tokens + uncache_tokens
                 assert len(all_tokens) == cached_size + uncache_size
-                prompt = self.token_ids_to_text(all_tokens)
+                # prompt = self.token_ids_to_text(all_tokens)
                 # result = self.request_sglang_process(prompt)
                 result = self.request_sglang_process(input_ids=all_tokens)
 
