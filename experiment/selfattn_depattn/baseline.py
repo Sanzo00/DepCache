@@ -60,13 +60,14 @@ def load_llm_sglang(model_name, gpu_id=2, tp=1):
     return model, tokenizer
 
 
-def llm_generate_sglang(prompt, model, max_tokens=20):
+def llm_generate_sglang(prompt, model, max_tokens=20, flush=True):
     sampling_params = {
         "temperature": 0,
         "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
-    model.tokenizer_manager.flush_cache()
+    if flush:
+        model.tokenizer_manager.flush_cache()
 
     generate_time = -time.time()
     outputs = model.generate(prompt, sampling_params)
@@ -87,14 +88,17 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
 from third_party.sglang.python.sglang.srt.openai_api.protocol import DepCacheInfo
 
 
-def llm_generate_sglang_depattn(prompt, system, context, query, model, max_tokens=20):
+def llm_generate_sglang_depattn(
+    prompt, system, context, query, model, max_tokens=20, flush=True
+):
     sampling_params = {
         "temperature": 0,
         "max_new_tokens": max_tokens,
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
     depcache_info = DepCacheInfo(system=system, context=context, query=query)
-    model.tokenizer_manager.flush_cache()
+    if flush:
+        model.tokenizer_manager.flush_cache()
 
     generate_time = -time.time()
     outputs = model.generate(
@@ -170,6 +174,7 @@ def graphrag(
     model=None,
     max_tokens=20,
     token_num=-1,
+    flush=True,
 ):
     if "llama" in model_name.lower():
         preamble = llama_preamble
@@ -214,7 +219,12 @@ def graphrag(
 
         if backend == "sglang":
             generate, prompt_tokens, cache_tokens, cache_rate, generate_time = (
-                llm_generate_sglang(prompt=prompt, model=model, max_tokens=max_tokens)
+                llm_generate_sglang(
+                    prompt=prompt,
+                    model=model,
+                    max_tokens=max_tokens,
+                    flush=flush,
+                )
             )
         elif backend == "sglang_depattn":
             generate, prompt_tokens, cache_tokens, cache_rate, generate_time = (
@@ -225,6 +235,7 @@ def graphrag(
                     query=query_,
                     model=model,
                     max_tokens=max_tokens,
+                    flush=flush,
                 )
             )
         else:
@@ -313,6 +324,11 @@ if __name__ == "__main__":
         default=-1,
         help="Select the prompt length.",
     )
+    parser.add_argument(
+        "--flush",
+        action="store_true",
+        help="whether flush kv cache.",
+    )
 
     args = parser.parse_args()
 
@@ -347,4 +363,5 @@ if __name__ == "__main__":
         model=model,
         max_tokens=args.max_tokens,
         token_num=args.token_num,
+        flush=args.flush,
     )

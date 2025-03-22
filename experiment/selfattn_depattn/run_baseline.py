@@ -46,6 +46,7 @@ def run_baseline(
     max_tokens=0,
     num=-1,
     token_num=-1,
+    flush=True,
 ):
     if not isinstance(input_file, list):
         input_file = [input_file]
@@ -59,10 +60,13 @@ def run_baseline(
                 f"--input_file {input} "
                 f"--backend {backend} --device {device} --num {num} --max_tokens {max_tokens} --token_num {token} --log_dir {log_dir} "
             )
+            if flush:
+                command += " --flush"
             print("Running:", command)
             os.system(command)
 
 
+################################### without cache
 #################### llama3-8b
 run_baseline(
     model_name=base_llama3,
@@ -152,4 +156,56 @@ run_baseline(
     max_tokens=1,
     backend="sglang_depattn",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+)
+
+
+################################### with cache
+
+#################### llama3-8b
+run_baseline(
+    model_name=base_llama3,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT_cache/Llama3-8B",
+    num=55,
+    device=2,
+    max_tokens=1,
+    backend="sglang",
+    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    flush=False,
+)
+run_baseline(
+    model_name=base_llama3,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT_cache/Llama3-8B",
+    num=55,
+    device=2,
+    max_tokens=1,
+    backend="sglang_depattn",
+    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    flush=False,
+)
+
+
+#################### qwen2.5-32b
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-32B",
+    num=55,
+    device="0 1",
+    max_tokens=1,
+    backend="sglang",
+    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    flush=False,
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=[rgb_refine, multihop_refine],
+    log_dir="TTFT/Qwen2.5-32B",
+    num=55,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    flush=False,
 )
