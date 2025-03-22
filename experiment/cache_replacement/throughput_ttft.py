@@ -24,7 +24,7 @@ from depattn.prompt_template import (
 from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
 from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
-from utils import read_json
+from utils import get_date_now, read_json
 
 preamble, query = None, None
 
@@ -120,7 +120,6 @@ def parse_args():
         default=0,
         help="gpu id",
     )
-
     parser.add_argument(
         "--port",
         type=int,
@@ -156,6 +155,28 @@ def parse_args():
         type=float,
         default=-1,
         help="kv cache memory size",
+    )
+    parser.add_argument(
+        "--random",
+        action="store_true",
+        help="whether shuffle the dataset",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=128,
+        help="max running request num",
+    )
+    parser.add_argument(
+        "--policy",
+        type=str,
+        default="fifo",
+        help="read queue",
+    )
+    parser.add_argument(
+        "--disable-dummy-request",
+        action="store_true",
+        help="disable dummy request optim",
     )
     return parser.parse_args()
 
@@ -330,6 +351,12 @@ class AttentionBenchmark:
         # Load the dataset
         self.dataset = load_dataset(args.dataset, args.ent)
 
+        random.seed(2000)
+
+        if args.random:
+            print(f"shuffle the dataset!")
+            random.shuffle(self.dataset)
+
         num_samples = min(len(self.dataset), args.num_clients * args.num_rounds)
         self.dataset = self.dataset[:num_samples]
 
@@ -338,13 +365,11 @@ class AttentionBenchmark:
             for i in range(min(args.num_clients, len(self.dataset)))
         ]
 
-        self.ready_queue = ReadyQueue(init_requests=init_requests)
-        self.dataset = self.dataset[args.num_clients :]
+        self.ready_queue = ReadyQueue(init_requests=init_requests, policy=args.policy)
+        # self.dataset = self.dataset[args.num_clients :]
 
         self.response_queue = queue.Queue()
-        total_requests = min(
-            len(self.dataset) + args.num_clients, args.num_clients * args.num_rounds
-        )
+        total_requests = min(len(self.dataset), args.num_clients * args.num_rounds)
         self.pbar = tqdm(total=total_requests)
 
         self.performance_metrics = {
@@ -426,6 +451,9 @@ class AttentionBenchmark:
                         response.cache_hit_rate
                     )
 
+                if len(self.performance_metrics["cache_hit_rate"]) % 10 == 0:
+                    self.print_metrics()
+
                 # Schedule next round if needed
                 if client_rounds[client_id] < self.num_rounds and self.dataset:
                     next_item = self.dataset.pop(0) if self.dataset else None
@@ -467,39 +495,40 @@ class AttentionBenchmark:
         return self.performance_metrics
 
     def print_metrics(self):
-        attn_type = "Dependency Attention" if self.use_depattn else "Base Attention"
-        print(f"\n===== {attn_type} Benchmark Results =====")
+        # attn_type = "Dependency Attention" if self.use_depattn else "Base Attention"
+        print(f"\n===== Benchmark Results =====")
         print(f"Dataset: {self.dataset_name}")
+        print(f"Time: {get_date_now()}")
         print(f"Distribution: {self.distribution}")
-        print(f"Request Rate: {self.request_rate} requests per second")
-        print(
-            f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} req/s"
-        )
+        # print(f"Request Rate: {self.request_rate} requests per second")
+        # print(
+        #     f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} req/s"
+        # )
 
         # Performance metrics
         if self.performance_metrics["ttft"]:
             print(f"Average TTFT: {np.mean(self.performance_metrics['ttft']):.4f} s")
-            print(f"Median TTFT: {np.median(self.performance_metrics['ttft']):.4f} s")
+            # print(f"Median TTFT: {np.median(self.performance_metrics['ttft']):.4f} s")
+        # Throughput
+        # throughput = self.pbar.total / (self.finished_time - self.start_time)
+        # print(f"Throughput: {throughput:.2f} requests per second")
 
-        if self.performance_metrics["latency"]:
-            print(
-                f"Average latency: {np.mean(self.performance_metrics['latency']):.4f} s"
-            )
-            print(
-                f"Median latency: {np.median(self.performance_metrics['latency']):.4f} s"
-            )
+        # if self.performance_metrics["latency"]:
+        #     print(
+        #         f"Average latency: {np.mean(self.performance_metrics['latency']):.4f} s"
+        #     )
+        #     print(
+        #         f"Median latency: {np.median(self.performance_metrics['latency']):.4f} s"
+        #     )
+        print(f"KV memory size: {self.kv_mem_size}")
+
+        print(f"Cache Policy: {self.cache_policy}")
 
         # Cache metrics
         if self.performance_metrics["cache_hit_rate"]:
             print(
-                f"Average cache hit rate: {np.mean(self.performance_metrics['cache_hit_rate']) * 100:.2f}%"
+                f"Average cache hit rate: {np.mean(self.performance_metrics['cache_hit_rate'])}"
             )
-
-        # Throughput
-        throughput = self.pbar.total / (self.finished_time - self.start_time)
-        print(f"Throughput: {throughput:.2f} requests per second")
-        print(f"Cache Policy: {self.cache_policy}")
-        print(f"KV memory size: {self.kv_mem_size}")
 
     def save_metrics(self, output_file):
         """Save metrics to JSON file"""
@@ -545,15 +574,16 @@ class AttentionBenchmark:
 
         log_entry = (
             f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
-            f"Dataset: {self.dataset_name}\n"
-            f"Distribution: {self.distribution}\n"
-            f"Request Rate: {self.request_rate} requests per second\n"
-            f"Median TTFT: {ttft_median:.4f} s\n"
+            # f"Dataset: {self.dataset_name}\n"
+            # f"Distribution: {self.distribution}\n"
+            # f"Request Rate: {self.request_rate} requests per second\n"
+            # f"Median TTFT: {ttft_median:.4f} s\n"
+            f"Time: {get_date_now()}\n"
             f"Average TTFT: {ttft_mean:.4f} s\n"
-            f"Average cache hit rate: {avg_cache_hit_rate:.4f} \n"
             f"Throughput: {throughput:.2f} requests per second\n"
+            f"KV memory size: {self.kv_mem_size}\n"
+            f"Average cache hit rate: {avg_cache_hit_rate:.4f} \n"
             f"Cache policy: {self.cache_policy} \n"
-            f"KV memory size:: {self.kv_mem_size}\n"
             f"--------------------------------------------------------\n"
         )
 
@@ -582,6 +612,8 @@ def load_sglang(args):
         window_size=args.window_size,
         kv_mem_size=args.kv_mem_size,
         enable_metrics=True,
+        max_running_requests=args.batch_size,
+        disable_dummy_request=args.disable_dummy_request,
     )
 
     return sgl.Engine(server_args=server_args)

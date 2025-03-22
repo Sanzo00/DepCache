@@ -9,15 +9,6 @@ home_dir = os.path.expanduser("~")
 project_dir = f"{home_dir}/rag-cache"
 
 
-# dataset
-multihop_llama3 = f"{project_dir}/depattn/cache/multihop_ent10_pruning30_llama3.json"
-multihop_mistral = f"{project_dir}/depattn/cache/multihop_ent10_pruning30_mistral.json"
-multihop_qwen = f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json"
-rgb_llama3 = f"{project_dir}/depattn/cache/rgb_ent10_pruning30_llama3.json"
-rgb_mistral = f"{project_dir}/depattn/cache/rgb_ent10_pruning30_mistral.json"
-rgb_qwen = f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json"
-
-
 data_path = {
     "multihop_llama3": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_llama3.json",
     "multihop_mistral": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_mistral.json",
@@ -25,6 +16,12 @@ data_path = {
     "rgb_llama3": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_llama3.json",
     "rgb_mistral": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_mistral.json",
     "rgb_qwen": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "rgb_llama3_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_llama3.json",
+    "rgb_mistral_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_mistral.json",
+    "rgb_qwen_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_qwen.json",
+    "multihop_llama3_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_llama3.json",
+    "multihop_mistral_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_mistral.json",
+    "multihop_qwen_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_qwen.json",
 }
 
 
@@ -35,7 +32,7 @@ qwen_32b = "/home/hdd/model/Qwen2.5-32B-Instruct"
 qwen_14b = "/home/hdd/model/Qwen2.5-14B-Instruct"
 
 
-NUM_CLIENTS = 50
+NUM_CLIENTS = 100000
 OUTPUT_LENGTH = 1
 NUM_ROUNDS = 1
 
@@ -55,6 +52,10 @@ def run_benchmark(
     kv_mem_sizes,
     cache_policys,
     ent=-1,
+    is_random=True,
+    batch_size=128,
+    window_size=128,
+    disable_dummy=True,
 ):
 
     for model in models:
@@ -73,13 +74,19 @@ def run_benchmark(
                                 print(f"KV cache size: {kv_mem_size} GB")
                                 print(f"======================================")
 
-                                log_file = f"./log/{dataset}_{dist}_{attn}.log"
+                                is_random_str = "_random" if is_random else ""
+                                log_file = f"./log/{dataset}_win{window_size}_bs{batch_size}_mem{kv_mem_size}{is_random_str}.log"
                                 output_file = f"./result/{dataset}_{dist}_{attn}.log"
 
-                                command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent} --kv-mem-size  {kv_mem_size} --cache-policy  {cache_policy}"
+                                command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent} --kv-mem-size  {kv_mem_size} --cache-policy  {cache_policy} --batch-size {batch_size} --window-size {window_size}"
 
                                 if attn == "depattn":
                                     command += " --use-depattn"
+                                if is_random:
+                                    command += " --random"
+
+                                if disable_dummy:
+                                    command += " --disable-dummy-request"
 
                                 print(f"{command=}")
                                 os.system(command)
@@ -98,19 +105,33 @@ if __name__ == "__main__":
     # rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
     # print(rates)
 
-    for i in range(3):
-        run_benchmark(
-            models=[llama3],
-            datasets=["multihop_llama3"],
-            dists=["poisson"],
-            rates=[4],
-            attns=["depattn"],
-            kv_mem_sizes=[1],
-            cache_policys=["lru", "lfu"],
-            device=2,
-            port=34000,
-            ent=8,
-        )
+    # for i in range(3):
+    run_benchmark(
+        models=[llama3],
+        datasets=["multihop_llama3_sim"],
+        # datasets=["multihop_llama3"],
+        # datasets=["multihop_llama3","multihop_llama3_sim"],
+        dists=["poisson"],
+        rates=[10],
+        attns=["depattn"],
+        # kv_mem_sizes=[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
+        kv_mem_sizes=[0.4],
+        cache_policys=[
+            "lru",
+            "lru_future",
+            "lfu",
+            "lfu_future",
+            "pgdsf",
+            "pgdsf_future",
+        ],
+        device=1,
+        port=34000,
+        ent=4,
+        is_random=False,
+        batch_size=3,
+        window_size=5,
+        disable_dummy=True,
+    )
 
     # for i in range(3):
     #     run_benchmark(
