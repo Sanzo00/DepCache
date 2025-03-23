@@ -1,11 +1,12 @@
 import sys
 
 import networkx as nx
+import numpy as np
 import pytest
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizer
 
-from depattn.dep_prompt import LinearNode, TreeNode
+from depattn.dep_prompt import DepPrompt, LinearNode, TreeNode
 from depattn.graph_utils import find_all_paths, find_ancestors
 
 # 全局 Tokenizer
@@ -89,6 +90,73 @@ def test_node_attention_mask_bool():
     assert torch.all(attention_mask_bool.triu(diagonal=1) == 0)
     assert attention_mask_bool_tree[5][4] == False
     assert torch.all(attention_mask_bool_tree[6:8, 3:6] == False)
+
+
+def test_depprompt_attention_mask_bool():
+    # Test LinearNode with input_ids
+
+    dep_prompt = DepPrompt(
+        tokenizer=tokenizer,
+        system="hello world",
+        context=[
+            ["wellcome the dep pormpt test", "wellcome the dep ..."],
+            ["I'm is short path", "I'm is the tow."],
+        ],
+        query="what is dep prompt?",
+        answer="I think it its anything!",
+    )
+
+    token_len = len(dep_prompt.input_ids)
+    system_token_len = len(dep_prompt.system.input_ids)
+    sub0_token_len = len(dep_prompt.context[0].input_ids)
+    sub1_token_len = len(dep_prompt.context[1].input_ids)
+    context_token_len = sub0_token_len + sub1_token_len
+    query_token_len = len(dep_prompt.query.input_ids)
+    answer_token_len = len(dep_prompt.answer.input_ids)
+
+    assert (
+        system_token_len + context_token_len + query_token_len + answer_token_len
+        == token_len
+    )
+
+    attention_mask_bool = dep_prompt.compute_attention_mask_bool()
+
+    token_lens = [
+        0,
+        system_token_len,
+        sub0_token_len,
+        sub1_token_len,
+        query_token_len,
+        answer_token_len,
+    ]
+
+    token_offset = np.cumsum(token_lens)
+
+    # subgraph 0
+    assert torch.all(
+        attention_mask_bool[token_offset[1] : token_offset[2], :system_token_len] == 1
+    )
+
+    # subgraph 1
+    assert torch.all(
+        attention_mask_bool[token_offset[2] : token_offset[3], :system_token_len] == 1
+    )
+    assert torch.all(
+        attention_mask_bool[
+            token_offset[2] : token_offset[3], system_token_len : token_offset[2]
+        ]
+        == 0
+    )
+
+    # query
+    assert torch.all(
+        attention_mask_bool[token_offset[3] : token_offset[4], : token_offset[3]] == 1
+    )
+
+    # answer
+    assert torch.all(
+        attention_mask_bool[token_offset[4] : token_offset[5], : token_offset[4]] == 1
+    )
 
 
 def test_find_ancestors():
