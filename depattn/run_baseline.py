@@ -7,7 +7,9 @@ multihop_qwen = "./cache/multihop_ent10_pruning30_qwen.json"
 rgb_llama3 = "./cache/rgb_ent10_pruning30_llama3.json"
 rgb_mistral = "./cache/rgb_ent10_pruning30_mistral.json"
 rgb_qwen = "./cache/rgb_ent10_pruning30_qwen.json"
-
+dragonball_llama3 = "./cache/dragonball_llama3.json"
+dragonball_mistral = "./cache/dragonball_mistral.json"
+dragonball_qwen = "./cache/dragonball_qwen.json"
 
 # model
 base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
@@ -44,41 +46,258 @@ def run_baseline(
     os.system(command)
 
 
-##################### llama3-8b
-# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_llama3, input_file=rgb_llama3, num=-1, device=2, max_tokens=1, backend="vllm")
+#################### llama3-8b
+run_baseline(
+    model_name=base_llama3,
+    input_file=rgb_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_llama3,
+    input_file=rgb_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_llama3,
+    input_file=rgb_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="vllm",
+)
 
-# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_llama3, input_file=multihop_llama3, num=-1, device=2, max_tokens=1, backend="vllm")
+run_baseline(
+    model_name=base_llama3,
+    input_file=multihop_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_llama3,
+    input_file=multihop_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_llama3,
+    input_file=multihop_llama3,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="vllm",
+)
 
 
-##################### mistral-7b
-# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_mistral, input_file=rgb_mistral, num=-1, device=2, max_tokens=1, backend="vllm")
+#################### mistral-7b
+run_baseline(
+    model_name=base_mistral,
+    input_file=rgb_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_file=rgb_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_file=rgb_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="vllm",
+)
 
-# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_mistral, input_file=multihop_mistral, num=-1, device=2, max_tokens=1, backend="vllm")
+run_baseline(
+    model_name=base_mistral,
+    input_file=multihop_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_file=multihop_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_file=multihop_mistral,
+    num=-1,
+    device=2,
+    max_tokens=1,
+    backend="vllm",
+)
 
 
-##################### qwen2.5-14b
-# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_qwen_14b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+#################### qwen2.5-14b
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
 
-# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_qwen_14b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
 
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_14b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
 
-##################### qwen2.5-32b
-# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_qwen_32b, input_file=rgb_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+#################### qwen2.5-32b
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=rgb_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
 
-# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang")
-# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="sglang_depattn")
-# run_baseline(model_name=base_qwen_32b, input_file=multihop_qwen, num=50, device="1 2", max_tokens=1, backend="vllm")
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=multihop_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
+
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="sglang_depattn",
+)
+run_baseline(
+    model_name=base_qwen_32b,
+    input_file=dragonball_qwen,
+    num=-1,
+    device="1 2",
+    max_tokens=1,
+    backend="vllm",
+)
