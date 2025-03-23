@@ -83,29 +83,6 @@ run_baseline(
     input_file=[rgb_refine, multihop_refine],
     log_dir="TTFT/Llama3-8B",
     num=55,
-    device=1,
-    max_tokens=1,
-    backend="sglang_depattn",
-    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
-)
-
-
-#################### mistral-7b
-run_baseline(
-    model_name=base_mistral,
-    input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Mistral0.3-7B",
-    num=55,
-    device=2,
-    max_tokens=1,
-    backend="sglang",
-    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
-)
-run_baseline(
-    model_name=base_mistral,
-    input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Mistral0.3-7B",
-    num=55,
     device=2,
     max_tokens=1,
     backend="sglang_depattn",
@@ -113,36 +90,59 @@ run_baseline(
 )
 
 
-#################### qwen2.5-14b
-run_baseline(
-    model_name=base_qwen_14b,
-    input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Qwen2.5-14B",
-    num=55,
-    device=2,
-    max_tokens=1,
-    backend="sglang",
-    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
-)
-run_baseline(
-    model_name=base_qwen_14b,
-    input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Qwen2.5-14B",
-    num=55,
-    device=2,
-    max_tokens=1,
-    backend="sglang_depattn",
-    token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
-)
+# #################### mistral-7b
+# run_baseline(
+#     model_name=base_mistral,
+#     input_file=[rgb_refine, multihop_refine],
+#     log_dir="TTFT/Mistral0.3-7B",
+#     num=55,
+#     device=2,
+#     max_tokens=1,
+#     backend="sglang",
+#     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+# )
+# run_baseline(
+#     model_name=base_mistral,
+#     input_file=[rgb_refine, multihop_refine],
+#     log_dir="TTFT/Mistral0.3-7B",
+#     num=55,
+#     device=2,
+#     max_tokens=1,
+#     backend="sglang_depattn",
+#     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+# )
 
 
-#################### qwen2.5-32b
+# #################### qwen2.5-14b
+# run_baseline(
+#     model_name=base_qwen_14b,
+#     input_file=[rgb_refine, multihop_refine],
+#     log_dir="TTFT/Qwen2.5-14B",
+#     num=55,
+#     device=2,
+#     max_tokens=1,
+#     backend="sglang",
+#     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+# )
+# run_baseline(
+#     model_name=base_qwen_14b,
+#     input_file=[rgb_refine, multihop_refine],
+#     log_dir="TTFT/Qwen2.5-14B",
+#     num=55,
+#     device=2,
+#     max_tokens=1,
+#     backend="sglang_depattn",
+#     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+# )
+
+
+# #################### qwen2.5-32b
 run_baseline(
     model_name=base_qwen_32b,
     input_file=[rgb_refine, multihop_refine],
     log_dir="TTFT/Qwen2.5-32B",
     num=55,
-    device="0 1",
+    device="1 2",
     max_tokens=1,
     backend="sglang",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
@@ -167,7 +167,7 @@ run_baseline(
     input_file=[rgb_refine, multihop_refine],
     log_dir="TTFT_cache/Llama3-8B",
     num=55,
-    device=2,
+    device=0,
     max_tokens=1,
     backend="sglang",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
@@ -178,7 +178,7 @@ run_baseline(
     input_file=[rgb_refine, multihop_refine],
     log_dir="TTFT_cache/Llama3-8B",
     num=55,
-    device=2,
+    device=0,
     max_tokens=1,
     backend="sglang_depattn",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
@@ -186,13 +186,13 @@ run_baseline(
 )
 
 
-#################### qwen2.5-32b
+# # #################### qwen2.5-32b
 run_baseline(
     model_name=base_qwen_32b,
     input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Qwen2.5-32B",
+    log_dir="TTFT_cache/Qwen2.5-32B",
     num=55,
-    device="0 1",
+    device="1 2",
     max_tokens=1,
     backend="sglang",
     token_num=[1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
@@ -201,7 +201,7 @@ run_baseline(
 run_baseline(
     model_name=base_qwen_32b,
     input_file=[rgb_refine, multihop_refine],
-    log_dir="TTFT/Qwen2.5-32B",
+    log_dir="TTFT_cache/Qwen2.5-32B",
     num=55,
     device="1 2",
     max_tokens=1,

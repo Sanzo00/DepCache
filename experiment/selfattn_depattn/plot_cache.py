@@ -206,10 +206,10 @@ if __name__ == "__main__":
     }
 
     data_config = {
-        "Llama3-8B_RGB_ylim": (0, 2),
-        "Llama3-8B_RGB_yticks": np.linspace(*(0, 2), num=5),
-        "Llama3-8B_MultiHop_ylim": (0, 2),
-        "Llama3-8B_MultiHop_yticks": np.linspace(*(0, 2), num=5),
+        "Llama3-8B_RGB_ylim": (0, 1.5),
+        "Llama3-8B_RGB_yticks": np.linspace(*(0, 1.5), num=4),
+        "Llama3-8B_MultiHop_ylim": (0, 1.5),
+        "Llama3-8B_MultiHop_yticks": np.linspace(*(0, 1.5), num=4),
         "Mistral0.3-7B_RGB_ylim": (0, 2),
         "Mistral0.3-7B_RGB_yticks": np.linspace(*(0, 2), num=5),
         "Mistral0.3-7B_MultiHop_ylim": (0, 2),
@@ -224,8 +224,8 @@ if __name__ == "__main__":
         "Qwen2.5-32B_MultiHop_yticks": np.linspace(*(0, 4), num=5),
     }
 
-    base_dir = "./log/TTFT"
-    model_list = ["Llama3-8B", "Mistral0.3-7B", "Qwen2.5-14B", "Qwen2.5-32B"]
+    base_dir = "./log/TTFT_cache"
+    model_list = ["Llama3-8B", "Qwen2.5-32B"]
     # model_list = ["Llama3-8B", "Mistral0.3-7B"]
     dataset_list = ["RGB", "MultiHop"]
 
@@ -236,15 +236,20 @@ if __name__ == "__main__":
     ylabel = "TTFT (s)"
     xlabel = "Input Prompt Length"
 
-    create_dir("./pdf/TTFT")
+    create_dir("./pdf/TTFT_cache")
 
     for model in model_list:
 
         data = load_data_from_directory(base_dir, model, dataset_list, token_lengths)
-        # for key, value in data.items():
-        # print(f"{key}:")
-        # print(f"SelfAttn: {value['SelfAttn']}")
-        # print(f"DepAttn: {value['DepAttn']}")
+        for key, value in data.items():
+            print(f"{key}:")
+            print("SelfAttn:", [f"{x:.3f}" for x in value["SelfAttn"]])
+            print("DepAttn:", [f"{x:.3f}" for x in value["DepAttn"]])
+            print(
+                "Speedup:",
+                [f"{s/d:.3f}" for s, d in zip(value["SelfAttn"], value["DepAttn"])],
+            )
+            print()
 
         for dataset in dataset_list:
             key = f"{model}_{dataset}"
@@ -264,7 +269,7 @@ if __name__ == "__main__":
             # )  # num 在 4 到 10 之间
             # yticks = np.linspace(*ylims, num=num)
 
-            figpath = f"./pdf/TTFT/{model}_{dataset}.pdf"
+            figpath = f"./pdf/TTFT_cache/{model}_{dataset}.pdf"
             plot(
                 params,
                 my_params,
@@ -277,3 +282,4 @@ if __name__ == "__main__":
                 ylims=data_config[f"{model}_{dataset}_ylim"],
                 figpath=figpath,
             )
+            print()

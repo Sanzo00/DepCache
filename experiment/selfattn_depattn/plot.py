@@ -1,3 +1,6 @@
+import json
+import os
+
 import matplotlib.pylab as pylab
 import matplotlib.pyplot as plt
 import numpy as np
@@ -15,6 +18,7 @@ def plot(
     xticks,
     yticks,
     ylims,
+    xlim,
     figpath=None,
 ):
     # print(plt.rcParams.keys())
@@ -44,6 +48,7 @@ def plot(
         ax.set_xlabel(xlabel, labelpad=5)
         ax.set_ylabel(ylabel, labelpad=2)
         ax.set_ylim(*ylims)
+        ax.set_xlim(*xlim)
 
         #   ax.xlabel(xlabel, labelpad=2)
         #   ax.set_title(f'{xlabel}',x=0.5,y=-.3, fontsize=14)
@@ -118,6 +123,57 @@ def plot(
     plt.close()
 
 
+# 提取数据
+def load_data_from_directory(base_dir, model_name, dataset_list, token_lengths):
+    data = {}
+    for dataset in dataset_list:
+        data[f"{model_name}_{dataset}"] = {"SelfAttn": [0] * 8, "DepAttn": [0] * 8}
+
+    dir_path = os.path.join(base_dir, model_name)
+    if not os.path.exists(dir_path):
+        print(f"Directory {dir_path} does not exist.")
+        return data
+
+    for file_name in os.listdir(dir_path):
+        if not file_name.endswith(".json"):
+            continue
+
+        dataset = None
+        for ds in dataset_list:
+            if ds.lower() in file_name.lower():
+                dataset = ds
+                break
+        if not dataset:
+            continue
+
+        if "sglang_depattn" in file_name.lower():
+            attn_type = "DepAttn"
+        elif "sglang" in file_name.lower():
+            attn_type = "SelfAttn"
+        else:
+            raise ValueError(f"No valid attn_type in {file_name}")
+
+        token_idx = -1
+        for i, token in enumerate(token_lengths):
+            if f"token_{token}.json" in file_name:
+                token_idx = i
+                break
+        assert token_idx != -1, f"No valid token length found in {file_name}"
+
+        file_path = os.path.join(dir_path, file_name)
+        assert os.path.exists(file_path), f"File {file_path} does not exist!"
+        try:
+            with open(file_path, "r") as f:
+                json_data = json.load(f)
+                if json_data and isinstance(json_data, list) and len(json_data) > 0:
+                    avg_time = json_data[-1].get("average_time", 0)
+                    data[f"{model_name}_{dataset}"][attn_type][token_idx] = avg_time
+        except Exception as e:
+            print(f"Error reading {file_path}: {e}")
+
+    return data
+
+
 if __name__ == "__main__":
 
     params = {
@@ -126,7 +182,7 @@ if __name__ == "__main__":
         "ytick.labelsize": "11",
         "lines.linewidth": 1,
         "legend.fontsize": "11",
-        "figure.figsize": "4, 2.5",
+        "figure.figsize": "4, 2.3",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
@@ -134,12 +190,12 @@ if __name__ == "__main__":
     }
 
     my_params = {
-        "ncol": 3,  # 图例列数
-        "anchor": (0.5, 1.2),  # 图例位置
-        "columnspacing": 1.2,  # 横向图例间距
-        "labelspacing": 1.5,  # 纵向图例间距
+        "ncol": 2,  # 图例列数
+        "anchor": (0.5, 1.3),  # 图例位置
+        "columnspacing": 2,  # 横向图例间距
+        "labelspacing": 0.5,  # 纵向图例间距
         "handletextpad": 0.3,  # 文字距离
-        "handleheight": 1,  # 图例高度
+        "handleheight": 0.8,  # 图例高度
         "handlelength": 1.3,  # 图例宽度
         "bar_width": 0.25,
         "bar_line": 1.0,
@@ -151,65 +207,91 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    Y = [
-        [  # llama3-8B
-            # (rgb, multihop, dragonball)
-            [0.567308, 0.308314, 0.49159],  # selfattn
-            [0.53241, 0.2933805, 0.49981],  # depattn
-        ],
-        [  # mistral-7B
-            # (rgb, multiho, dragonball)
-            [0.724258, 0.35053, 0.568889],  # selfattn,
-            [0.68838, 0.34204, 0.5926],  # depattn,
-        ],
-        [  # qwen2.5-14B
-            # (rgb, multiho, dragonball)
-            [0.879403428, 0.46379452, 0.736482507],  # selfattn,
-            [0.9102133, 0.457513199, 0.769689568],  # depattn,
-        ],
-        [  # Qwen2.5-32B
-            # (rgb, multiho, dragonball)
-            [1.633447533, 0.857235236, 1.368631068],  # selfattn,
-            [1.623145036, 0.818022215, 1.363479432],  # depattn,
-        ],
-    ]
+    data_config = {
+        "Llama3-8B_RGB_ylim": (0, 1.5),
+        "Llama3-8B_RGB_yticks": np.linspace(*(0, 1.5), num=4),
+        "Llama3-8B_MultiHop_ylim": (0, 1.5),
+        "Llama3-8B_MultiHop_yticks": np.linspace(*(0, 1.5), num=4),
+        "Mistral0.3-7B_RGB_ylim": (0, 2),
+        "Mistral0.3-7B_RGB_yticks": np.linspace(*(0, 2), num=5),
+        "Mistral0.3-7B_MultiHop_ylim": (0, 2),
+        "Mistral0.3-7B_MultiHop_yticks": np.linspace(*(0, 2), num=5),
+        "Qwen2.5-14B_RGB_ylim": (0, 3),
+        "Qwen2.5-14B_RGB_yticks": np.linspace(*(0, 3), num=6),
+        "Qwen2.5-14B_MultiHop_ylim": (0, 3),
+        "Qwen2.5-14B_MultiHop_yticks": np.linspace(*(0, 3), num=6),
+        "Qwen2.5-32B_RGB_ylim": (0, 4),
+        "Qwen2.5-32B_RGB_yticks": np.linspace(*(0, 4), num=5),
+        "Qwen2.5-32B_MultiHop_ylim": (0, 4),
+        "Qwen2.5-32B_MultiHop_yticks": np.linspace(*(0, 4), num=5),
+    }
 
-    labels = ["SelfAttn", "DepAttn"]
-    xticks = ["RGB", "MultiHop", "DragonBall"]
-    #   xlabels = ['(a)', '(b)']
-    # xlabel = ["(a) Input sequence length increase", "(b) Inference overhead increase"]
-    # ylabel = ["Norm. Input Length", "Norm. TTFT"]
+    model_list = ["Llama3-8B", "Qwen2.5-32B"]
+    dataset_list = ["RGB", "MultiHop"]
+
+    xticks = ["1k", "2k", "3k", "4k", "5k", "6k", "7k", "8k"]
+    token_lengths = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
+
+    # labels = ["SelfAttn", "DepAttn (our)"]
+    labels = ["SelfAttn", "DepAttn", "DepAttn (with kv cache)"]
+    # labels = ["SelfAttn", "DepAttn (with kv cache)", "DepAttn"]
     ylabel = "TTFT (s)"
+    xlabel = "Input Prompt Length"
+    xlim = (-0.5, 7.5)
 
-    ylims = [
-        (0, 1),
-        (0, 1),
-        (0, 1),
-        (0, 2),
-    ]
+    create_dir("./pdf/TTFT_all")
 
-    yticks = [
-        np.linspace(*ylims[0], num=6),
-        np.linspace(*ylims[1], num=6),
-        np.linspace(*ylims[2], num=6),
-        np.linspace(*ylims[3], num=5),
-    ]
+    for model in model_list:
 
-    model_list = ["Llama3-8B", "Mistral0.3-7B", "Qwen2.5-14B", "Qwen2.5-32B"]
-
-    create_dir("./pdf")
-
-    for y, model, ytick, ylim in zip(Y, model_list, yticks, ylims):
-
-        plot(
-            params,
-            my_params,
-            y,
-            labels,
-            None,
-            ylabel,
-            xticks,
-            ytick,
-            ylim,
-            figpath=f"./pdf/TTFT_{model}.pdf",
+        data_wocache = load_data_from_directory(
+            "./log/TTFT", model, dataset_list, token_lengths
         )
+        data_cache = load_data_from_directory(
+            "./log/TTFT_cache", model, dataset_list, token_lengths
+        )
+
+        for dataset in dataset_list:
+
+            print(f"### {model}_{dataset}")
+
+            selfattn_wocache = data_wocache[f"{model}_{dataset}"]["SelfAttn"]
+            selfattn_cache = data_cache[f"{model}_{dataset}"]["SelfAttn"]
+            selfattn_avg = np.average([selfattn_wocache, selfattn_cache], axis=0)
+
+            depattn_wocache = data_wocache[f"{model}_{dataset}"]["DepAttn"]
+            depattn_cache = data_cache[f"{model}_{dataset}"]["DepAttn"]
+
+            print("SelfAttn_cache:", [f"{x:.3f}" for x in selfattn_cache])
+            print("SelfAttn_wocache:", [f"{x:.3f}" for x in selfattn_wocache])
+            print("SelfAttn_avg:", [f"{x:.3f}" for x in selfattn_avg])
+
+            print("DepAttn_cache:", [f"{x:.3f}" for x in depattn_cache])
+            print("DepAttn_wocache:", [f"{x:.3f}" for x in depattn_wocache])
+
+            print(
+                "Speedup (wocache):",
+                [f"{s/d:.3f}" for s, d in zip(selfattn_avg, depattn_wocache)],
+            )
+
+            print(
+                "Speedup (cache):",
+                [f"{s/d:.3f}" for s, d in zip(selfattn_avg, depattn_cache)],
+            )
+
+            Y = [selfattn_avg, depattn_wocache, depattn_cache]
+
+            figpath = f"./pdf/TTFT_all/{model}_{dataset}.pdf"
+            plot(
+                params,
+                my_params,
+                Y,
+                labels,
+                xlabel,
+                ylabel,
+                xticks,
+                yticks=data_config[f"{model}_{dataset}_yticks"],
+                ylims=data_config[f"{model}_{dataset}_ylim"],
+                xlim=xlim,
+                figpath=figpath,
+            )
+            print()
