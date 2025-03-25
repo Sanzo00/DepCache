@@ -11,6 +11,8 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
+from vllm import AsyncEngineArgs, SamplingParams
+from vllm.engine.async_llm_engine import AsyncLLMEngine
 
 import third_party.sglang.python.sglang as sgl
 from depattn.prompt_template import (
@@ -118,8 +120,9 @@ def parse_args():
     parser.add_argument(
         "--device",
         type=int,
-        default=0,
-        help="gpu id",
+        nargs="+",
+        default=[0],
+        help="List of device IDs",
     )
 
     parser.add_argument(
@@ -134,75 +137,129 @@ def parse_args():
         default=-1,
         help="context num",
     )
+    parser.add_argument(
+        "--max_running_requests",
+        type=int,
+        default=None,
+    )
+    parser.add_argument(
+        "--backend",
+        type=str,
+        default="sglang",
+        help="Select the inference backend.",
+    )
     return parser.parse_args()
 
 
 async def async_generate_with_engine(
     payload,
     pbar: Optional[tqdm] = None,
+    backend="sglang",
 ):
     """
     Generates text using sglang Engine.
     """
     global llm
-
-    prompt = payload["text"]
-    sampling_params = payload["sampling_params"]
-    depcache_info = None
-    if "depcache_info" in payload:
-        depcache_info = DepCacheInfo(
-            system=payload["depcache_info"]["system"],
-            context=payload["depcache_info"]["context"],
-            query=payload["depcache_info"]["query"],
-        )
-
-    st = time.perf_counter()
     generated_text = ""
     ttft = 0.0
     output = RequestFuncOutput()
-    most_recent_timestamp = st
 
-    try:
-        result = await llm.async_generate(
-            prompt, sampling_params, stream=True, depcache_info=depcache_info
+    if backend == "sglang":
+        prompt = payload["text"]
+        sampling_params = payload["sampling_params_sglang"]
+        depcache_info = None
+        if "depcache_info" in payload:
+            depcache_info = DepCacheInfo(
+                system=payload["depcache_info"]["system"],
+                context=payload["depcache_info"]["context"],
+                query=payload["depcache_info"]["query"],
+            )
+
+        st = time.perf_counter()
+        most_recent_timestamp = st
+        try:
+            result = await llm.async_generate(
+                prompt, sampling_params, stream=True, depcache_info=depcache_info
+            )
+            async for x in result:
+                text = x["text"]
+                meta_info = x["meta_info"]
+                # print(f"{text=}")
+                # print(f"{meta_info=}")
+
+                timestamp = time.perf_counter()
+                latency = timestamp - st
+
+                # First token
+                if ttft == 0.0:
+                    ttft = timestamp - st
+                # Decoding phase
+                else:
+                    output.itl.append(timestamp - most_recent_timestamp)
+                    most_recent_timestamp = timestamp
+
+                generated_text = text
+
+            output.prompt_tokens = meta_info["prompt_tokens"]
+            output.cached_tokens = meta_info["cached_tokens"]
+
+            output.cache_hit_rate = (
+                output.cached_tokens / output.prompt_tokens
+                if output.prompt_tokens > 0
+                else 0
+            )
+
+            output.generated_text = generated_text
+            output.latency = latency
+            output.ttft = ttft
+            output.success = True
+
+        except Exception as e:
+            output.error = str(e)
+            print(f"Error processing response: {e}")
+
+    elif backend == "vllm":
+        prompt = payload["text"]
+        sampling_params = SamplingParams(
+            temperature=payload["sampling_params_vllm"]["temperature"],
+            max_tokens=payload["sampling_params_vllm"]["max_tokens"],
+            stop=payload["sampling_params_vllm"]["stop"],
         )
-        async for x in result:
-            text = x["text"]
-            meta_info = x["meta_info"]
-            # print(f"{text=}")
-            # print(f"{meta_info=}")
 
-            timestamp = time.perf_counter()
-            latency = timestamp - st
+        st = time.perf_counter()
+        most_recent_timestamp = st
+        try:
+            request_id = f"req_{time.time()}"
+            generator = llm.generate(prompt, sampling_params, request_id=request_id)
+            async for res in generator:
+                timestamp = time.perf_counter()
+                latency = timestamp - st
 
-            # First token
-            if ttft == 0.0:
-                ttft = timestamp - st
-            # Decoding phase
-            else:
-                output.itl.append(timestamp - most_recent_timestamp)
-                most_recent_timestamp = timestamp
+                if ttft == 0.0:
+                    ttft = timestamp - st
+                else:
+                    output.itl.append(timestamp - most_recent_timestamp)
+                    most_recent_timestamp = timestamp
 
-            generated_text = text
+                generated_text = res.outputs[0].text
 
-        output.prompt_tokens = meta_info["prompt_tokens"]
-        output.cached_tokens = meta_info["cached_tokens"]
+            output.prompt_tokens = len(res.prompt_token_ids)
+            output.cached_tokens = res.num_cached_tokens
 
-        output.cache_hit_rate = (
-            output.cached_tokens / output.prompt_tokens
-            if output.prompt_tokens > 0
-            else 0
-        )
+            output.cache_hit_rate = (
+                output.cached_tokens / output.prompt_tokens
+                if output.prompt_tokens > 0
+                else 0
+            )
 
-        output.generated_text = generated_text
-        output.latency = latency
-        output.ttft = ttft
-        output.success = True
+            output.generated_text = generated_text
+            output.latency = latency
+            output.ttft = ttft
+            output.success = True
 
-    except Exception as e:
-        output.error = str(e)
-        print(f"Error processing response: {e}")
-
+        except Exception as e:
+            output.error = str(e)
+            print(f"Error processing response: {e}")
     if pbar:
         pbar.update(1)
     return output
@@ -218,7 +275,7 @@ def gen_payload(item, output_len, use_depattn=False):
     # For base attention
     payload = {
         "text": prompt,
-        "sampling_params": {
+        "sampling_params_sglang": {
             "temperature": 0.0,
             "max_new_tokens": output_len,
             "ignore_eos": True,
@@ -228,6 +285,11 @@ def gen_payload(item, output_len, use_depattn=False):
                 "<|end_of_text|>",
                 "<|endoftext|>",
             ],
+        },
+        "sampling_params_vllm": {
+            "temperature": 0,
+            "max_tokens": output_len,
+            "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
         },
         # "stream": True,
         # "lora_path": "",
@@ -300,6 +362,7 @@ class AttentionBenchmark:
         self.output_file = args.output_file
         self.log_file = args.log_file
         self.dataset_name = args.dataset
+        self.backend = args.backend
 
         # Load the dataset
         self.dataset = load_dataset(args.dataset, args.ent)
@@ -332,7 +395,9 @@ class AttentionBenchmark:
     async def handle_request(self, item):
         try:
             client_id, payload = item
-            response = await async_generate_with_engine(payload, self.pbar)
+            response = await async_generate_with_engine(
+                payload, self.pbar, self.backend
+            )
             if self.pbar.n == self.pbar.total:
                 self.finished_time = time.time()
             self.response_queue.put((client_id, response))
@@ -443,6 +508,7 @@ class AttentionBenchmark:
     def print_metrics(self):
         attn_type = "Dependency Attention" if self.use_depattn else "Base Attention"
         print(f"\n===== {attn_type} Benchmark Results =====")
+        print(f"Backend: {self.backend}")
         print(f"Dataset: {self.dataset_name}")
         print(f"Distribution: {self.distribution}")
         print(f"Request Rate: {self.request_rate} requests per second")
@@ -514,6 +580,7 @@ class AttentionBenchmark:
 
         log_entry = (
             f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
+            f"Backend: {self.backend}\n"
             f"Dataset: {self.dataset_name}\n"
             f"Distribution: {self.distribution}\n"
             f"Request Rate: {self.request_rate} requests per second\n"
@@ -537,18 +604,35 @@ if __name__ == "__main__":
 
     print(f"{args=}")
 
-    server_args = ServerArgs(
-        model_path=args.model,
-        port=args.port,
-        host="127.0.0.1",
-        device="cuda",
-        tp_size=1,
-        base_gpu_id=args.device,
-        chunked_prefill_size=20000,
-        mem_fraction_static=0.9,
-        log_level="info",
-        disable_overlap_schedule=True,
-    )
-    llm: Engine = sgl.Engine(server_args=server_args)
+    if args.backend == "sglang":
+        server_args = ServerArgs(
+            model_path=args.model,
+            port=args.port,
+            host="127.0.0.1",
+            device="cuda",
+            tp_size=len(args.device),
+            base_gpu_id=args.device[0],
+            chunked_prefill_size=20000,
+            mem_fraction_static=0.9,
+            log_level="info",
+            disable_overlap_schedule=True,
+            max_running_requests=args.max_running_requests,
+        )
+        llm: Engine = sgl.Engine(server_args=server_args)
+    elif args.backend == "vllm":
+
+        async def initialize_vllm():
+            global llm
+            engine_args = AsyncEngineArgs(
+                model=args.model,
+                gpu_memory_utilization=0.9,
+                enable_prefix_caching=True,
+                tensor_parallel_size=len(args.device),
+            )
+            llm = AsyncLLMEngine.from_engine_args(engine_args)
+
+        asyncio.run(initialize_vllm())
+    else:
+        raise ValueError(f"Unknown backend: {args.backend}")
 
     AttentionBenchmark(args).run()
