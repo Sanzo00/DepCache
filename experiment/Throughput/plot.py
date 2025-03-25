@@ -52,7 +52,7 @@ def plot_line(
     # fmt: on
 
     ax1 = plt.subplot(111)
-    plt.grid(axis="y", alpha=0.5)
+    # plt.grid(axis="y", alpha=0.5)
 
     for i, (x, y, label) in enumerate(zip(X, Y, labels)):
         ax1.plot(
@@ -78,6 +78,145 @@ def plot_line(
         handleheight=my_params["handleheight"],
         handlelength=my_params["handlelength"],
     )
+
+    plt.savefig(
+        figpath, dpi=1000, bbox_inches="tight", pad_inches=0, format="pdf"
+    )  # bbox_inches='tight'会裁掉多余的白边
+    print(figpath, "is plot.")
+    plt.close()
+
+
+def plot_line_all(
+    plot_params,
+    my_params,
+    X,
+    Y,
+    labels,
+    xlabel,
+    ylabel,
+    xticks,
+    yticks,
+    xlims,
+    ylims,
+    figpath,
+):
+    pylab.rcParams.update(plot_params)  # 更新自己的设置
+    plt.rcParams["pdf.fonttype"] = 42
+
+    mark_size = my_params["mark_size"]
+
+    # fmt: off
+    markers = [
+        'o', 'v', 'v', 'p', '*', 'd', 'X', 'D', 'o', 's', 'v', 'p', '*', 'd',
+        'X', 'D'
+    ]
+    # marker_every = [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
+    colors = [
+        'C0', 'C1', 'C2', 'C3', 'C4', 'C5',
+    ]
+    # fmt: on
+    # plt.grid(axis="y", alpha=0.5)
+
+    def one_ax(ax, X, Y, xtick, ytick, xlim, ylim, xlabel="", ylabel="", labels=None):
+        for i, (x, y) in enumerate(zip(X, Y)):
+
+            label = labels[i] if labels else None
+            ax.plot(
+                x,
+                y,
+                label=label,
+                color=colors[i],
+                marker=markers[i],
+                markersize=mark_size,
+            )
+
+        ax.set_yticks(ytick)
+        ax.set_xticks(xtick)
+        ax.set_ylim(ylim)
+        ax.set_xlim(xlim)
+
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+
+        if labels:
+
+            plt.legend(
+                # legs,
+                # labels,
+                ncol=my_params["ncol"],
+                bbox_to_anchor=my_params["anchor"],
+                columnspacing=my_params["columnspacing"],
+                labelspacing=my_params["labelspacing"],
+                handletextpad=my_params["handletextpad"],
+                handleheight=my_params["handleheight"],
+                handlelength=my_params["handlelength"],
+            )
+
+    for i, (x, y, xtick, ytick, xlim, ylim) in enumerate(
+        zip(X, Y, xticks, yticks, xlims, ylims)
+    ):
+        ax = plt.subplot(3, 4, i + 1)
+        # ax_xlabel = xlabel if i == 9 else ""
+        ax_xlabel = ""
+        ax_ylabel = ylabel if i in [0, 4, 8] else ""
+        ax_labels = labels if i == 0 else None
+
+        one_ax(
+            ax,
+            x,
+            y,
+            xtick,
+            ytick,
+            xlim,
+            ylim,
+            xlabel=ax_xlabel,
+            ylabel=ax_ylabel,
+            labels=ax_labels,
+        )
+
+    # plt.text(*my_params_all['xlabel_loc'], xlabel, fontsize=plot_params['axes.labelsize'],transform=ax.transAxes)
+    plt.text(
+        *my_params_all["xlabel_loc"], xlabel, fontsize=plot_params["axes.labelsize"]
+    )
+
+    plt.text(
+        *my_params_all["llama_loc"], "Llama3-8B", fontsize=plot_params["axes.labelsize"]
+    )
+    plt.text(
+        *my_params_all["mistral_loc"],
+        "Mistral-7B",
+        fontsize=plot_params["axes.labelsize"],
+    )
+    plt.text(
+        *my_params_all["qween14_loc"],
+        "Qwen2.5-14B",
+        fontsize=plot_params["axes.labelsize"],
+    )
+    plt.text(
+        *my_params_all["qwen32_loc"],
+        "Qwen2.5-14B",
+        fontsize=plot_params["axes.labelsize"],
+    )
+
+    plt.text(
+        *my_params_all["rgb_loc"],
+        "RGB\nDataset",
+        fontsize=plot_params["axes.labelsize"],
+    )
+    plt.text(
+        *my_params_all["multi_loc"],
+        "MultiHop\nDataset",
+        fontsize=plot_params["axes.labelsize"],
+    )
+    plt.text(
+        *my_params_all["dragon_loc"],
+        "DragonBall\nDataset",
+        fontsize=plot_params["axes.labelsize"],
+    )
+
+    # ax.text(0.5, 0.9, "Title", transform=ax.transAxes, fontsize=14)
+
+    plt.subplots_adjust(hspace=my_params["hspace"], wspace=my_params["wspace"])
 
     plt.savefig(
         figpath, dpi=1000, bbox_inches="tight", pad_inches=0, format="pdf"
@@ -164,65 +303,72 @@ req_rates = {
 }
 
 plot_config = {
-    "rgb_llama3_xlim": (0, 3.5),
-    "rgb_llama3_xtick": np.linspace(0, 3.5, 6),
-    "rgb_llama3_ylim": (0, 8),
-    "rgb_llama3_ytick": np.linspace(0, 8, 5),
+    "rgb_llama3_xlim": (0, 3.4),
+    "rgb_llama3_xtick": np.linspace(0, 3, 4),
+    "rgb_llama3_ylim": (0, 3),
+    "rgb_llama3_ytick": np.linspace(0, 3, 4),
 
-    "rgb_mistral_xlim": (0, 3),
-    "rgb_mistral_ylim": (0, 10),
-    "rgb_mistral_xtick": np.linspace(0, 3, 4),
-    "rgb_mistral_ytick": np.linspace(0, 10, 5),
+    "rgb_mistral_xlim": (0, 2.5),
+    "rgb_mistral_ylim": (0, 3),
+    "rgb_mistral_xtick": np.linspace(0, 2, 3),
+    "rgb_mistral_ytick": np.linspace(0, 3, 4),
 
-    "rgb_qwen_14b_xlim": (0, 3),
-    "rgb_qwen_14b_xtick": np.linspace(0, 3, 6),
-    "rgb_qwen_14b_ylim": (0, 10),
-    "rgb_qwen_14b_ytick": np.linspace(0, 10, 5),
+    "rgb_qwen_14b_xlim": (0, 2.1),
+    "rgb_qwen_14b_xtick": np.linspace(0, 2, 3),
+    "rgb_qwen_14b_ylim": (0, 3),
+    "rgb_qwen_14b_ytick": np.linspace(0, 3, 4),
 
-    "rgb_qwen_32b_xlim": (0, 1.5),
-    "rgb_qwen_32b_xtick": np.linspace(0, 1.5, 6),
-    "rgb_qwen_32b_ylim": (0, 10),
-    "rgb_qwen_32b_ytick": np.linspace(0, 10, 5),
+    "rgb_qwen_32b_xlim": (0, 1.2),
+    "rgb_qwen_32b_xtick": np.linspace(0, 1, 3),
+    "rgb_qwen_32b_ylim": (0, 5),
+    "rgb_qwen_32b_ytick": np.linspace(0, 4, 3),
 
-    "multihop_llama3_xlim": (0, 9),
+    #############################################
+    "multihop_llama3_xlim": (0, 8),
     "multihop_llama3_ylim": (0, 3),
-    "multihop_llama3_xtick": np.linspace(0, 9, 4),
-    "multihop_llama3_ytick": np.linspace(0, 3, 5),
+    "multihop_llama3_xtick": np.linspace(0, 8, 5),
+    "multihop_llama3_ytick": np.linspace(0, 3, 4),
 
-    "multihop_mistral_xlim": (0, 9),
+    "multihop_mistral_xlim": (0, 8),
     "multihop_mistral_ylim": (0, 3),
-    "multihop_mistral_xtick": np.linspace(0, 9, 4),
-    "multihop_mistral_ytick": np.linspace(0, 3, 5),
+    "multihop_mistral_xtick": np.linspace(0, 8, 5),
+    "multihop_mistral_ytick": np.linspace(0, 3, 4),
 
-    "multihop_qwen_14b_xlim": (0, 6),
-    "multihop_qwen_14b_ylim": (0, 5),
-    "multihop_qwen_14b_xtick": np.linspace(0, 6, 5),
-    "multihop_qwen_14b_ytick": np.linspace(0, 5, 5),
+    "multihop_qwen_14b_xlim": (0, 5),
+    "multihop_qwen_14b_ylim": (0, 4),
+    "multihop_qwen_14b_xtick": np.linspace(0, 5, 3),
+    "multihop_qwen_14b_ytick": np.linspace(0, 4, 3),
 
-    "multihop_qwen_32b_xlim": (0,4),
-    "multihop_qwen_32b_ylim": (0, 9),
-    "multihop_qwen_32b_xtick": np.linspace(0, 4, 5),
-    "multihop_qwen_32b_ytick": np.linspace(0, 9, 5),
+    "multihop_qwen_32b_xlim": (0, 3),
+    "multihop_qwen_32b_ylim": (0, 4),
+    "multihop_qwen_32b_xtick": np.linspace(0, 3, 4),
+    "multihop_qwen_32b_ytick": np.linspace(0, 4, 3),
 
-    "dragonball_llama3_xlim": (0, 8),
-    "dragonball_llama3_ylim": (0, 5),
-    "dragonball_llama3_xtick": np.linspace(0, 8, 5),
-    "dragonball_llama3_ytick": np.linspace(0, 5, 5),
+    #############################################
+    "dragonball_llama3_xlim": (0, 6),
+    "dragonball_llama3_xtick": np.linspace(0, 6, 4),
+    "dragonball_llama3_ylim": (0, 3.2),
+    "dragonball_llama3_ytick": np.linspace(0, 3, 4),
 
-    "dragonball_mistral_xlim": (0, 8),
+    # "dragonball_llama3_xlim": (0, 6),
+    # "dragonball_llama3_xtick": np.linspace(0, 6, 4),
+    # "dragonball_llama3_ylim": (0, 2),
+    # "dragonball_llama3_ytick": np.linspace(0, 2, 3),
+
+    "dragonball_mistral_xlim": (0, 6),
+    "dragonball_mistral_xtick": np.linspace(0, 6, 3),
     "dragonball_mistral_ylim": (0, 3),
-    "dragonball_mistral_xtick": np.linspace(0, 8, 5),
-    "dragonball_mistral_ytick": np.linspace(0, 3, 5),
+    "dragonball_mistral_ytick": np.linspace(0, 3, 4),
 
-    "dragonball_qwen_14b_xlim": (0, 6),
-    "dragonball_qwen_14b_ylim": (0, 7),
-    "dragonball_qwen_14b_xtick": np.linspace(0, 6, 5),
-    "dragonball_qwen_14b_ytick": np.linspace(0, 7, 5),
+    "dragonball_qwen_14b_xlim": (0, 3),
+    "dragonball_qwen_14b_ylim": (0, 3),
+    "dragonball_qwen_14b_xtick": np.linspace(0, 3, 4),
+    "dragonball_qwen_14b_ytick": np.linspace(0, 3, 4),
 
-    "dragonball_qwen_32b_xlim": (0,4),
-    "dragonball_qwen_32b_ylim": (0, 14),
-    "dragonball_qwen_32b_xtick": np.linspace(0, 4, 5),
-    "dragonball_qwen_32b_ytick": np.linspace(0, 14, 5),
+    "dragonball_qwen_32b_xlim": (0, 2),
+    "dragonball_qwen_32b_ylim": (0, 4),
+    "dragonball_qwen_32b_xtick": np.linspace(0, 2, 3),
+    "dragonball_qwen_32b_ytick": np.linspace(0, 4, 3),
 }
 # fmt: on
 
@@ -260,6 +406,49 @@ my_params = {
 }
 
 
+params_all = {
+    "axes.labelsize": "11",
+    "xtick.labelsize": "11",
+    "ytick.labelsize": "11",
+    "lines.linewidth": 1.5,
+    "legend.fontsize": "11",
+    "figure.figsize": "11.2, 4.5",
+    "legend.loc": "upper center",  # []"upper right", "upper left"]
+    "legend.frameon": False,
+    "font.family": "Arial",
+    "font.serif": "Arial",
+}
+my_params_all = {
+    "ncol": 3,  # 图例列数
+    "anchor": (2.2, 1.7),  # 图例位置
+    # "xlabel_loc": (-4.5, -2),
+    "xlabel_loc": (-3.5, -2),
+    "llama_loc": (-7, 15),
+    "mistral_loc": (-4.5, 15),
+    "qween14_loc": (-2, 15),
+    "qwen32_loc": (0.5, 15),
+    "rgb_loc": (-8.9, 12),
+    "multi_loc": (-8.9, 6.5),
+    "dragon_loc": (-8.9, 1.5),
+    "hspace": 0.3,
+    "wspace": 0.25,
+    "columnspacing": 10,  # 横向图例间距
+    "labelspacing": 1.5,  # 纵向图例间距
+    "handletextpad": 1,  # 文字距离
+    "handleheight": 1,  # 图例高度
+    "handlelength": 2,  # 图例宽度
+    "ylabel_loc": (2.5, 1.5),
+    "mark_size": 4,
+    "bar_width": 0.2,
+    "bar_line": 1.0,
+    "colors": [
+        "C2",
+        "C1",
+        "C0",
+    ],
+    "hatchs": ["xx", "..", "**", "++"],
+}
+
 create_dir("./pdf")
 
 
@@ -277,6 +466,11 @@ datasets = [
     "dragonball_qwen_14b",
     "dragonball_qwen_32b",
 ]
+
+all_X, all_Y = [], []
+all_xlim, all_ylim = [], []
+all_xtick, all_ytick = [], []
+
 for dataset in datasets:
     # for dist in ["poisson", "uniform"]:
     for dist in ["uniform"]:
@@ -368,6 +562,13 @@ for dataset in datasets:
                 X_throuthput.append(sorted_throughput)
                 Y_ttft.append(sorted_avg_ttft)
 
+        all_X.append(X_throuthput)
+        all_Y.append(Y_ttft)
+        all_xlim.append(plot_config[f"{dataset}_xlim"])
+        all_ylim.append(plot_config[f"{dataset}_ylim"])
+        all_xtick.append(plot_config[f"{dataset}_xtick"])
+        all_ytick.append(plot_config[f"{dataset}_ytick"])
+
         plot_line(
             X=X_throuthput,
             Y=Y_ttft,
@@ -382,3 +583,19 @@ for dataset in datasets:
             plot_params=params,
             my_params=my_params,
         )
+
+
+plot_line_all(
+    X=all_X,
+    Y=all_Y,
+    labels=["SGLang", "vLLM", "DepCache (our)"],
+    xlabel="Request Rate (req/s)",
+    ylabel="TTFT (s)",
+    ylims=all_ylim,
+    xlims=all_xlim,
+    xticks=all_xtick,
+    yticks=all_ytick,
+    figpath=f"./pdf/throughput_ttft.pdf",
+    plot_params=params_all,
+    my_params=my_params_all,
+)
