@@ -478,7 +478,7 @@ for dataset in datasets:
         X_throuthput = []
         Y_ttft = []
         for attn in ["selfattn", "depattn"]:
-            for backend in ["sglang", "vllm"]:
+            for backend in ["vllm", "sglang"]:
                 if backend == "vllm":
                     if attn == "selfattn":
                         result_file = f"./result/{dataset}_{dist}_{attn}_{backend}.log"
@@ -572,7 +572,7 @@ for dataset in datasets:
         plot_line(
             X=X_throuthput,
             Y=Y_ttft,
-            labels=["SGLang", "vLLM", "DepCache (our)"],
+            labels=["vLLM", "SGLang", "DepCache (our)"],
             xlabel="Request Rate (req/s)",
             ylabel="TTFT (s)",
             ylim=plot_config[f"{dataset}_ylim"],
@@ -588,7 +588,7 @@ for dataset in datasets:
 plot_line_all(
     X=all_X,
     Y=all_Y,
-    labels=["SGLang", "vLLM", "DepCache (our)"],
+    labels=["vLLM", "SGLang", "DepCache (our)"],
     xlabel="Request Rate (req/s)",
     ylabel="TTFT (s)",
     ylims=all_ylim,

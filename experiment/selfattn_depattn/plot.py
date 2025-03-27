@@ -200,9 +200,9 @@ if __name__ == "__main__":
         "bar_width": 0.25,
         "bar_line": 1.0,
         "colors": [
-            "C2",
-            "C1",
             "C0",
+            "C1",
+            "C2",
         ],
         "hatchs": ["xx", "..", "**", "++"],
     }
