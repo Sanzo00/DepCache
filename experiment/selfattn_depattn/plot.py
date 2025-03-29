@@ -191,18 +191,22 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 2,  # 图例列数
-        "anchor": (0.5, 1.3),  # 图例位置
+        "anchor": (0.5, 1.28),  # 图例位置
         "columnspacing": 2,  # 横向图例间距
-        "labelspacing": 0.5,  # 纵向图例间距
+        "labelspacing": 0.3,  # 纵向图例间距
         "handletextpad": 0.3,  # 文字距离
-        "handleheight": 0.8,  # 图例高度
-        "handlelength": 1.3,  # 图例宽度
-        "bar_width": 0.25,
+        "handleheight": 0.6,  # 图例高度
+        "handlelength": 1.1,  # 图例宽度
+        "bar_width": 0.2,
         "bar_line": 1.0,
         "colors": [
             "C0",
             "C1",
-            "C2",
+            "#6baed6",
+            # "C2",
+            # "C3",
+            "#fdae6b",
+            # "#ffbb78"
         ],
         "hatchs": ["xx", "..", "**", "++"],
     }
@@ -233,10 +237,10 @@ if __name__ == "__main__":
     token_lengths = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
 
     # labels = ["SelfAttn", "DepAttn (our)"]
-    labels = ["SelfAttn", "DepAttn", "DepAttn (with kv cache)"]
     # labels = ["SelfAttn", "DepAttn (with kv cache)", "DepAttn"]
     ylabel = "TTFT (s)"
-    xlabel = "Input Prompt Length"
+    # xlabel = "Input Prompt Length"
+    xlabel = "Prompt Length"
     xlim = (-0.5, 7.5)
 
     create_dir("./pdf/TTFT_all")
@@ -261,24 +265,57 @@ if __name__ == "__main__":
             depattn_wocache = data_wocache[f"{model}_{dataset}"]["DepAttn"]
             depattn_cache = data_cache[f"{model}_{dataset}"]["DepAttn"]
 
-            print("SelfAttn_cache:", [f"{x:.3f}" for x in selfattn_cache])
-            print("SelfAttn_wocache:", [f"{x:.3f}" for x in selfattn_wocache])
-            print("SelfAttn_avg:", [f"{x:.3f}" for x in selfattn_avg])
+            # print("SelfAttn_cache:", [f"{x:.3f}" for x in selfattn_cache])
+            # print("SelfAttn_wocache:", [f"{x:.3f}" for x in selfattn_wocache])
+            # print("SelfAttn_avg:", [f"{x:.3f}" for x in selfattn_avg])
 
-            print("DepAttn_cache:", [f"{x:.3f}" for x in depattn_cache])
-            print("DepAttn_wocache:", [f"{x:.3f}" for x in depattn_wocache])
+            # print("DepAttn_cache:", [f"{x:.3f}" for x in depattn_cache])
+            # print("DepAttn_wocache:", [f"{x:.3f}" for x in depattn_wocache])
 
+            speedup = [round(s / d, 2) for s, d in zip(selfattn_avg, depattn_wocache)]
             print(
-                "Speedup (wocache):",
-                [f"{s/d:.3f}" for s, d in zip(selfattn_avg, depattn_wocache)],
+                f"Speedup over avg (wocache): {speedup}, min {min(speedup)}, max {max(speedup)}"
             )
 
+            speedup = [round(s / d, 2) for s, d in zip(selfattn_avg, depattn_cache)]
             print(
-                "Speedup (cache):",
-                [f"{s/d:.3f}" for s, d in zip(selfattn_avg, depattn_cache)],
+                f"Speedup over avg (cache): {speedup}, min {min(speedup)}, max {max(speedup)}"
             )
 
-            Y = [selfattn_avg, depattn_wocache, depattn_cache]
+            speedup = [
+                round(s / d, 2) for s, d in zip(selfattn_wocache, depattn_wocache)
+            ]
+            print(
+                f"Speedup (wocache): {speedup}, min {min(speedup)}, max {max(speedup)}"
+            )
+
+            speedup = [round(s / d, 2) for s, d in zip(selfattn_cache, depattn_cache)]
+            print(f"Speedup (cache): {speedup}, min {min(speedup)}, max {max(speedup)}")
+
+            speedup = [
+                round(s / d, 2) for s, d in zip(selfattn_wocache, selfattn_cache)
+            ]
+            print(
+                f"Speedup (selfattn wocache/cache): {speedup}, min {min(speedup)}, max {max(speedup)}"
+            )
+
+            speedup = [round(s / d, 2) for s, d in zip(depattn_wocache, depattn_cache)]
+            print(
+                f"Speedup (depattn wocache/cache): {speedup}, min {min(speedup)}, max {max(speedup)}"
+            )
+
+            # Y = [selfattn_avg, depattn_wocache, depattn_cache]
+            # labels = ["SelfAttn", "DepAttn", "DepAttn (with kv cache)"]
+            # Y = [selfattn_wocache, selfattn_cache, depattn_wocache, depattn_cache]
+            # labels = ["SelfAttn", "SelfAttn (with kv cache)", "DepAttn", "DepAttn (with kv cache)"]
+
+            Y = [selfattn_wocache, depattn_wocache, selfattn_cache, depattn_cache]
+            labels = [
+                "SelfAttn",
+                "DepAttn",
+                "SelfAttn (with kv cache)",
+                "DepAttn (with kv cache)",
+            ]
 
             figpath = f"./pdf/TTFT_all/{model}_{dataset}.pdf"
             plot(
