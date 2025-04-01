@@ -1,7 +1,4 @@
 import os
-import time
-
-import numpy as np
 
 from utils import create_dir
 
@@ -22,6 +19,13 @@ data_path = {
     "multihop_llama3_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_llama3.json",
     "multihop_mistral_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_mistral.json",
     "multihop_qwen_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_qwen.json",
+    "rgb_path300_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num200.json",
+    "rgb_path300_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num50.json",
+    "rgb_path200_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path200_num50.json",
+    "rgb_path250_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num500.json",
+    "rgb_path300_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num500.json",
+    "rgb_path300_num1000": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num1000.json",
+    "rgb_path250_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num200.json",
 }
 
 
@@ -32,9 +36,7 @@ qwen_32b = "/home/hdd/model/Qwen2.5-32B-Instruct"
 qwen_14b = "/home/hdd/model/Qwen2.5-14B-Instruct"
 
 
-NUM_CLIENTS = 100000
 OUTPUT_LENGTH = 1
-NUM_ROUNDS = 1
 
 
 create_dir("./log")
@@ -46,104 +48,146 @@ def run_benchmark(
     datasets,
     dists,
     rates,
-    attns,
     device,
     port,
     kv_mem_sizes,
     cache_policys,
+    req_dists,
+    req_nums,
+    temp_windows=[50],
     ent=-1,
-    is_random=True,
     batch_size=128,
-    window_size=128,
+    window_sizes=[128],
     disable_dummy=True,
+    jump_forward=True,
+    **kwargs,
 ):
 
     for model in models:
         for dataset in datasets:
             for dist in dists:
                 for rate in rates:
-                    for attn in attns:
-                        for kv_mem_size in kv_mem_sizes:
-                            for cache_policy in cache_policys:
-                                print(f"======================================")
-                                print(f"Running {attn} benchmark...")
-                                print(f"Testing distribution: {dist}")
-                                print(f"Test dataset: {dataset}")
-                                print(f"Request rate: {rate} req/s")
-                                print(f"Cache policy: {cache_policy} ")
-                                print(f"KV cache size: {kv_mem_size} GB")
-                                print(f"======================================")
+                    for kv_mem_size in kv_mem_sizes:
+                        for req_num in req_nums:
+                            for req_dist in req_dists:
+                                for cache_policy in cache_policys:
+                                    for ws in window_sizes:
+                                        for temp_w in temp_windows:
+                                            print(
+                                                f"======================================"
+                                            )
+                                            print(f"Testing distribution: {dist}")
+                                            print(f"Test dataset: {dataset}")
+                                            print(f"Request rate: {rate} req/s")
+                                            print(f"Cache policy: {cache_policy} ")
+                                            print(f"Request dist: {req_dist} ")
+                                            print(f"Request num: {req_num} ")
+                                            print(f"KV cache size: {kv_mem_size} GB")
+                                            print(
+                                                f"======================================"
+                                            )
 
-                                is_random_str = "_random" if is_random else ""
-                                log_file = f"./log/{dataset}_win{window_size}_bs{batch_size}_mem{kv_mem_size}{is_random_str}.log"
-                                output_file = f"./result/{dataset}_{dist}_{attn}.log"
+                                            # log_file = f"./log/{dataset}_{req_dist}_req{req_num}_win{window_size}_bs{batch_size}_{kv_mem_size}G.log"
 
-                                command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent} --kv-mem-size  {kv_mem_size} --cache-policy  {cache_policy} --batch-size {batch_size} --window-size {window_size}"
+                                            log_file = f"./log/aa{dataset}_rate{rate}_mem{kv_mem_size}_reqn{req_num}_tempw{temp_w}_ws{ws}.log"
 
-                                if attn == "depattn":
-                                    command += " --use-depattn"
-                                if is_random:
-                                    command += " --random"
+                                            output_file = f"./result/{dataset}_{req_dist}_req{req_num}.log"
 
-                                if disable_dummy:
-                                    command += " --disable-dummy-request"
+                                            command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate}  --output-length {OUTPUT_LENGTH}  --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent} --kv-mem-size  {kv_mem_size} --cache-policy  {cache_policy} --batch-size {batch_size} --window-size {ws}  --use-depattn --req-num {req_num} --req-dist {req_dist}"
+
+                                            if disable_dummy:
+                                                command += " --disable-dummy-request"
+
+                                            if jump_forward:
+                                                command += " --jump-forward"
+
+                                            if kwargs:
+                                                for key, value in kwargs.items():
+                                                    command += f" --{key.replace('_', '-')} {value}"
+
+                                            print(f"{command=}")
+                                            os.system(command)
+
+                                            if req_dist != "temporal":
+                                                break
+
+
+# datasets = ["rgb_path250_num200", "rgb_path300_num500","multihop_llama3","multihop_llama3_sim"]
+datasets = ["rgb_path300_num500"]
+# datasets = ["multihop_llama3"]
+# datasets = ["rgb_llama3", "multihop_llama3"]
+device = 2
+# rates=[4, 6, 8, 10, 12, 15],
+# kv_mem_sizes=[4, 6, 8, 10]
+# kv_mem_sizes=[2, 4, 6, 8]
+# kv_mem_sizes=[2,6,8]
+kv_mem_sizes = [16]
+# kv_mem_sizes=[10,12]
+# kv_mem_sizes=[2,6,8,10,12]
+# rates=[4, 7, 10]
+rates = [8]
+cache_policys = [
+    "lru",
+    "lru_future",
+    "lfu",
+    "lfu_future",
+    "pgdsf",
+    "pgdsf_future",
+]
+ent = -1
+batch_size = 8
+# window_sizes=[20, 40, 60]
+window_sizes = [16]
+# window_sizes=[10, 20, 40, 60, 80, 100, 120]
+# req_dists=["uniform", "zipf", "original", "temporal"]
+# req_dists=["original"]
+# req_dists=["uniform"]
+req_dists = ["zipf"]
+# req_dists=["temporal"]
+# , "temporal"
+# req_dists=["temporal"]
+# req_nums=[300, 400, 500]
+req_nums = [1000]
+# req_nums=[500]
+zipf_alpha = 1.2
+temp_ratio = 0.6
+# temp_windows=[50, 100, 200]
+temp_windows = [50]
+hist_weight = 0.2
+future_weight = 0.8
+
+for dataset in datasets:
+    for kv_mem_size in kv_mem_sizes:
+        for rate in rates:
+            for req_num in req_nums:
+                for req_dist in req_dists:
+                    for cache_policy in cache_policys:
+                        for ws in window_sizes:
+                            for temp_w in temp_windows:
+
+                                log_file = f"./log/{dataset}_mem{kv_mem_size}.log"
+                                output_file = f"./result/{dataset}_mem{kv_mem_size}.log"
+
+                                command = f"python cache_demo.py --dataset {dataset} --cache-policy  {cache_policy} --kv-mem-size  {kv_mem_size} --req-num {req_num} --req-rate {rate} --req-dist {req_dist} --hist-weight {hist_weight}  --future-weight {future_weight}  --window-size {ws} --temp-window {temp_w} --temp-ratio {temp_ratio} --batch-size {batch_size} --log-file {log_file} --output-file {output_file} &"
+
+                                # CacheDemo(args).run()
+
+                                #    --device {device} --port {port} --ent {ent}   --batch-size {batch_size} --use-depattn  "
+
+                                # args.cache_policy = cache_policy
+                                # args.cache_policy = 'lru'
+
+                                # args.kv_mem_size = kv_mem_size
+                                # args.req_num = req_num
+                                # args.req_rate = rate
+                                # args.dataset = dataset
+                                # args.req_dist = req_dist
+                                # args.hist_weight = hist_weight
+                                # args.future_weight = future_weight
+                                # args.window_size = ws
+                                # args.temp_window = temp_w
+                                # args.temp_ratio = temp_ratio
+                                # args.batch_size = batch_size
 
                                 print(f"{command=}")
                                 os.system(command)
-
-                                time.sleep(1)
-
-
-if __name__ == "__main__":
-    # run_all_test()
-    # rates = np.arange(1, 5.5, 0.5).tolist()
-    # dists = ["poisson", "uniform"]
-    # rates = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
-    # rates = [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0]
-
-    # rates = np.arange(0.3, 20.1, 0.3).tolist()
-    # rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
-    # print(rates)
-
-    # for i in range(3):
-    run_benchmark(
-        models=[llama3],
-        datasets=["multihop_llama3_sim"],
-        # datasets=["multihop_llama3"],
-        # datasets=["multihop_llama3","multihop_llama3_sim"],
-        dists=["poisson"],
-        rates=[10],
-        attns=["depattn"],
-        # kv_mem_sizes=[0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1],
-        kv_mem_sizes=[0.4],
-        cache_policys=[
-            "lru",
-            "lru_future",
-            "lfu",
-            "lfu_future",
-            "pgdsf",
-            "pgdsf_future",
-        ],
-        device=1,
-        port=34000,
-        ent=4,
-        is_random=False,
-        batch_size=3,
-        window_size=5,
-        disable_dummy=True,
-    )
-
-    # for i in range(3):
-    #     run_benchmark(
-    #         models=[mistral],
-    #         datasets=["rgb_mistral", "multihop_mistral"],
-    #         # models=[llama3],
-    #         # datasets=["multihop_llama3"],
-    #         dists=['uniform'],
-    #         rates=rates,
-    #         attns=["depattn", "selfattn"],
-    #         # attns=["depattn"],
-    #         device=2,
-    #         port=32000,
-    #         ent=8,
-    #     )

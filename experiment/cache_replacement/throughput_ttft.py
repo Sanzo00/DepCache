@@ -9,6 +9,7 @@ import time
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from filelock import FileLock
 from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
 
@@ -26,6 +27,7 @@ from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import get_date_now, read_json
 
+random.seed(2000)
 preamble, query = None, None
 
 
@@ -48,6 +50,7 @@ class DepCacheInfo(BaseModel):
     system: str
     context: Union[str, List[List[str]]]
     query: str
+    id: int
 
 
 def parse_args():
@@ -65,12 +68,6 @@ def parse_args():
         type=int,
         default=64,
         help="Length of each output",
-    )
-    parser.add_argument(
-        "--num-rounds",
-        type=int,
-        default=5,
-        help="Number of rounds per client",
     )
     parser.add_argument(
         "--distribution",
@@ -157,11 +154,6 @@ def parse_args():
         help="kv cache memory size",
     )
     parser.add_argument(
-        "--random",
-        action="store_true",
-        help="whether shuffle the dataset",
-    )
-    parser.add_argument(
         "--batch-size",
         type=int,
         default=128,
@@ -177,6 +169,55 @@ def parse_args():
         "--disable-dummy-request",
         action="store_true",
         help="disable dummy request optim",
+    )
+    parser.add_argument(
+        "--jump-forward",
+        action="store_true",
+        help="jump forward computation",
+    )
+    parser.add_argument(
+        "--req-num",
+        type=int,
+        default=-1,
+        help="the num of request",
+    )
+    parser.add_argument(
+        "--req-dist",
+        type=str,
+        default="uniform",
+        choices=["original", "uniform", "zipf", "temporal"],
+        help="disable dummy request optim",
+    )
+    # config for req dist
+    parser.add_argument(
+        "--zipf-alpha",
+        type=float,
+        default=1.2,
+        help="zipf alpha",
+    )
+    parser.add_argument(
+        "--temp-ratio",
+        type=float,
+        default=0.8,
+        help="locaility of temporal request distribution",
+    )
+    parser.add_argument(
+        "--temp-window",
+        type=int,
+        default=100,
+        help="window size of temporal request distribution",
+    )
+    parser.add_argument(
+        "--hist-weight",
+        type=float,
+        default=0.5,
+        help="hist weight for future cache algo.",
+    )
+    parser.add_argument(
+        "--future-weight",
+        type=float,
+        default=0.5,
+        help="future weight for future cache algo.",
     )
     return parser.parse_args()
 
@@ -197,6 +238,7 @@ async def async_generate_with_engine(
             system=payload["depcache_info"]["system"],
             context=payload["depcache_info"]["context"],
             query=payload["depcache_info"]["query"],
+            id=payload["depcache_info"]["id"],
         )
 
     st = time.perf_counter()
@@ -224,7 +266,7 @@ async def async_generate_with_engine(
             # Decoding phase
             else:
                 output.itl.append(timestamp - most_recent_timestamp)
-                most_recent_timestamp = timestamp
+            most_recent_timestamp = timestamp
 
             generated_text = text
 
@@ -286,6 +328,7 @@ def gen_payload(item, output_len, use_depattn=False):
                     "system": preamble,
                     "context": context,
                     "query": query_,
+                    "id": item["id"],
                 },
             }
         )
@@ -295,7 +338,7 @@ def gen_payload(item, output_len, use_depattn=False):
 
 class ReadyQueue:
 
-    def __init__(self, init_requests=None, policy="random"):
+    def __init__(self, init_requests=None, policy="fifo"):
         self.lock = threading.Lock()
         self.requests = init_requests or []
         self.policy = policy
@@ -331,6 +374,14 @@ def load_dataset(path, ent):
     return dataset
 
 
+from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    GenerationConfig,
+    PreTrainedTokenizer,
+)
+
+
 class AttentionBenchmark:
     def __init__(self, args, llm: Engine):
         self.use_depattn = args.use_depattn
@@ -339,37 +390,77 @@ class AttentionBenchmark:
         self.start_time = None
         self.finished_time = None
         self.output_length = args.output_length
-        self.num_rounds = args.num_rounds
         self.output_file = args.output_file
         self.log_file = args.log_file
         self.dataset_name = args.dataset
 
         self.llm = llm
+        # server info
         self.cache_policy = args.cache_policy
         self.kv_mem_size = args.kv_mem_size
+        self.batch_size = args.batch_size
+        self.disable_dummy_request = args.disable_dummy_request
+
+        # config for request distribution
+        self.req_num = args.req_num
+        self.req_dist = args.req_dist
+        self.temp_window = args.temp_window
+        self.temp_ratio = args.temp_ratio
+        self.zipf_alpha = args.zipf_alpha
+        self.window_size = args.window_size
+        self.hist_weight = args.hist_weight
+        self.future_weight = args.future_weight
+
+        # file lock
+        self.loglock = FileLock("log.lock")
+        self.simpleloglock = FileLock("log_simple.lock")
+        self.resultlock = FileLock("result.lock")
+
+        self.tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
+            pretrained_model_name_or_path=args.model, use_fast=False
+        )
 
         # Load the dataset
         self.dataset = load_dataset(args.dataset, args.ent)
 
-        random.seed(2000)
+        old_dataset_len = len(self.dataset)
+        for item in self.dataset:
+            assert item
+        # generate specify request distibution
+        print(f"{self.req_dist=}")
+        if self.req_dist != "original":
+            self.dataset = self.generate_req_dist(self.dataset)
+        else:
+            self.req_num = len(self.dataset)
+            print(f"{self.req_num=}")
 
-        if args.random:
-            print(f"shuffle the dataset!")
-            random.shuffle(self.dataset)
+        dataset_ids = [item["id"] for item in self.dataset]
+        print(f"{dataset_ids=}")
 
-        num_samples = min(len(self.dataset), args.num_clients * args.num_rounds)
-        self.dataset = self.dataset[:num_samples]
+        new_dataset_len = len(self.dataset)
+
+        print(f"################ Datatset info")
+        print(f"old dataset {old_dataset_len=}")
+        print(f"new dataset {new_dataset_len=}")
 
         init_requests = [
-            (i, gen_payload(self.dataset[i], args.output_length, self.use_depattn))
-            for i in range(min(args.num_clients, len(self.dataset)))
+            gen_payload(item, args.output_length, self.use_depattn)
+            for item in self.dataset
         ]
 
+        token_lens = [
+            len(self.tokenizer.encode(item["text"], add_special_tokens=False))
+            for item in init_requests
+        ]
+        print(f"avg prompt len {np.average(token_lens):.3f}")
+        print(f"max prompt len {max(token_lens):.3f}")
+        print(f"min prompt len {max(token_lens):.3f}")
+        print(f"#############################")
+
         self.ready_queue = ReadyQueue(init_requests=init_requests, policy=args.policy)
-        # self.dataset = self.dataset[args.num_clients :]
 
         self.response_queue = queue.Queue()
-        total_requests = min(len(self.dataset), args.num_clients * args.num_rounds)
+        total_requests = len(self.dataset)
         self.pbar = tqdm(total=total_requests)
 
         self.performance_metrics = {
@@ -380,13 +471,47 @@ class AttentionBenchmark:
             "cache_hit_rate": [],
         }
 
-    async def handle_request(self, item):
+    def generate_req_dist(self, dataset):
+
+        random.seed(2000)
+
+        if self.req_num == -1:
+            return dataset
+
+        data_size = len(dataset)
+
+        if self.req_dist == "zipf":
+            raw = np.random.zipf(self.zipf_alpha, self.req_num)
+            req_ids = [x % data_size for x in raw]
+        elif self.req_dist == "uniform":
+            req_ids = [random.randint(0, data_size - 1) for _ in range(self.req_num)]
+        elif self.req_dist == "temporal":
+            history = []
+            req_ids = []
+            for _ in range(self.req_num):
+                if history and random.random() < self.temp_ratio:
+                    # 从最近访问的滑动窗口中采样
+                    req_ids.append(random.choice(history[-self.temp_window :]))
+                else:
+                    item = random.randint(0, data_size - 1)
+                    req_ids.append(item)
+                history.append(req_ids[-1])
+        else:
+            raise NotImplementedError
+
+        assert len(req_ids) == self.req_num
+        assert min(req_ids) >= 0
+        assert max(req_ids) < data_size
+
+        new_dataset = [dataset[id] for id in req_ids]
+        return new_dataset
+
+    async def handle_request(self, payload):
         try:
-            client_id, payload = item
             response = await async_generate_with_engine(self.llm, payload, self.pbar)
             if self.pbar.n == self.pbar.total:
                 self.finished_time = time.time()
-            self.response_queue.put((client_id, response))
+            self.response_queue.put(response)
         except Exception as e:
             print(f"Request failed: {e}")
 
@@ -420,18 +545,14 @@ class AttentionBenchmark:
         loop.close()
 
     def response_handler(self):
-        client_rounds = {}  # Track each client's rounds
 
         while True:
             try:
-                client_id, response = self.response_queue.get(timeout=10)
+                response = self.response_queue.get(timeout=10)
 
                 if not response.success:
                     print(f"Request failed with error: {response.error}")
                     continue
-
-                # Update round count for this client
-                client_rounds[client_id] = client_rounds.get(client_id, 0) + 1
 
                 # Record metrics
                 self.performance_metrics["ttft"].append(response.ttft)
@@ -451,26 +572,37 @@ class AttentionBenchmark:
                         response.cache_hit_rate
                     )
 
-                if len(self.performance_metrics["cache_hit_rate"]) % 10 == 0:
-                    self.print_metrics()
+                self.print_metrics()
+                # if len(self.performance_metrics["cache_hit_rate"]) % 10 == 0:
+                #     self.print_metrics()
 
-                # Schedule next round if needed
-                if client_rounds[client_id] < self.num_rounds and self.dataset:
-                    next_item = self.dataset.pop(0) if self.dataset else None
-                    if next_item:
-                        self.ready_queue.append(
-                            (
-                                client_id,
-                                gen_payload(
-                                    next_item, self.output_length, self.use_depattn
-                                ),
-                            )
-                        )
             except queue.Empty:
                 if self.pbar.n == self.pbar.total:
                     break
 
+    def debug(self):
+        payload = gen_payload(self.dataset[0], 1, True)
+        prompt = payload["text"]
+        sampling_params = payload["sampling_params"]
+        depcache_info = None
+        if "depcache_info" in payload:
+            depcache_info = DepCacheInfo(
+                system=payload["depcache_info"]["system"],
+                context=payload["depcache_info"]["context"],
+                query=payload["depcache_info"]["query"],
+            )
+
+        print(f"async_generate_with_engine process {payload.keys()}")
+        print(f"{prompt[:100]=}")
+        print(f"{sampling_params=}")
+        print(f"{depcache_info is not None=}")
+
+        result = llm.generate(prompt, sampling_params, depcache_info=depcache_info)
+        print(f"generate {result=}")
+
     def run(self):
+        # self.debug()
+
         request_thread = threading.Thread(target=self.request_sender, daemon=True)
         response_thread = threading.Thread(target=self.response_handler, daemon=True)
 
@@ -499,7 +631,10 @@ class AttentionBenchmark:
         print(f"\n===== Benchmark Results =====")
         print(f"Dataset: {self.dataset_name}")
         print(f"Time: {get_date_now()}")
-        print(f"Distribution: {self.distribution}")
+        print(
+            f"req_num:{self.req_num}, req_dist: {self.req_dist}, req_rate: {self.request_rate}, zipf_alpha: {self.zipf_alpha}, window_size: {self.window_size}, temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}\n"
+        )
+
         # print(f"Request Rate: {self.request_rate} requests per second")
         # print(
         #     f"Total requests: {len(self.performance_metrics['ttft'])} at {self.request_rate} req/s"
@@ -507,6 +642,8 @@ class AttentionBenchmark:
 
         # Performance metrics
         if self.performance_metrics["ttft"]:
+            # print(f"{len(self.performance_metrics['ttft'])=}")
+            # print(f"{self.performance_metrics['ttft']=}")
             print(f"Average TTFT: {np.mean(self.performance_metrics['ttft']):.4f} s")
             # print(f"Median TTFT: {np.median(self.performance_metrics['ttft']):.4f} s")
         # Throughput
@@ -542,14 +679,18 @@ class AttentionBenchmark:
                 "throughput": self.pbar.total / (self.finished_time - self.start_time),
             },
             "config": {
+                "cache_policy": self.cache_policy,
                 "dataset": self.dataset_name,
                 "distribution": self.distribution,
                 "request_rate": self.request_rate,
-                "num_clients": args.num_clients,
                 "output_length": self.output_length,
                 "kv_mem_size": self.kv_mem_size,
                 "kv_mem_size": self.kv_mem_size,
-                "cache_policy": self.cache_policy,
+                "req_num": self.req_num,
+                "req_dist": self.req_dist,
+                "zipf_alpha": self.zipf_alpha,
+                "temp_ratio": self.temp_ratio,
+                "temp_window": self.temp_window,
             },
         }
 
@@ -559,8 +700,9 @@ class AttentionBenchmark:
                 np.mean(self.performance_metrics["cache_hit_rate"])
             )
 
-        with open(output_file, "a") as f:
-            f.write(json.dumps(metrics_data) + "\n")
+        with self.resultlock:
+            with open(output_file, "a") as f:
+                f.write(json.dumps(metrics_data) + "\n")
 
         print(f"\nResults saved to {output_file}")
 
@@ -573,25 +715,42 @@ class AttentionBenchmark:
         avg_cache_hit_rate = np.mean(self.performance_metrics["cache_hit_rate"])
 
         log_entry = (
-            f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
+            # f"\n===== {'Dependency' if self.use_depattn else 'Base'} Attention Benchmark Results =====\n"
             # f"Dataset: {self.dataset_name}\n"
             # f"Distribution: {self.distribution}\n"
             # f"Request Rate: {self.request_rate} requests per second\n"
             # f"Median TTFT: {ttft_median:.4f} s\n"
-            f"Time: {get_date_now()}\n"
-            f"Average TTFT: {ttft_mean:.4f} s\n"
-            f"Throughput: {throughput:.2f} requests per second\n"
-            f"KV memory size: {self.kv_mem_size}\n"
-            f"Average cache hit rate: {avg_cache_hit_rate:.4f} \n"
-            f"Cache policy: {self.cache_policy} \n"
+            f"\nTime: {get_date_now()}\n"
+            f"batch_size: {self.batch_size},  disable_dummy_request: {self.disable_dummy_request}, {throughput:.2f} req/s\n"
+            f"zipf_alpha: {self.zipf_alpha}, temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}\n"
+            # f"Throughput: {throughput:.2f} requests per second\n"
+            # f"KV memory size: {self.kv_mem_size}\n"
+            # f"Average cache hit rate: {avg_cache_hit_rate:.4f} \n"
+            # f"Cache policy: {self.cache_policy} \n"
+            # f"Average cache hit rate:  \n"
+            f"req_num:{self.req_num}, window_size: {self.window_size}\n"
+            f"{self.req_dist}, {self.kv_mem_size}G, {self.cache_policy}, {avg_cache_hit_rate:.4f}\n"
+            # f"kv_mem_size: {self.kv_mem_size}, req_dist: {self.req_dist}, {self.cache_policy}: {avg_cache_hit_rate:.4f}\n"
             f"--------------------------------------------------------\n"
         )
 
-        # Append to log file
-        with open(log_file, "a") as f:
-            f.write(log_entry)
+        log_entry_simple = (
+            f"\n{self.req_dist}, {self.kv_mem_size}G, {self.cache_policy}, {avg_cache_hit_rate:.4f}, req_num:{self.req_num}, req_rate:{self.request_rate}, bs:{self.batch_size}\n"
+            f"window_size: {self.window_size}, temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}, {get_date_now()}\n"
+        )
 
+        # Append to log file
+        with self.loglock:
+            with open(log_file, "a") as f:
+                f.write(log_entry)
         print(f"Results appended to {log_file}")
+
+        log_file_simple = log_file[:-4] + "_simple.log"
+        with self.simpleloglock:
+            with open(log_file_simple, "a") as f:
+                f.write(log_entry_simple)
+
+        print(f"Results appended to {log_file_simple}")
 
 
 def load_sglang(args):
@@ -603,6 +762,7 @@ def load_sglang(args):
         tp_size=1,
         base_gpu_id=args.device,
         chunked_prefill_size=20000,
+        context_length=20000,
         mem_fraction_static=args.mem,
         log_level="info",
         disable_overlap_schedule=True,
@@ -611,9 +771,14 @@ def load_sglang(args):
         schedule_policy="fcfs",
         window_size=args.window_size,
         kv_mem_size=args.kv_mem_size,
-        enable_metrics=True,
+        # enable_metrics=True,
         max_running_requests=args.batch_size,
         disable_dummy_request=args.disable_dummy_request,
+        jump_forward=args.jump_forward,
+        hist_weight=args.hist_weight,
+        future_weight=args.future_weight,
+        # attention_backend="triton",
+        # choices=["flashinfer", "triton", "torch_native"],
     )
 
     return sgl.Engine(server_args=server_args)

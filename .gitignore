@@ -19,6 +19,7 @@ milvus.log
 nohup.out
 *bak
 test/
+*.lock
 
 # Experiment files
 *.json

@@ -213,8 +213,10 @@ class DepPrompt:
         context: List[List[str]],
         query: str,
         answer: str = None,
+        id: int = None,
     ):
 
+        self.id = id
         self.system: LinearNode = LinearNode(system, tokenizer=tokenizer)  # system node
         self.context: List[TreeNode] = [
             TreeNode(ctx, tokenizer=tokenizer) for ctx in context

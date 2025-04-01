@@ -686,6 +686,11 @@ class NebulaDB:
 
         return all_triplets
 
+    def kg_seqs_to_triplet_lists(self, kg_seqs):
+        if not isinstance(kg_seqs, list):
+            kg_seqs = [kg_seqs]
+        return [self.two_hop_parse_triplets(rel) for rel in kg_seqs]
+
     def two_hop_parse_multi_triplets(self, queries):
         triplets = []
         rel_to_entities = {}
