@@ -1,6 +1,91 @@
+import json
+import os
+
 import matplotlib.pylab as pylab
 import matplotlib.pyplot as plt
 import numpy as np
+
+
+def parse_result(directory, req_dist):
+
+    cache_policies = ["lru", "lru_future", "lfu", "lfu_future", "pgdsf", "pgdsf_future"]
+    xticks = []
+    mem_sizes = {}
+    data_dict = {policy: {} for policy in cache_policies}
+
+    for filename in os.listdir(directory):
+        if filename.endswith(".log") and "_mem2.log" not in filename:  # 跳过mem2
+            # 处理mem_sizes
+            mem_size = filename.split("mem")[-1].replace(".log", "")
+            if mem_size in mem_sizes:
+                raise FileExistsError(f"重复的 mem_size: {mem_size}!")
+            mem_sizes[mem_size] = None  # 占位，记录已处理的 mem_size
+
+            # 处理data_dict
+            filepath = os.path.join(directory, filename)
+            with open(filepath, "r") as f:
+                for line in f:
+                    try:
+                        log_data = json.loads(line.strip())
+                        if log_data["req_dist"] == req_dist:
+
+                            # 跳过zipf 4G window_size 16的lfu和lfu_future
+                            if (
+                                log_data["req_dist"] == "zipf"
+                                and mem_size == "4"
+                                and log_data["window_size"] == 16
+                            ):
+                                if (
+                                    log_data["cache_policy"] == "lfu"
+                                    or log_data["cache_policy"] == "lfu_future"
+                                ):
+                                    print("Skipping log_data:", log_data)
+                                    continue
+
+                            policy = log_data["cache_policy"]
+                            hit_rate = log_data["cache_hit_rate"] * 100
+
+                            if policy in data_dict:
+                                data_dict[policy][mem_size] = hit_rate
+                    except json.JSONDecodeError:
+                        print(f"Warning: Skipping invalid JSON line in {filename}")
+
+    # 生成xticks
+    sorted_mem_sizes = sorted(mem_sizes.keys(), key=int)
+    xticks = [f"{mem_size}G" for mem_size in sorted_mem_sizes]
+
+    # 生成 Y 数据
+    Y = []
+    for policy in cache_policies:
+        policy_data = []
+        for mem_size in sorted_mem_sizes:
+            hit_rate = data_dict[policy].get(mem_size, 0.0)
+            policy_data.append(hit_rate)
+
+        Y.append(policy_data)
+
+    # 动态计算 ylim
+    if Y:
+        flat_Y = np.array(Y).flatten()
+        y_min = np.floor(min(flat_Y) / 10) * 10  # 向下取整到 10 的倍数
+        y_max = np.ceil(max(flat_Y) / 10) * 10  # 向上取整到 10 的倍数
+
+        # 确保范围合理，美观调整
+        if y_max - y_min < 20:  # 如果范围太小，扩展到至少 20
+            y_max = y_min + 20
+        if y_min > 0:  # 如果最小值大于 0，强制从 0 开始
+            y_min = 0
+
+        ylim = (y_min, y_max)
+    else:
+        ylim = (0, 100)  # 默认值，如果没有数据
+
+    print("mem_sizes:", mem_sizes)
+    print("data_dict:", data_dict)
+    print("xticks:", xticks)
+    print("Y:", Y)
+    print("ylim:", ylim)
+    return xticks, Y, ylim
 
 
 def generate_cost(
@@ -226,40 +311,27 @@ if __name__ == "__main__":
 
     labels = ["LRU", "LRU_F", "LFU", "LFU_F", "PGDSF", "PGDSF_F"]
     ylabel = "Cache Hit Rate (%)"
-    xticks = ["1G", "2G", "3G", "4G"]
+    req_dist_list = ["temporal", "zipf", "uniform"]
+    directory = "./result"
 
-    yticks = np.linspace(0, 40, num=5, dtype=int)
-    ylim = (0, 100)
+    for req_dist in req_dist_list:
+        print(f"\nProcessing req_dist: {req_dist}")
 
-    ################# precision
-    Y = [  # llama3-8B
-        # [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], # 1G
-        # [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], # 1G
-        # [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], # 1G
-        # [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], # 1G
-        [0.5, 0.5, 0.5, 0.5],  # LRU
-        [0.6, 0.6, 0.6, 0.6],  # LRU_F
-        [0.5, 0.5, 0.5, 0.5],  # LFU
-        [0.7, 0.7, 0.7, 0.7],  # LFU_F
-        [0.5, 0.5, 0.5, 0.5],  # PGDSF
-        [0.8, 0.8, 0.8, 0.8],  # PGDSF_F
-    ]
-    Y = np.array(Y) * 100
+        xticks, Y, ylim = parse_result(directory, req_dist)
+        yticks = np.linspace(*ylim, num=5, dtype=int)
+        print(yticks)
 
-    yticks = np.linspace(*ylim, num=5, dtype=int)
-    print(yticks)
-
-    # my_params['bar_width'] = 0.3
-    generate_cost(
-        params,
-        my_params,
-        Y,
-        labels,
-        None,
-        ylabel,
-        xticks,
-        yticks,
-        ylim,
-        figpath=f"./pdf/cache_G.pdf",
-        xrotation=0,
-    )
+        # my_params['bar_width'] = 0.3
+        generate_cost(
+            params,
+            my_params,
+            Y,
+            labels,
+            None,
+            ylabel,
+            xticks,
+            yticks,
+            ylim,
+            figpath=f"./pdf/cache_{req_dist}.pdf",
+            xrotation=0,
+        )
