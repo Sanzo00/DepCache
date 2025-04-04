@@ -125,6 +125,7 @@ def process_data(input_file, output_file, path_num=100, data_num=200):
             }
         )
 
+    assert len(output_data) >= data_num, f"{len(output_data)=}, {data_num=}"
     output_data = random.sample(output_data, data_num)
     save_to_json(output_file, output_data)
 
@@ -156,9 +157,14 @@ if __name__ == "__main__":
     # output_file = f"/home/yuanh/rag-cache/depattn/cache/rgb_path{path}.json"
     # process_data(input_file, output_file, 100)
 
-    input_file = (
-        "/home/yuanh/rag-cache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
-    )
+    # RGB
+    # input_file = (
+    #     "/home/yuanh/rag-cache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
+    # )
+    # output_file = f"/home/yuanh/rag-cache/depattn/cache/rgb_refine_path{path_num}_num{args.data_num}.json"
 
-    output_file = f"/home/yuanh/rag-cache/depattn/cache/rgb_refine_path{path_num}_num{args.data_num}.json"
+    # Multihop
+    input_file = "/home/yuanh/rag-cache/depattn/cache/multihop_refine_ent100_pruning1000.json0-300"
+    output_file = f"/home/yuanh/rag-cache/depattn/cache/multihop_refine_path{path_num}_num{args.data_num}.json"
+
     process_data(input_file, output_file, path_num, args.data_num)
