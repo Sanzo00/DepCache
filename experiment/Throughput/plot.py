@@ -632,7 +632,7 @@ for dataset in datasets:
         plot_line(
             X=X_throuthput,
             Y=Y_ttft,
-            labels=["vLLM", "SGLang", "DepCache (our)"],
+            labels=["vLLM", "SGLang", "DepCache (ours)"],
             xlabel="Request Rate (req/s)",
             ylabel="TTFT (s)",
             ylim=plot_config[f"{dataset}_ylim"],
@@ -648,7 +648,7 @@ for dataset in datasets:
 plot_line_all(
     X=all_X,
     Y=all_Y,
-    labels=["vLLM", "SGLang", "DepCache (our)"],
+    labels=["vLLM", "SGLang", "DepCache (ours)"],
     xlabel="Request Rate (req/s)",
     ylabel="TTFT (s)",
     ylims=all_ylim,
