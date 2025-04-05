@@ -754,7 +754,7 @@ class AttentionBenchmark:
             # f"Request Rate: {self.request_rate} requests per second\n"
             # f"Median TTFT: {ttft_median:.4f} s\n"
             f"\nTime: {get_date_now()}\n"
-            f"batch_size: {self.batch_size},  disable_dummy_request: {self.disable_dummy_request}, {throughput:.2f} req/s\n"
+            f"avg_ttft {ttft_mean}, batch_size: {self.batch_size},  disable_dummy_request: {self.disable_dummy_request}, {throughput:.2f} req/s\n"
             f"zipf_alpha: {self.zipf_alpha}, temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}\n"
             # f"Throughput: {throughput:.2f} requests per second\n"
             # f"KV memory size: {self.kv_mem_size}\n"
@@ -768,7 +768,7 @@ class AttentionBenchmark:
         )
 
         log_entry_simple = (
-            f"\n{self.req_dist}, {self.kv_mem_size}G, {self.cache_policy}, {avg_cache_hit_rate:.4f}, req_num:{self.req_num}, req_rate:{self.request_rate}, bs:{self.batch_size}\n"
+            f"\navg_ttft {ttft_mean},  {self.req_dist}, {self.kv_mem_size}G, {self.cache_policy}, {avg_cache_hit_rate:.4f}, req_num:{self.req_num}, req_rate:{self.request_rate}, bs:{self.batch_size}\n"
             f"window_size: {self.window_size}, temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}, {get_date_now()}\n"
         )
 
