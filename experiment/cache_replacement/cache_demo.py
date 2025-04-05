@@ -185,7 +185,7 @@ def parse_args():
         "--distribution",
         type=str,
         default="poisson",
-        choices=["poisson", "uniform"],
+        choices=["poisson", "uniform", "hawkes", "nopoisson"],
         help="Distribution type for request intervals (poisson or uniform)",
     )
     parser.add_argument(
@@ -419,6 +419,7 @@ class CacheDemo:
         self.batch_size = args.batch_size
 
         # config for request distribution
+        self.distribution = args.distribution
         self.req_num = args.req_num
         self.req_rate = args.req_rate
         self.req_dist = args.req_dist
@@ -532,6 +533,7 @@ class CacheDemo:
         print(f"{self.window_size=}")
         print(f"{self.hist_weight=}")
         print(f"{self.future_weight=}")
+        print(f"{self.distribution=}")
         print("================================")
 
     def get_system_context_input_ids(self, req: Req):
@@ -581,15 +583,70 @@ class CacheDemo:
         return new_dataset
 
     def request_sender(self):
+        intensity_func = lambda t: 1.0 + 0.5 * np.sin(t)  # 非齐次Poisson默认强度函数
+        hawkes_mu = 0.5  # Hawkes基础强度
+        hawkes_alpha = 0.8  # Hawkes激励参数
+        hawkes_beta = 1.0  # Hawkes衰减参数
+        event_times = []  # 用于Hawkes过程记录历史事件时间
+
         async def request_loop():
             idx = 0
-            while True:
-                sleep_time = random.expovariate(self.req_rate)
-                await asyncio.sleep(sleep_time)
-                self.ready_queue.append(self.dataset[idx])
+            current_time = 0
+
+            while idx < len(self.dataset):
+                if self.distribution == "poisson":
+                    # 齐次Poisson过程
+                    sleep_time = random.expovariate(self.req_rate)
+                    await asyncio.sleep(sleep_time)
+                    self.ready_queue.append(self.dataset[idx])
+
+                elif self.distribution == "nopoisson":
+                    # 非齐次Poisson过程
+                    # 使用拒绝采样生成下一个事件时间
+                    while True:
+                        u = random.uniform(0, 1)
+                        sleep_time = random.expovariate(
+                            self.req_rate
+                        )  # 使用req_rate作为上界
+                        current_time += sleep_time
+                        lambda_t = intensity_func(current_time)
+                        if lambda_t > self.req_rate:
+                            raise ValueError("Intensity function exceeds maximum rate")
+                        if u <= lambda_t / self.req_rate:
+                            break
+                    await asyncio.sleep(sleep_time)
+                    self.ready_queue.append(self.dataset[idx])
+
+                elif self.distribution == "hawkes":
+                    # Hawkes过程
+                    while True:
+                        # 计算当前条件强度
+                        lambda_t = hawkes_mu
+                        for t_i in event_times:
+                            lambda_t += hawkes_alpha * np.exp(
+                                -hawkes_beta * (current_time - t_i)
+                            )
+
+                        # 生成下一个候选时间
+                        sleep_time = random.expovariate(lambda_t)
+                        current_time += sleep_time
+
+                        # 接受/拒绝
+                        u = random.uniform(0, 1)
+                        new_lambda = hawkes_mu
+                        for t_i in event_times:
+                            new_lambda += hawkes_alpha * np.exp(
+                                -hawkes_beta * (current_time - t_i)
+                            )
+
+                        if u <= new_lambda / lambda_t:
+                            event_times.append(current_time)
+                            break
+
+                    await asyncio.sleep(sleep_time)
+                    self.ready_queue.append(self.dataset[idx])
+
                 idx += 1
-                if idx >= len(self.dataset):
-                    break
 
         # Create and run the event loop for asynchronous requests
         loop = asyncio.new_event_loop()
@@ -772,7 +829,7 @@ class CacheDemo:
         print(f"Dataset: {self.dataset_name}")
         print(f"Time: {get_date_now()}")
         print(
-            f"req_num:{self.req_num}, req_dist: {self.req_dist}, req_rate: {self.req_rate}, zipf_alpha: {self.zipf_alpha}, window_size: {self.window_size}"
+            f"req_num:{self.req_num}, req_dist: {self.req_dist}, distribution: {self.distribution}, req_rate: {self.req_rate}, zipf_alpha: {self.zipf_alpha}, window_size: {self.window_size}"
         )
         print(
             f"temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}"
@@ -800,6 +857,7 @@ class CacheDemo:
             "req_num": self.req_num,
             "req_rate": self.req_rate,
             "req_dist": self.req_dist,
+            "distribution": self.distribution,
             "zipf_alpha": self.zipf_alpha,
             "temp_ratio": self.temp_ratio,
             "temp_window": self.temp_window,
@@ -816,7 +874,7 @@ class CacheDemo:
     def log_metrics_to_file(self, log_file):
         avg_cache_hit_rate = np.mean(self.performance_metrics["cache_hit_rate"])
 
-        log_entry = f"{self.req_dist}, {self.cache_policy}, {avg_cache_hit_rate:.4f}, {self.req_num} reqs, {self.req_rate} req/s,  {self.kv_mem_size}G, window_size: {self.window_size}, bs {self.batch_size}, avg_queue {np.round(np.mean(self.performance_metrics['req_queue']), 2)}, avg_runing {np.round(np.mean(self.performance_metrics['running_req']), 1)}\n"
+        log_entry = f"{self.req_dist}, {self.distribution}, {self.cache_policy}, {avg_cache_hit_rate:.4f}, {self.req_num} reqs, {self.req_rate} req/s,  {self.kv_mem_size}G, window_size: {self.window_size}, bs {self.batch_size}, avg_queue {np.round(np.mean(self.performance_metrics['req_queue']), 2)}, avg_runing {np.round(np.mean(self.performance_metrics['running_req']), 1)}\n"
 
         # Append to log file
         with self.loglock:
@@ -855,6 +913,7 @@ if __name__ == "__main__":
     hist_weight = 0.2
     future_weight = 0.8
 
+    distributions = ["poisson", "hawkes", "nopoisson"]
     for dataset in datasets:
         for kv_mem_size in kv_mem_sizes:
             for rate in rates:
@@ -863,24 +922,26 @@ if __name__ == "__main__":
                         for cache_policy in cache_policys:
                             for ws in window_sizes:
                                 for temp_w in temp_windows:
-                                    args.log_file = (
-                                        f"./log/{dataset}_mem{kv_mem_size}.log"
-                                    )
+                                    for distribution in distributions:
+                                        args.log_file = (
+                                            f"./log/{dataset}_mem{kv_mem_size}.log"
+                                        )
 
-                                    args.output_file = (
-                                        f"./result/{dataset}_mem{kv_mem_size}.log"
-                                    )
-                                    args.cache_policy = cache_policy
-                                    args.kv_mem_size = kv_mem_size
-                                    args.req_num = req_num
-                                    args.req_rate = rate
-                                    args.dataset = dataset
-                                    args.req_dist = req_dist
-                                    args.hist_weight = hist_weight
-                                    args.future_weight = future_weight
-                                    args.window_size = ws
-                                    args.temp_window = temp_w
-                                    args.temp_ratio = temp_ratio
-                                    args.batch_size = batch_size
+                                        args.output_file = (
+                                            f"./log/{dataset}_mem{kv_mem_size}.log"
+                                        )
+                                        args.cache_policy = cache_policy
+                                        args.kv_mem_size = kv_mem_size
+                                        args.req_num = req_num
+                                        args.req_rate = rate
+                                        args.dataset = dataset
+                                        args.req_dist = req_dist
+                                        args.hist_weight = hist_weight
+                                        args.future_weight = future_weight
+                                        args.window_size = ws
+                                        args.temp_window = temp_w
+                                        args.temp_ratio = temp_ratio
+                                        args.batch_size = batch_size
+                                        args.distribution = distribution
 
-                                    CacheDemo(args).run()
+                                        CacheDemo(args).run()

@@ -311,7 +311,8 @@ if __name__ == "__main__":
 
     labels = ["LRU", "LRU_F", "LFU", "LFU_F", "PGDSF", "PGDSF_F"]
     ylabel = "Cache Hit Rate (%)"
-    req_dist_list = ["temporal", "zipf", "uniform"]
+    # req_dist_list = ["temporal", "zipf", "uniform"]
+    req_dist_list = ["uniform"]
     directory = "./result"
 
     for req_dist in req_dist_list:
@@ -332,6 +333,6 @@ if __name__ == "__main__":
             xticks,
             yticks,
             ylim,
-            figpath=f"./pdf/cache_{req_dist}.pdf",
+            figpath=f"./vary_alpha/result0.8/cache_{req_dist}.pdf",
             xrotation=0,
         )
