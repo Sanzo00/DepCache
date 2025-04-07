@@ -332,7 +332,7 @@ if __name__ == "__main__":
             xticks,
             yticks,
             ylim,
-            figpath=f"./pdf/cache_{req_dist}.pdf",
+            figpath=f"./vary_alpha/result0.8/cache_{req_dist}.pdf",
             xrotation=0,
         )
 
