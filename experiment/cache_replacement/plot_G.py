@@ -290,7 +290,7 @@ if __name__ == "__main__":
         # hatches = ['//', '\\\\', '||', '--', '++', 'xx', 'oo', 'OO', '..', '**']
     }
 
-    labels = ["LRU", "LRU_F", "LFU", "LFU_F", "PGDSF", "PGDSF_F"]
+    labels = ["LRU", "LRU_L", "LFU", "LFU_L", "PGDSF", "PGDSF_L"]
     ylabel = "Cache Hit Rate (%)"
     xlabel = "GPU Memory Size (GB)"
     # req_dist_list = ["temporal", "zipf", "uniform"]
