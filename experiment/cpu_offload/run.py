@@ -9,10 +9,16 @@ project_dir = f"{home_dir}/rag-cache"
 data_path = {
     "multihop_llama3": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_llama3.json",
     "multihop_mistral": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_mistral.json",
-    "multihop_qwen": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
+    "multihop_qwen_14b": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
+    "multihop_qwen_32b": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
     "rgb_llama3": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_llama3.json",
     "rgb_mistral": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_mistral.json",
-    "rgb_qwen": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "rgb_qwen_14b": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "rgb_qwen_32b": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "dragonball_llama3": f"{project_dir}/depattn/cache/dragonball_llama3.json",
+    "dragonball_mistral": f"{project_dir}/depattn/cache/dragonball_mistral.json",
+    "dragonball_qwen_14b": f"{project_dir}/depattn/cache/dragonball_qwen.json",
+    "dragonball_qwen_32b": f"{project_dir}/depattn/cache/dragonball_qwen.json",
     "rgb_llama3_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_llama3.json",
     "rgb_mistral_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_mistral.json",
     "rgb_qwen_sim": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_similary_qwen.json",
@@ -127,45 +133,45 @@ def run_benchmark(
 # datasets = ["rgb_path250_num200", "rgb_path300_num500","multihop_llama3","multihop_llama3_sim"]
 # datasets = ["rgb_path300_num500"]
 
-models = ["/home/hdd/model/Meta-Llama-3-8B-Instruct"]
-datasets = ["rgb_path300_num500"]
-rate = [8]
+models = ["/home/hdd/model/Qwen2.5-32B-Instruct"]
+datasets = ["rgb_qwen_32b", "multihop_qwen_32b", "dragonball_qwen_32b"]
+rate = [0.2]
 kv_mem_size = [4]
 
 
 # 优化方法：自注意力，依赖注意力，缓存替换算法，cpu offload计算
 
 
-# 0. Self Attention with LRU uniform
-use_depattn = False
+# # 0. Self Attention with LRU uniform
+# use_depattn = False
+# enable_cpu_compute = False
+# time_per_token = 0.015
+# cache_policy = ["lru"]
+# req_dists = ["original"]
+# disable_dummy = True
+
+# 1. Dependency Attention with LRU uniform
+use_depattn = True
 enable_cpu_compute = False
-time_per_token = 0.01
+time_per_token = 0.015
 cache_policy = ["lru"]
-req_dists = ["uniform"]
-disable_dummy = True
+req_dists = ["original"]
+disable_dummy = False
 
-# # 1. Dependency Attention with LRU uniform
+# # # 2. Dependency Attention with LRU_future uniform
 # use_depattn = True
 # enable_cpu_compute = False
-# time_per_token = 0.01
-# cache_policy = ['lru']
-# req_dists = ['uniform']
-# disable_dummy=False
-
-# # 2. Dependency Attention with LRU_future uniform
-# use_depattn = True
-# enable_cpu_compute = False
-# time_per_token = 0.01
+# time_per_token = 0.015
 # cache_policy = ['lru_future']
-# req_dists = ['uniform']
+# req_dists = ["original"]
 # disable_dummy=False
 
 # # 3. Dependency Attention with LRU_future uniform CPU precomputation
 # use_depattn = True
 # enable_cpu_compute = True
-# time_per_token = 0.01
+# time_per_token = 0.015
 # cache_policy = ['lru_future']
-# req_dists = ['uniform']
+# req_dists = ["original"]
 # disable_dummy=False
 
 
@@ -176,14 +182,14 @@ run_benchmark(
     datasets=datasets,
     dists=["poisson"],
     rates=rate,
-    device=1,
+    device="1 2",
     port=31000,
     kv_mem_sizes=kv_mem_size,
     cache_policys=cache_policy,
     req_dists=req_dists,  # ["uniform", "zipf", "original", "temporal"]
-    req_nums=[10],
+    req_nums=[200],
     ent=-1,
-    batch_size=8,
+    batch_size=1,
     window_sizes=[16],
     temp_windows=[50],
     disable_dummy=disable_dummy,

@@ -112,10 +112,7 @@ def parse_args():
         help="Log file to append results",
     )
     parser.add_argument(
-        "--device",
-        type=int,
-        default=0,
-        help="gpu id",
+        "--device", type=int, nargs="+", default=[0], help="List of device IDs"
     )
     parser.add_argument(
         "--port",
@@ -713,11 +710,11 @@ class AttentionBenchmark:
             },
             "config": {
                 "cache_policy": self.cache_policy,
+                "request_rate": self.request_rate,
+                "batch_size": self.batch_size,
                 "dataset": self.dataset_name,
                 "distribution": self.distribution,
-                "request_rate": self.request_rate,
                 "output_length": self.output_length,
-                "kv_mem_size": self.kv_mem_size,
                 "kv_mem_size": self.kv_mem_size,
                 "req_num": self.req_num,
                 "req_dist": self.req_dist,
@@ -792,8 +789,8 @@ def load_sglang(args):
         port=args.port,
         host="127.0.0.1",
         device="cuda",
-        tp_size=1,
-        base_gpu_id=args.device,
+        tp_size=len(args.device),
+        base_gpu_id=args.device[0],
         chunked_prefill_size=20000,
         context_length=20000,
         mem_fraction_static=args.mem,
