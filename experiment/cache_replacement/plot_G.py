@@ -188,11 +188,12 @@ def plot(
                 print(f"{improve=}")
                 for j, num in enumerate(improve):
                     ax.text(
-                        j + (offset[i] * width) - width / 1.5,
+                        j + (offset[i] * width),
                         y[j] + 2,
                         f"+{round(num,0):.0f}%",
                         fontsize=7,
                         color="red",
+                        ha="center",
                     )
 
     h_legs = h_legs[: len(labels)]
