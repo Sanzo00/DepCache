@@ -1,13 +1,15 @@
 import argparse
+import concurrent.futures
 import json
 import os
 import time
+from typing import Any, Dict, List, Tuple
 
 import tqdm
 from datasets import load_dataset
 from openai import OpenAI
 
-dataset = load_dataset("alexfabbri/multi_news")
+dataset = load_dataset("allenai/multinews_dense_mean")
 
 
 def get_multi_news_data():
@@ -34,168 +36,128 @@ Your final response should follow this format:
     }},
     "two_hop_relations":
     [
-        ["start_entity", "first_relation", "middle_entity", "end_entity"]
+        "start_entity <-first_relation-> middle_entity -second_relation-> end_entity\n",
+        ...
     ]
 }}
 ```
 
-### Example:
-**Entity Types:**
-ORGANIZATION
-COMPANY
-CITY
-STATE
-COUNTRY
-OTHER
-PERSON
-YEAR
-MONTH
-DAY
-OTHER
-QUANTITY
-EVENT
-
-**Predicates:**
-FOUNDED_BY
-HEADQUARTERED_IN
-OPERATES_IN
-OWNED_BY
-ACQUIRED_BY
-HAS_EMPLOYEE_COUNT
-GENERATED_REVENUE
-LISTED_ON
-INCORPORATED
-HAS_DIVISION
-ALIAS
-ANNOUNCED
-HAS_QUANTITY
-AS_OF
-
-
-**Input:**
-Walmart Inc. (formerly Wal-Mart Stores, Inc.) is an American multinational retail corporation that operates a chain of hypermarkets (also called supercenters), discount department stores, and grocery stores in the United States, headquartered in Bentonville, Arkansas.[10] The company was founded by brothers Sam and James "Bud" Walton in nearby Rogers, Arkansas in 1962 and incorporated under Delaware General Corporation Law on October 31, 1969. It also owns and operates Sam's Club retail warehouses.[11][12]
-
-As of October 31, 2022, Walmart has 10,586 stores and clubs in 24 countries, operating under 46 different names.[2][3][4] The company operates under the name Walmart in the United States and Canada, as Walmart de México y Centroamérica in Mexico and Central America, and as Flipkart Wholesale in India.
-
-**Output:**
-```json
-{{
-"entities": {{
-    "COMPANY": ["Walmart Inc.", "Sam's Club", "Flipkart Wholesale"],
-    "PERSON": ["Sam Walton", "James 'Bud' Walton"],
-    "COUNTRY": ["United States", "Canada", "Mexico", "Central America", "India"],
-    "CITY": ["Bentonville", "Rogers"],
-    "STATE": ["Arkansas"],
-    "DATE": ["1962", "October 31, 1969", "October 31, 2022"],
-    "ORGANIZATION": ["Delaware General Corporation Law"]
-}},
-"two_hop_relations": [
-    ["Sam Walton", "FOUNDED_COMPANY_HEADQUARTERED_IN", "Bentonville, Arkansas"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_HEADQUARTERED_IN", "Bentonville, Arkansas"],
-    ["Sam Walton", "FOUNDED_COMPANY_THAT_OWNS", "Sam's Club"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_THAT_OWNS", "Sam's Club"],
-    ["Sam Walton", "FOUNDED_COMPANY_OPERATING_IN", "United States"],
-    ["Sam Walton", "FOUNDED_COMPANY_OPERATING_IN", "Canada"],
-    ["Sam Walton", "FOUNDED_COMPANY_OPERATING_IN", "Mexico"],
-    ["Sam Walton", "FOUNDED_COMPANY_OPERATING_IN", "Central America"],
-    ["Sam Walton", "FOUNDED_COMPANY_OPERATING_IN", "India"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_OPERATING_IN", "United States"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_OPERATING_IN", "Canada"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_OPERATING_IN", "Mexico"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_OPERATING_IN", "Central America"],
-    ["James 'Bud' Walton", "FOUNDED_COMPANY_OPERATING_IN", "India"],
-    ["Arkansas", "HAS_CITY_THAT_HEADQUARTERED", "Walmart Inc."],
-    ["Bentonville, Arkansas", "HEADQUARTERS_OF_COMPANY_OPERATING_IN", "United States"],
-    ["Bentonville, Arkansas", "HEADQUARTERS_OF_COMPANY_OPERATING_IN", "Canada"],
-    ["Bentonville, Arkansas", "HEADQUARTERS_OF_COMPANY_OPERATING_IN", "Mexico"],
-    ["Bentonville, Arkansas", "HEADQUARTERS_OF_COMPANY_OPERATING_IN", "Central America"],
-    ["Bentonville, Arkansas", "HEADQUARTERS_OF_COMPANY_OPERATING_IN", "India"],
-    ["Sam's Club", "OWNED_BY_COMPANY_FOUNDED_BY", "Sam Walton"],
-    ["Sam's Club", "OWNED_BY_COMPANY_FOUNDED_BY", "James 'Bud' Walton"],
-    ["Flipkart Wholesale", "OWNED_BY_COMPANY_FOUNDED_BY", "Sam Walton"],
-    ["Flipkart Wholesale", "OWNED_BY_COMPANY_FOUNDED_BY", "James 'Bud' Walton"]
-]
-}}
-```
-
 ### Task:
-Your task is to perform Named Entity Recognition (NER) and knowledge graph triplet extraction on the text that follows below.
+Your task is to perform named entity recognition (NER) and knowledge graph triple extraction based on the following documents and summary. You need to extract the 2-hop graph as completely as possible, the more the better. Try to cover all your recognized entities.
 
 **Input:**
-{context}
 
-**Output:**
+- document
+{document}
+
+- summary
+{summary}
 """
 
 
-def call_api(api_key, document):
-    prompt = template.format(document=document)
+def call_api(api_key, document, summary):
+    prompt = template.format(document=document, summary=summary)
 
     client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
     response = client.chat.completions.create(
         model="deepseek-chat",
         messages=[
-            {"role": "system", "content": "You are a helpful assistant"},
             {"role": "user", "content": prompt},
         ],
+        max_tokens=8192,
+        temperature=1.0,
         stream=False,
     )
     return response.choices[0].message.content
 
 
-def process_dataset(api_key, output_file="graph_rag_data.json", batch_size=10):
+def process_sample(args: Tuple[str, int, str, str]) -> Dict[str, Any]:
+    api_key, idx, document, summary = args
+
+    entry = {
+        "id": idx + 1,
+        "context": document,
+        "question": "What message do these pictures convey?",
+        "answer": summary,
+        "generated": None,
+    }
+
+    try:
+        response = call_api(api_key, document, summary)
+        if response:
+            entry["generated"] = response
+            return {"success": True, "entry": entry}
+        else:
+            return {"success": False, "idx": idx, "entry": entry}
+    except Exception as e:
+        print(f"Error processing sample {idx+1}: {str(e)}")
+        return {"success": False, "idx": idx, "entry": entry, "error": str(e)}
+
+
+def process_dataset_parallel(
+    api_key,
+    output_file="graph_rag_data.json",
+    batch_size=10,
+    max_samples=None,
+    max_workers=10,
+):
     train_documents, train_summarys = get_multi_news_data()
+
+    if max_samples is not None:
+        train_documents = train_documents[:max_samples]
+        train_summarys = train_summarys[:max_samples]
 
     results = []
     failed_indices = []
 
-    for idx, (document, summary) in enumerate(
-        tqdm.tqdm(zip(train_documents, train_summarys), total=len(train_documents))
-    ):
-        entry = {
-            "id": idx + 1,
-            "context": document,
-            "question": "What message do these pictures convey?",
-            "answer": summary,
-            "generated": None,
-        }
-        response = call_api(api_key, document)
+    task_args = [
+        (api_key, idx, doc, summ)
+        for idx, (doc, summ) in enumerate(zip(train_documents, train_summarys))
+    ]
 
-        if response:
-            entry["generated"] = response
-            results.append(entry)
+    with tqdm.tqdm(total=len(task_args), desc="Processing samples") as pbar:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_to_idx = {
+                executor.submit(process_sample, args): args[1] for args in task_args
+            }
 
-            if (idx + 1) % batch_size == 0:
-                save_results(results, output_file)
-                print(f"Saved progress: {len(results)} examples processed")
-        else:
-            failed_indices.append(idx)
-            print(f"Failed to process example {idx+1}, will retry later")
+            for i, future in enumerate(concurrent.futures.as_completed(future_to_idx)):
+                result = future.result()
+                if result["success"]:
+                    results.append(result["entry"])
+                else:
+                    failed_indices.append(result["idx"])
 
-        time.sleep(1)
+                pbar.update(1)
+
+                if (i + 1) % batch_size == 0:
+                    save_results(results, output_file)
+                    print(f"Saved progress: {len(results)} examples processed")
 
     if failed_indices:
         print(f"Retrying {len(failed_indices)} failed requests...")
-        for idx in failed_indices:
-            document = train_documents[idx]
-            summary = train_summarys[idx]
+        retry_args = [
+            (api_key, idx, train_documents[idx], train_summarys[idx])
+            for idx in failed_indices
+        ]
 
-            entry = {
-                "id": idx + 1,
-                "context": document,
-                "question": "What message do these pictures convey?",
-                "answer": summary,
-                "generated": None,
-            }
+        with tqdm.tqdm(total=len(retry_args), desc="Retrying failed samples") as pbar:
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=max_workers
+            ) as executor:
+                future_to_idx = {
+                    executor.submit(process_sample, args): args[1]
+                    for args in retry_args
+                }
 
-            time.sleep(3)
-            response = call_api(api_key, document)
+                for future in concurrent.futures.as_completed(future_to_idx):
+                    result = future.result()
+                    if result["success"]:
+                        results.append(result["entry"])
+                    else:
+                        print(f"Failed to process example {result['idx']+1} again")
 
-            if response:
-                entry["generated"] = response
-                results.append(entry)
-            else:
-                print(f"Failed to process example {idx+1} again")
+                    pbar.update(1)
 
     save_results(results, output_file)
     print(f"Processing complete. Total examples: {len(results)}")
@@ -210,8 +172,6 @@ def save_results(results, output_file):
 
 
 if __name__ == "__main__":
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
-
     parser = argparse.ArgumentParser(
         description="Process dataset for GraphRAG using DeepSeek API"
     )
@@ -228,14 +188,24 @@ if __name__ == "__main__":
         default="graph_rag_data.json",
     )
     parser.add_argument(
-        "--batch_size", type=int, help="Number of samples to save as batch", default=10
+        "--batch_size", type=int, help="Number of samples to save as batch", default=20
+    )
+    parser.add_argument(
+        "--max_samples",
+        type=int,
+        help="Maximum number of samples to process",
+        default=2000,
+    )
+    parser.add_argument(
+        "--max_workers", type=int, help="Maximum number of parallel workers", default=20
     )
 
     args = parser.parse_args()
 
-    process_dataset(
+    process_dataset_parallel(
         api_key=args.api_key,
         max_samples=args.max_samples,
         output_file=args.output_file,
         batch_size=args.batch_size,
+        max_workers=args.max_workers,
     )
