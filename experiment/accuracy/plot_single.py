@@ -216,8 +216,8 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    # labels = ["DepAttn (w/o FT)", "DepAttn (w/o PRE)", "DepAttn", "SelfAttn"]
-    labels = ["SelfAttn", "DepAttn", "DepAttn (w/o FT)", "DepAttn (w/o PRE)"]
+    # labels = ["DepAttn (w/o FT)", "DepAttn (w/o GKVR)", "DepAttn", "SelfAttn"]
+    labels = ["SelfAttn", "DepAttn", "DepAttn (w/o FT)", "DepAttn (w/o GKVR)"]
     # xticks = ["RGB", "MultiHop", "DragonBall"]
     xticks = ["RGB", "MultiHop", "DragonBall"]
     #   xlabels = ['(a)', '(b)']
@@ -232,17 +232,17 @@ if __name__ == "__main__":
             [72.6, 74.5, 17.7],  # depattn
             [58.0, 72.0, 12.0],  # depattn wo ft
             # [-4.6, -6, 0], # depattn wo ape
-            [68, 68.5, 0],  # depattn wo ape
+            [68, 68.5, 13.5],  # depattn wo ape
         ],
         # mistral-7b
         [
             [77.1, 72.0, 21.6],  # selfattn
-            [77.2, 77.5, 0],  # depattn
+            [77.2, 77.5, 22.4],  # depattn
             # [77.3, 72.0, 21.6], # selfattn
             # [77, 77.5, 0], # depattn
             [57.0, 61.0, 19.1],  # depattn wo ft
             # [-7, -5, 0], # depattn wo ape
-            [70, 72.5, 0],  # depattn wo ape
+            [70, 72.5, 15.9],  # depattn wo ape
         ],
     ]
 
