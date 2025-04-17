@@ -80,17 +80,17 @@ def generate_cost(
         text_y[3] = text_y[3] - text_y[1]
         text_y[1] -= text_y[0]
 
-        for i, y in enumerate(text_y):
-            if i > 0:
-                print(i, y)
-                for j, (t_x, t_y) in enumerate(zip(ind + (offset[i] * width), y)):
-                    color = "red" if t_y < 0 else "green"
-                    text = f"{t_y:.1f}%" if abs(t_y) < 10 else f"{t_y:.0f}%"
-                    if t_y > 0:
-                        text = "+" + text
-                    plt.text(
-                        t_x, Y[i][j] + 2, text, fontsize=5, ha="center", color=color
-                    )
+        # for i, y in enumerate(text_y):
+        #     if i > 0:
+        #         print(i, y)
+        #         for j, (t_x, t_y) in enumerate(zip(ind + (offset[i] * width), y)):
+        #             color = "red" if t_y < 0 else "green"
+        #             text = f"{t_y:.1f}%" if abs(t_y) < 10 else f"{t_y:.0f}%"
+        #             if t_y > 0:
+        #                 text = "+" + text
+        #             plt.text(
+        #                 t_x, Y[i][j] + 2, text, fontsize=5, ha="center", color=color
+        #             )
 
         if texts:
 
