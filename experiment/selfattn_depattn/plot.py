@@ -191,21 +191,21 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 2,  # 图例列数
-        "anchor": (0.5, 1.28),  # 图例位置
+        "anchor": (0.505, 1.28),  # 图例位置
         "columnspacing": 2,  # 横向图例间距
         "labelspacing": 0.3,  # 纵向图例间距
         "handletextpad": 0.3,  # 文字距离
         "handleheight": 0.6,  # 图例高度
         "handlelength": 1.1,  # 图例宽度
-        "bar_width": 0.2,
+        "bar_width": 0.25,
         "bar_line": 1.0,
         "colors": [
             "C0",
             "C1",
-            "#6baed6",
-            # "C2",
-            # "C3",
-            "#fdae6b",
+            # "#6baed6",
+            "C2",
+            "C3",
+            # "#fdae6b",
             # "#ffbb78"
         ],
         "hatchs": ["xx", "..", "**", "++"],
@@ -309,12 +309,20 @@ if __name__ == "__main__":
             # Y = [selfattn_wocache, selfattn_cache, depattn_wocache, depattn_cache]
             # labels = ["SelfAttn", "SelfAttn (with kv cache)", "DepAttn", "DepAttn (with kv cache)"]
 
-            Y = [selfattn_wocache, depattn_wocache, selfattn_cache, depattn_cache]
+            # Y = [selfattn_wocache, depattn_wocache, selfattn_cache, depattn_cache]
+            # labels = [
+            #     "SelfAttn",
+            #     "DepAttn",
+            #     "SelfAttn (with kv cache)",
+            #     "DepAttn (with kv cache)",
+            # ]
+
+            Y = [selfattn_wocache, depattn_wocache, depattn_cache]
             labels = [
                 "SelfAttn",
                 "DepAttn",
-                "SelfAttn (with kv cache)",
-                "DepAttn (with kv cache)",
+                # "SelfAttn (with kv cache)",
+                "DepAttn (w/ kv cache)",
             ]
 
             figpath = f"./pdf/TTFT_all/{model}_{dataset}.pdf"
