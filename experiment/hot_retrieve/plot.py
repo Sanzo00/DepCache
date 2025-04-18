@@ -14,7 +14,7 @@ def plot_cdf(
     datasets,
     plot_params,
     my_params,
-    xlabel="Ratio of entities (%)",
+    xlabel="Ratio of Entities (%)",
     ylabel="CDF (%)",
     xticks=np.linspace(0, 100, 5),
     yticks=np.linspace(0, 100, 5),
@@ -51,12 +51,21 @@ def plot_cdf(
             np.linspace(*xlims, 10),
             np.linspace(*ylims, 10),
             color="orange",
+            # color="green",
+            # color="C1",
             alpha=0.7,
             label="Uniform Distribution",
         )
 
         # Plot actual CDF
-        ax.plot(x, cdf, color="blue", zorder=1, label="Graph Retrieve")
+        ax.plot(
+            x,
+            cdf,
+            color="blue",
+            # color="C0",
+            zorder=1,
+            label="Graph Retrieve",
+        )
 
         # Marker for a specific x
         target = 20
@@ -64,7 +73,7 @@ def plot_cdf(
         ax.scatter(x[index], cdf[index], c="red", s=15, zorder=2)
 
         # Annotate
-        text_x_pos = min(100, x[index] + 40)
+        text_x_pos = min(100, x[index] + 38)
         text_y_pos = max(0, cdf[index] - 20)
         ax.text(
             text_x_pos,
@@ -79,7 +88,7 @@ def plot_cdf(
         if idx == 0:
             ax.set_ylabel(ylabel)
 
-        ax.grid(True)
+        ax.grid(True, alpha=0.7)
 
     # Optional label annotations under each subplot
     if texts_pos:
@@ -119,7 +128,7 @@ if __name__ == "__main__":
         "axes.labelsize": "11",
         "xtick.labelsize": "11",
         "ytick.labelsize": "11",
-        "lines.linewidth": 1,
+        "lines.linewidth": 1.5,
         "legend.fontsize": "11",
         "figure.figsize": "4, 2.5",
         "legend.loc": "upper center",
@@ -134,7 +143,7 @@ if __name__ == "__main__":
         "ncol": 2,  # 图例列数
         "figsize": (7, 1.5),
         "anchor": (0.5, 1.2),  # 图例位置
-        "columnspacing": 2.5,  # 横向图例间距
+        "columnspacing": 4.5,  # 横向图例间距
         "labelspacing": 0.2,  # 纵向图例间距
         "handletextpad": 0.5,  # 文字距离
         "handleheight": 0.8,  # 图例高度
