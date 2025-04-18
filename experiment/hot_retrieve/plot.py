@@ -47,15 +47,6 @@ def plot_cdf(
         ax.set_xticks(xticks)
 
         # Plot baseline (uniform)
-        ax.plot(
-            np.linspace(*xlims, 10),
-            np.linspace(*ylims, 10),
-            color="orange",
-            # color="green",
-            # color="C1",
-            alpha=0.7,
-            label="Uniform Distribution",
-        )
 
         # Plot actual CDF
         ax.plot(
@@ -65,6 +56,16 @@ def plot_cdf(
             # color="C0",
             zorder=1,
             label="Graph Retrieve",
+        )
+
+        ax.plot(
+            np.linspace(*xlims, 10),
+            np.linspace(*ylims, 10),
+            color="orange",
+            # color="green",
+            # color="C1",
+            alpha=0.7,
+            label="Uniform Distribution",
         )
 
         # Marker for a specific x
@@ -99,7 +100,8 @@ def plot_cdf(
 
     if show_legend:
         fig.legend(
-            ["Uniform Distribution", "Graph Retrieve"],
+            ["Graph Retrieve", "Uniform Distribution"],
+            # ["Uniform Distribution", "Graph Retrieve"],
             # loc="upper center",
             # bbox_to_anchor=(0.5, 1.2),
             # fontsize=10,
