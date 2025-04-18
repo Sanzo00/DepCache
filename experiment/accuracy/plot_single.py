@@ -80,17 +80,17 @@ def generate_cost(
         text_y[3] = text_y[3] - text_y[1]
         text_y[1] -= text_y[0]
 
-        for i, y in enumerate(text_y):
-            if i > 0:
-                print(i, y)
-                for j, (t_x, t_y) in enumerate(zip(ind + (offset[i] * width), y)):
-                    color = "red" if t_y < 0 else "green"
-                    text = f"{t_y:.1f}%" if abs(t_y) < 10 else f"{t_y:.0f}%"
-                    if t_y > 0:
-                        text = "+" + text
-                    plt.text(
-                        t_x, Y[i][j] + 2, text, fontsize=5, ha="center", color=color
-                    )
+        # for i, y in enumerate(text_y):
+        #     if i > 0:
+        #         print(i, y)
+        #         for j, (t_x, t_y) in enumerate(zip(ind + (offset[i] * width), y)):
+        #             color = "red" if t_y < 0 else "green"
+        #             text = f"{t_y:.1f}%" if abs(t_y) < 10 else f"{t_y:.0f}%"
+        #             if t_y > 0:
+        #                 text = "+" + text
+        #             plt.text(
+        #                 t_x, Y[i][j] + 2, text, fontsize=5, ha="center", color=color
+        #             )
 
         if texts:
 
@@ -228,21 +228,27 @@ if __name__ == "__main__":
     Y = [
         # llama3-8B
         [  # (rgb, multiho, dragonball)
+            # [71.6, 73.0, 12.9],  # selfattn
+            # [72.6, 74.5, 17.7],  # depattn
+            # [58.0, 72.0, 12.0],  # depattn wo ft
+            # # [-4.6, -6, 0], # depattn wo ape
+            # [68, 68.5, 13.5],  # depattn wo ape
             [71.6, 73.0, 12.9],  # selfattn
-            [72.6, 74.5, 17.7],  # depattn
-            [58.0, 72.0, 12.0],  # depattn wo ft
+            # [72.6, 74.5, 17.7],  # depattn
+            [72.6, 74.5, 14.7],  # depattn
+            [58.0, 72.0, 11.5],  # depattn wo ft
             # [-4.6, -6, 0], # depattn wo ape
-            [68, 68.5, 13.5],  # depattn wo ape
+            [68, 68.5, 10.3],  # depattn wo ape
         ],
         # mistral-7b
         [
             [77.1, 72.0, 21.6],  # selfattn
-            [77.2, 77.5, 22.4],  # depattn
+            [77.2, 76.5, 22.4],  # depattn
             # [77.3, 72.0, 21.6], # selfattn
             # [77, 77.5, 0], # depattn
             [57.0, 61.0, 19.1],  # depattn wo ft
             # [-7, -5, 0], # depattn wo ape
-            [70, 72.5, 15.9],  # depattn wo ape
+            [70, 69.5, 15.9],  # depattn wo ape
         ],
     ]
 
