@@ -45,29 +45,10 @@ export CFLAGS="-I$CUDA_HOME/include $CFLAGS"
 # clone the third_party sglang repo
 git submodule update --init --recursive third_party/sglang
 
-# install vllm from source
+# install sglang from source
 cd third_party/sglang
 pip install sgl-kernel --force-reinstall --no-deps
 pip install -e "python[all]" --find-links https://flashinfer.ai/whl/cu124/torch2.4/flashinfer/
-```
-
-
-
-## VLLM backend setup
-
-```bash
-# checkout vllm-include branch
-# git checkout -b vllm-include origin/vllm-include
-
-# clone the third_party vllm repo
-git submodule update --init --recursive third_party/vllm
-
-# install base python package
-pip install -r requirements.txt
-
-# install vllm from source
-cd third_party/vllm
-pip install -e .
 ```
 
 
