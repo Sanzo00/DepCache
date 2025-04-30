@@ -322,7 +322,7 @@ if __name__ == "__main__":
                 "SelfAttn",
                 "DepAttn",
                 # "SelfAttn (with kv cache)",
-                "DepAttn (w/ kv cache)",
+                "DepAttn (w/ KV cache)",
             ]
 
             figpath = f"./pdf/TTFT_all/{model}_{dataset}.pdf"
