@@ -109,6 +109,8 @@ if __name__ == "__main__":
     if args.save_kg:
         # dir_name = os.path.dirname(args.save_kg)
         assert file_exist(args.save_kg), f"{args.save_kg} not exist!"
-        file_path = os.path.join(args.save_kg, f"{args.db}.txt")
-        nebula_client.show_triplets(db_name, file_path)
+        # file_path = os.path.join(args.save_kg, f"{args.db}.txt")
+        # nebula_client.show_triplets(db_name, file_path)
+        file_path = os.path.join(args.save_kg, f"{db_name}_triplets.json")
+        nebula_client.save_triplets(db_name, file_path)
     #######################

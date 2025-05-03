@@ -194,7 +194,7 @@ def plot_line_all(
     )
     plt.text(
         *my_params_all["qwen32_loc"],
-        "Qwen2.5-14B",
+        "Qwen2.5-32B",
         fontsize=plot_params["axes.labelsize"],
     )
 
@@ -356,7 +356,7 @@ plot_config = {
     # "dragonball_llama3_ytick": np.linspace(0, 2, 3),
 
     "dragonball_mistral_xlim": (0, 6),
-    "dragonball_mistral_xtick": np.linspace(0, 6, 3),
+    "dragonball_mistral_xtick": np.linspace(0, 6, 4),
     "dragonball_mistral_ylim": (0, 3),
     "dragonball_mistral_ytick": np.linspace(0, 3, 4),
 
@@ -477,8 +477,14 @@ for dataset in datasets:
 
         X_throuthput = []
         Y_ttft = []
+        all_ttft = []
+        all_throughput = []
+        all_ttft_long_inc = []
+        all_throughput_long_inc = []
+        all_ttft_select = []
+        all_throughput_select = []
         for attn in ["selfattn", "depattn"]:
-            for backend in ["sglang", "vllm"]:
+            for backend in ["vllm", "sglang"]:
                 if backend == "vllm":
                     if attn == "selfattn":
                         result_file = f"./result/{dataset}_{dist}_{attn}_{backend}.log"
@@ -523,11 +529,23 @@ for dataset in datasets:
 
                 ############# step1. select by long inc seq
                 throughput = [v[0] for v in sorted_throughput_ttft.values()]
+                # for i in range(1, len(throughput)):
+                #     assert throughput[i] > throughput[i-1]
                 avg_ttft = [v[1] for v in sorted_throughput_ttft.values()]
+                all_ttft.append(avg_ttft)
+                all_throughput.append(throughput)
+
                 throughput = longest_increasing_subsequence(throughput, avg_ttft)
                 avg_ttft = [
                     v[1] for v in sorted_throughput_ttft.values() if v[0] in throughput
                 ]
+
+                for i in range(1, len(avg_ttft)):
+                    assert avg_ttft[i] >= avg_ttft[i - 1]
+
+                all_ttft_long_inc.append(avg_ttft)
+                all_throughput_long_inc.append(throughput)
+
                 assert len(throughput) == len(avg_ttft)
                 # select_rate = [k for k,v in sorted_throughput_ttft.items() if v[0] in throughput]
                 # print(select_rate)
@@ -535,10 +553,10 @@ for dataset in datasets:
                 throughput_rate = {v[0]: k for k, v in sorted_throughput_ttft.items()}
                 # print("throughput_rate:",throughput_rate)
                 select_rate = [throughput_rate[k] for k in throughput]
-                if backend == "vllm":
-                    print(f"'{dataset}_{attn}_{backend}': {select_rate},\n")
-                else:
-                    print(f"'{dataset}_{attn}': {select_rate},\n")
+                # if backend == "vllm":
+                #     print(f"'{dataset}_{attn}_{backend}': {select_rate},\n")
+                # else:
+                #     print(f"'{dataset}_{attn}': {select_rate},\n")
                 #################
 
                 throughput = []
@@ -557,10 +575,52 @@ for dataset in datasets:
                 sorted_throughput, sorted_avg_ttft = zip(*sorted_data)
 
                 # print(f"{len(sorted_throughput)=} {len(sorted_avg_ttft)=}")
-                print(f"{sorted_throughput=}")
-                print(f"{sorted_avg_ttft=}")
+                # print(f"{sorted_throughput=}")
+                # print(f"{sorted_avg_ttft=}")
                 X_throuthput.append(sorted_throughput)
                 Y_ttft.append(sorted_avg_ttft)
+
+                all_ttft_select.append(sorted_avg_ttft)
+                all_throughput_select.append(sorted_throughput)
+
+        def compute_throughput_speedup(TTFT, Throughput, ttft_ratio=5):
+
+            first_ttft = [ttft[0] for ttft in TTFT]
+
+            avg_ttft = np.average(first_ttft)
+
+            # print("min ttft: ", first_ttft, "avg", avg_ttft)
+            ttft_limit = avg_ttft * ttft_ratio
+
+            high_th = []
+
+            for ttft, throughput in zip(TTFT, Throughput):
+                idx = np.searchsorted(ttft, ttft_limit, side="right")
+                assert idx > 0
+                # print('ttft_limit', ttft_limit, 'idx', idx, 'ttft_target', ttft[idx-1], 'throughput', throughput[idx-1])
+                high_th.append(throughput[idx - 1])
+
+            # speedup = np.array(target_throughput) / target_throughput[0]
+
+            # print(f"{speedup=}")
+
+            return f"{high_th[2] / high_th[0]:.2f}", f"{high_th[2] / high_th[1]:.2f}"
+
+            # for ttft, throughput in zip(TTFT, Throughput):
+
+        ####### compute throughput speedup
+        # speedup = compute_throughput_speedup(all_ttft, all_throughput, ttft_ratio=5)
+        # print(f"{dataset}(all_throughput) speedup: vllm {speedup[0]}, sglang: {speedup[1]}")
+
+        # speedup = compute_throughput_speedup(all_ttft_long_inc, all_throughput_long_inc, ttft_ratio=5)
+        # print(f"{dataset}(all_throughput_long_inc) speedup: vllm {speedup[0]}, sglang: {speedup[1]}")
+
+        speedup = compute_throughput_speedup(
+            all_ttft_select, all_throughput_select, ttft_ratio=5
+        )
+        print(
+            f"{dataset}(all_throughput_select) speedup: vllm {speedup[0]}, sglang: {speedup[1]}"
+        )
 
         all_X.append(X_throuthput)
         all_Y.append(Y_ttft)
@@ -572,7 +632,7 @@ for dataset in datasets:
         plot_line(
             X=X_throuthput,
             Y=Y_ttft,
-            labels=["SGLang", "vLLM", "DepCache (our)"],
+            labels=["vLLM", "SGLang", "DepCache (ours)"],
             xlabel="Request Rate (req/s)",
             ylabel="TTFT (s)",
             ylim=plot_config[f"{dataset}_ylim"],
@@ -588,7 +648,7 @@ for dataset in datasets:
 plot_line_all(
     X=all_X,
     Y=all_Y,
-    labels=["SGLang", "vLLM", "DepCache (our)"],
+    labels=["vLLM", "SGLang", "DepCache (ours)"],
     xlabel="Request Rate (req/s)",
     ylabel="TTFT (s)",
     ylims=all_ylim,
