@@ -11,6 +11,7 @@ from llama_index.core.utils import print_text
 # import time
 from tqdm import tqdm
 
+from data.dragonball_info import get_dragonball_questions_answer
 from data.multihop_info import (  # get_multihop_questions_answer,
     get_multihop_infer_questions_answer,
 )
@@ -379,6 +380,11 @@ def plot_entity_frequency(dataset, question_entities, db_entities, method="embed
         output_file_name=f"./pdf/{dataset}_{method}_hot_retrieve_{get_date_now()}.pdf",
     )
 
+    result_file = f"./result/{dataset}_{method}_entity_frequency_{get_date_now()}.json"
+    data = {"dataset": dataset, "entity_frequency": entity_frequency}
+    with open(result_file, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=4)
+
 
 if __name__ == "__main__":
 
@@ -405,6 +411,8 @@ if __name__ == "__main__":
     elif args.dataset == "multihop":
         # questions, _ = get_multihop_questions_answer()
         questions, _ = get_multihop_infer_questions_answer()
+    elif args.dataset == "dragonball":
+        questions, _ = get_dragonball_questions_answer()
     elif args.dataset == "squad":
         # _, questions, _ = get_squad_info(name='train')
         # print(f"context {len(questions)}")
@@ -447,7 +455,7 @@ if __name__ == "__main__":
         method="llm",
     )
 
-    limit = 30
+    limit = 20
     embeding_match_question_entities = get_question_entities(
         dataset=args.dataset,
         questions=questions,

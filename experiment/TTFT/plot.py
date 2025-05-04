@@ -142,9 +142,9 @@ if __name__ == "__main__":
         "bar_width": 0.25,
         "bar_line": 1.0,
         "colors": [
-            "C2",
-            "C1",
             "C0",
+            "C1",
+            "C2",
         ],
         "hatchs": ["xx", "..", "**", "++"],
     }
@@ -176,7 +176,7 @@ if __name__ == "__main__":
         ],
     ]
 
-    labels = ["vLLM", "SGLang", "DepCache (our)"]
+    labels = ["vLLM", "SGLang", "DepCache (ours)"]
     xticks = ["RGB", "MultiHop", "DragonBall"]
     #   xlabels = ['(a)', '(b)']
     # xlabel = ["(a) Input sequence length increase", "(b) Inference overhead increase"]

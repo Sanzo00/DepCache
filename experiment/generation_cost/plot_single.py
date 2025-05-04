@@ -36,7 +36,7 @@ def generate_cost(
         # print(xticks)
 
         ax.set_xticks(np.arange(n), xticks, rotation=0)
-        yticks_str = [f"{x:.2f}" for x in yticks]
+        yticks_str = [f"{x:.1f}" for x in yticks]
         ax.set_yticks(yticks, yticks_str, rotation=0)
         #   ax.set_yticks()
         ax.set_xlabel(xlabel, labelpad=5)
@@ -150,21 +150,30 @@ if __name__ == "__main__":
     }
 
     labels = ["NoRAG", "GraphRAG"]
-    xticks = ["RGB", "MultiHop", "DragonBall"]
+    xticks = ["RGB", "DragonBall", "MultiHop"]
+    # xticks = ["RGB", "MultiHop", "DragonBall"]
     #   xlabels = ['(a)', '(b)']
     # xlabel = ["(a) Input sequence length increase", "(b) Inference overhead increase"]
     # ylabel = ["Norm. Input Length", "Norm. TTFT"]
     ylabel = "TTFT (s)"
 
+    # 5 entities 10 limits
+    # Y = [  # llama3-8B
+    #     # (rgb, dragonball, multiho)
+    #     [0.03, 0.03, 0.03],  # norag
+    #     [0.16, 0.15, 0.11],  # graphrag
+    # ]
+
+    # 5 entities 30 limits
     Y = [  # llama3-8B
-        # (rgb, multiho, dragonball)
+        # (rgb, dragonball, multiho)
         [0.03, 0.03, 0.03],  # norag
-        [0.16, 0.11, 0.15],  # graphrag
+        [0.36, 0.39, 0.20],  # graphrag
     ]
 
-    ylim = (0, 0.2)
+    ylim = (0, 0.5)
 
-    yticks = np.linspace(*ylim, num=5)
+    yticks = np.round(np.linspace(*ylim, num=6), 1)
     # yticks = np.round(np.linspace(*ylim, num=5), 2)
 
     generate_cost(
@@ -180,14 +189,22 @@ if __name__ == "__main__":
         figpath="generate_cost_llama3-8B.pdf",
     )
 
+    # 5 entities 10 limits
+    # Y = [  # qwen-34B
+    #     # (rgb, dragonball, multiho)
+    #     [0.06, 0.06, 0.07],  # norag
+    #     [0.44, 0.4, 0.30],  # graphrag
+    # ]
+
+    # 5 entities 30 limits
     Y = [  # qwen-34B
-        # (rgb, multiho, dragonball)
-        [0.06, 0.07, 0.06],  # norag
-        [0.44, 0.30, 0.4],  # graphrag
+        # (rgb, dragonball, multiho)
+        [0.06, 0.06, 0.07],  # norag
+        [1.03, 1.06, 0.55],  # graphrag
     ]
 
-    ylim = (0, 0.5)
-    yticks = np.linspace(*ylim, num=6)
+    ylim = (0, 1.2)
+    yticks = np.round(np.linspace(*ylim, num=5), 1)
 
     generate_cost(
         params,
