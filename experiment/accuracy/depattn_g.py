@@ -325,12 +325,19 @@ def load_test_data_prompt(test_fp, tokenizer, max_length=8000):
 
 
 def load_llm(model_name):
-    model = AutoModelForCausalLM.from_pretrained(
-        pretrained_model_name_or_path=model_name,
-        torch_dtype=torch.bfloat16,
-        attn_implementation="sdpa",  # 适用于 LLaMA & Mistral, 但 Qwen 可能不同
-        # attn_implementation="flash_attention_2",
-    ).cuda()
+    if "mistral" in model_name.lower():
+        from transformers import MistralForCausalLM
+
+        model = MistralForCausalLM.from_pretrained(
+            model_name, torch_dtype=torch.bfloat16
+        ).cuda()
+    else:
+        model = AutoModelForCausalLM.from_pretrained(
+            pretrained_model_name_or_path=model_name,
+            torch_dtype=torch.bfloat16,
+            attn_implementation="sdpa",
+            # attn_implementation="flash_attention_2",
+        ).cuda()
 
     config = AutoConfig.from_pretrained(pretrained_model_name_or_path=model_name)
 
@@ -339,9 +346,20 @@ def load_llm(model_name):
             device=model.device, dtype=torch.float32
         )
     elif "mistral" in model_name.lower():
-        emb = MistralRotaryEmbedding(config=config).to(
-            device=model.device, dtype=torch.float32
+        rope_theta = getattr(config, "rope_theta", 10000.0)
+        head_dim = getattr(
+            config, "head_dim", config.hidden_size // config.num_attention_heads
         )
+        max_pos = getattr(config, "max_position_embeddings", 4096 * 32)
+
+        print(f"DEBUG: head_dim={head_dim}, max_pos={max_pos}, rope_theta={rope_theta}")
+
+        emb = MistralRotaryEmbedding(
+            dim=head_dim,
+            max_position_embeddings=max_pos,
+            base=rope_theta,
+            device=model.device,
+        ).to(device=model.device, dtype=torch.float32)
     elif "qwen" in model_name.lower():
         emb = Qwen2RotaryEmbedding(config=config).to(
             device=model.device, dtype=torch.float32
