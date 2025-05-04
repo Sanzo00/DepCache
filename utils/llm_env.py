@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import re
 import time
@@ -21,9 +22,12 @@ from llama_index.core.utils import print_text
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.embeddings.openai import OpenAIEmbedding
 from llama_index.llms.ollama import Ollama
-from llama_index.llms.openai import OpenAI
+from openai import OpenAI
+
+# from llama_index.llms.openai import OpenAI
 from transformers import AutoTokenizer
 
+from utils import file_exist
 from utils.logger import Logger
 from utils.prompt import (  # command_keyword_extract_prompt,; command_synonym_expand_prompt,; llama_keyword_extract_prompt,; llama_synonym_expand_prompt,; command_keyword_extract_prompt_template,; command_synonym_expand_prompt_template,; command_summarize_prompt,; command_summarize_prompt_template,; llama_QA_system_prompt_graph,
     gemma_keyword_extract_prompt_template,
@@ -36,6 +40,8 @@ from utils.prompt import (  # command_keyword_extract_prompt,; command_synonym_e
     llama_synonym_expand_prompt_template,
 )
 from utils.timer import Timer
+
+home_dir = os.path.expanduser("~")
 
 # import json
 
@@ -804,6 +810,46 @@ class VllmEnv(LLMEnv):
         return reuse_seq_token_offset, reuse_seqs
 
 
+class ChatBot:
+
+    def __init__(self, llm_supplier="openai"):
+
+        config_path = f"{home_dir}/rag-cache/utils/{llm_supplier}_config.json"
+        assert file_exist(config_path)
+
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = json.load(f)
+
+        # initial LLM configuration
+        self.llm_supplier = llm_supplier
+        self.api_key = config["api_key"]
+        self.base_url = config["base_url"]
+        self.model = config["model"]
+        self.client = OpenAI(base_url=self.base_url, api_key=self.api_key)
+        print(f"{self.model=}")
+        print(f"{self.api_key=}")
+        print(f"{self.base_url=}")
+
+    def chat(self, context, temperature=0):
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": context,
+                        # prompt_extract_triplest_str.format(context=context)
+                    }
+                ],
+                temperature=temperature,
+                stream=False,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"Error in LLM API call: {e}")
+            return None
+
+
 def test_ollama_generate_time(llm_env, num):  # enable_prefix_caching=True,
     # enable_reuse=True,
     llm_env.clear_token_counter()
@@ -911,4 +957,12 @@ if __name__ == "__main__":
     # test_ollama_generate_time(llm_env, 3)
     # test_get_entities()
     # test_ollama_response(llm_env)
-    test_vllm_env(llm_env)
+    # test_vllm_env(llm_env)
+
+    llm = ChatBot(llm_supplier="openai")
+    response = llm.chat("hello, who are you?")
+    print(f"{response=}")
+
+    llm = ChatBot(llm_supplier="deepseek")
+    response = llm.chat("hello, who are you?")
+    print(f"{response=}")
