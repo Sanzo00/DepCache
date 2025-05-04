@@ -583,70 +583,80 @@ class CacheDemo:
         return new_dataset
 
     def request_sender(self):
-        intensity_func = lambda t: 1.0 + 0.5 * np.sin(t)  # 非齐次Poisson默认强度函数
-        hawkes_mu = 0.5  # Hawkes基础强度
-        hawkes_alpha = 0.8  # Hawkes激励参数
-        hawkes_beta = 1.0  # Hawkes衰减参数
-        event_times = []  # 用于Hawkes过程记录历史事件时间
-
         async def request_loop():
             idx = 0
-            current_time = 0
-
-            while idx < len(self.dataset):
-                if self.distribution == "poisson":
-                    # 齐次Poisson过程
-                    sleep_time = random.expovariate(self.req_rate)
-                    await asyncio.sleep(sleep_time)
-                    self.ready_queue.append(self.dataset[idx])
-
-                elif self.distribution == "nopoisson":
-                    # 非齐次Poisson过程
-                    # 使用拒绝采样生成下一个事件时间
-                    while True:
-                        u = random.uniform(0, 1)
-                        sleep_time = random.expovariate(
-                            self.req_rate
-                        )  # 使用req_rate作为上界
-                        current_time += sleep_time
-                        lambda_t = intensity_func(current_time)
-                        if lambda_t > self.req_rate:
-                            raise ValueError("Intensity function exceeds maximum rate")
-                        if u <= lambda_t / self.req_rate:
-                            break
-                    await asyncio.sleep(sleep_time)
-                    self.ready_queue.append(self.dataset[idx])
-
-                elif self.distribution == "hawkes":
-                    # Hawkes过程
-                    while True:
-                        # 计算当前条件强度
-                        lambda_t = hawkes_mu
-                        for t_i in event_times:
-                            lambda_t += hawkes_alpha * np.exp(
-                                -hawkes_beta * (current_time - t_i)
-                            )
-
-                        # 生成下一个候选时间
-                        sleep_time = random.expovariate(lambda_t)
-                        current_time += sleep_time
-
-                        # 接受/拒绝
-                        u = random.uniform(0, 1)
-                        new_lambda = hawkes_mu
-                        for t_i in event_times:
-                            new_lambda += hawkes_alpha * np.exp(
-                                -hawkes_beta * (current_time - t_i)
-                            )
-
-                        if u <= new_lambda / lambda_t:
-                            event_times.append(current_time)
-                            break
-
-                    await asyncio.sleep(sleep_time)
-                    self.ready_queue.append(self.dataset[idx])
-
+            while True:
+                sleep_time = random.expovariate(self.req_rate)
+                await asyncio.sleep(sleep_time)
+                self.ready_queue.append(self.dataset[idx])
                 idx += 1
+                if idx >= len(self.dataset):
+                    break
+
+        # intensity_func = lambda t: 1.0 + 0.5 * np.sin(t)  # 非齐次Poisson默认强度函数
+        # hawkes_mu = 0.5  # Hawkes基础强度
+        # hawkes_alpha = 0.8  # Hawkes激励参数
+        # hawkes_beta = 1.0  # Hawkes衰减参数
+        # event_times = []  # 用于Hawkes过程记录历史事件时间
+
+        # async def request_loop():
+        #     idx = 0
+        #     current_time = 0
+
+        #     while idx < len(self.dataset):
+        #         if self.distribution == "poisson":
+        #             # 齐次Poisson过程
+        #             sleep_time = random.expovariate(self.req_rate)
+        #             await asyncio.sleep(sleep_time)
+        #             self.ready_queue.append(self.dataset[idx])
+
+        #         elif self.distribution == "nopoisson":
+        #             # 非齐次Poisson过程
+        #             # 使用拒绝采样生成下一个事件时间
+        #             while True:
+        #                 u = random.uniform(0, 1)
+        #                 sleep_time = random.expovariate(
+        #                     self.req_rate
+        #                 )  # 使用req_rate作为上界
+        #                 current_time += sleep_time
+        #                 lambda_t = intensity_func(current_time)
+        #                 if lambda_t > self.req_rate:
+        #                     raise ValueError("Intensity function exceeds maximum rate")
+        #                 if u <= lambda_t / self.req_rate:
+        #                     break
+        #             await asyncio.sleep(sleep_time)
+        #             self.ready_queue.append(self.dataset[idx])
+
+        #         elif self.distribution == "hawkes":
+        #             # Hawkes过程
+        #             while True:
+        #                 # 计算当前条件强度
+        #                 lambda_t = hawkes_mu
+        #                 for t_i in event_times:
+        #                     lambda_t += hawkes_alpha * np.exp(
+        #                         -hawkes_beta * (current_time - t_i)
+        #                     )
+
+        #                 # 生成下一个候选时间
+        #                 sleep_time = random.expovariate(lambda_t)
+        #                 current_time += sleep_time
+
+        #                 # 接受/拒绝
+        #                 u = random.uniform(0, 1)
+        #                 new_lambda = hawkes_mu
+        #                 for t_i in event_times:
+        #                     new_lambda += hawkes_alpha * np.exp(
+        #                         -hawkes_beta * (current_time - t_i)
+        #                     )
+
+        #                 if u <= new_lambda / lambda_t:
+        #                     event_times.append(current_time)
+        #                     break
+
+        #             await asyncio.sleep(sleep_time)
+        #             self.ready_queue.append(self.dataset[idx])
+
+        #         idx += 1
 
         # Create and run the event loop for asynchronous requests
         loop = asyncio.new_event_loop()
