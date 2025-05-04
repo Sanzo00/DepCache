@@ -1,3 +1,4 @@
+import math
 import os
 import time
 
@@ -21,10 +22,16 @@ rgb_qwen = f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json"
 data_path = {
     "multihop_llama3": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_llama3.json",
     "multihop_mistral": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_mistral.json",
-    "multihop_qwen": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
+    "multihop_qwen_14b": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
+    "multihop_qwen_32b": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_qwen.json",
     "rgb_llama3": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_llama3.json",
     "rgb_mistral": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_mistral.json",
-    "rgb_qwen": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "rgb_qwen_14b": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "rgb_qwen_32b": f"{project_dir}/depattn/cache/rgb_ent10_pruning30_qwen.json",
+    "dragonball_llama3": f"{project_dir}/depattn/cache/dragonball_llama3.json",
+    "dragonball_mistral": f"{project_dir}/depattn/cache/dragonball_mistral.json",
+    "dragonball_qwen_14b": f"{project_dir}/depattn/cache/dragonball_qwen.json",
+    "dragonball_qwen_32b": f"{project_dir}/depattn/cache/dragonball_qwen.json",
 }
 
 
@@ -44,7 +51,17 @@ create_dir("./log")
 create_dir("./result")
 
 
-def run_benchmark(models, datasets, dists, rates, attns, device, port, ent=-1):
+def run_benchmark(
+    models, datasets, dists, rates, attns, device, port, ent=-1, backend="sglang"
+):
+    if backend == "vllm":
+        if isinstance(device, str):
+            os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(device.split())
+        else:
+            os.environ["CUDA_VISIBLE_DEVICES"] = str(device)
+    else:
+        os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+
     for model in models:
         for dataset in datasets:
             for dist in dists:
@@ -52,17 +69,31 @@ def run_benchmark(models, datasets, dists, rates, attns, device, port, ent=-1):
                     for attn in attns:
 
                         print(f"======================================")
-                        print(f"Running {attn} benchmark...")
+                        print(f"Running {backend}_{attn} benchmark...")
                         print(f"Testing distribution: {dist}")
                         print(f"Test dataset: {dataset}")
                         print(f"Request rate: {rate} req/s")
                         print(f"======================================")
 
-                        log_file = f"./log/{dataset}_{dist}_{attn}.log"
-                        output_file = f"./result/{dataset}_{dist}_{attn}.log"
+                        if backend == "vllm":
+                            log_file = f"./log/{dataset}_{dist}_{attn}_{backend}.log"
+                            output_file = (
+                                f"./result/{dataset}_{dist}_{attn}_{backend}.log"
+                            )
+                        elif backend == "sglang":
+                            log_file = f"./log/{dataset}_{dist}_{attn}.log"
+                            output_file = f"./result/{dataset}_{dist}_{attn}.log"
+                        else:
+                            raise ValueError(f"Unknown backend: {backend}")
 
-                        command = f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} --request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} --distribution {dist} --log-file {log_file} --output-file {output_file} --device {device} --port {port} --ent {ent}"
-
+                        max_running_requests = math.ceil(rate)
+                        print(f"max_running_requests:{max_running_requests}")
+                        command = (
+                            f"python throughput_ttft.py --model {model} --dataset {data_path[dataset]} "
+                            f"--request-rate {rate} --num-clients {NUM_CLIENTS} --output-length {OUTPUT_LENGTH} --num-rounds {NUM_ROUNDS} "
+                            f"--distribution {dist} --log-file {log_file} --output-file {output_file} "
+                            f"--device {device} --port {port} --ent {ent} --max_running_requests {max_running_requests} --backend {backend}"
+                        )
                         if attn == "depattn":
                             command += " --use-depattn"
 
@@ -80,34 +111,66 @@ if __name__ == "__main__":
     # rates = [0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3.0]
 
     # rates = np.arange(0.3, 20.1, 0.3).tolist()
-    rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
+    # rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
+
+    ######################    model:llama3    dataset:rgb
+    rates = [0.3, 0.9, 1.5, 2.1, 2.7, 3.6, 4.5, 7.5, 14.1, 19.2]
     print(rates)
+    for i in range(3):
+        run_benchmark(
+            models=[llama3],
+            datasets=["rgb_llama3"],
+            dists=["uniform"],
+            rates=rates,
+            attns=["depattn"],
+            device=1,
+            port=34000,
+            ent=8,
+            backend="sglang",
+        )
 
-    # for i in range(3):
-    #     run_benchmark(
-    #         models=[llama3],
-    #         # datasets=["rgb_llama3"],
-    #         datasets=["multihop_llama3"],
-    #         dists=['uniform'],
-    #         rates=rates,
-    #         # attns=["depattn", "selfattn"],
-    #         attns=["selfattn"],
-    #         device=1,
-    #         port=34000,
-    #         ent=8,
-    #     )
+    rates = [
+        0.3,
+        0.9,
+        1.2,
+        1.8,
+        2.1,
+        2.4,
+        2.7,
+        3.3,
+        4.5,
+        5.4,
+        8.1,
+        8.4,
+        10.5,
+        11.1,
+        19.5,
+    ]
+    print(rates)
+    for i in range(3):
+        run_benchmark(
+            models=[llama3],
+            datasets=["rgb_llama3"],
+            dists=["uniform"],
+            rates=rates,
+            attns=["selfattn"],
+            device=1,
+            port=34000,
+            ent=8,
+            backend="sglang",
+        )
 
-    # for i in range(3):
-    #     run_benchmark(
-    #         models=[mistral],
-    #         datasets=["rgb_mistral", "multihop_mistral"],
-    #         # models=[llama3],
-    #         # datasets=["multihop_llama3"],
-    #         dists=['uniform'],
-    #         rates=rates,
-    #         attns=["depattn", "selfattn"],
-    #         # attns=["depattn"],
-    #         device=2,
-    #         port=32000,
-    #         ent=8,
-    #     )
+    rates = [0.3, 0.9, 1.2, 1.8, 2.1, 2.4, 2.7, 3.3, 8.1, 11.1, 19.5]
+    print(rates)
+    for i in range(3):
+        run_benchmark(
+            models=[llama3],
+            datasets=["rgb_llama3"],
+            dists=["uniform"],
+            rates=rates,
+            attns=["selfattn"],
+            device=1,
+            port=34000,
+            ent=8,
+            backend="vllm",
+        )
