@@ -9,7 +9,7 @@ git clone git@github.com:Sanzo00/DepCache.git
 cd DepCache
 
 # create python envrioment
-conda create --name DepCache python=3.10.16 -y
+conda create --name depcache python=3.10.0 -y
 
 # activate environment
 conda activate depcache
@@ -22,7 +22,7 @@ pip install -r requirements.txt
 export PYTHONPATH=$PYTHONPATH:/your/path/DepCache
 ```
 
-# 📊 LLM inference serving backend (Optional)
+# 📊 LLM inference serving backend
 
 ```bash
 # check if CUDA is correctly installed
@@ -50,7 +50,6 @@ cd third_party/sglang
 pip install sgl-kernel --force-reinstall --no-deps
 pip install -e "python[all]" --find-links https://flashinfer.ai/whl/cu124/torch2.4/flashinfer/
 ```
-
 
 
 # Contribution Guide

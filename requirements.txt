@@ -53,14 +53,12 @@ types-PyYAML
 types-requests
 types-setuptools
 
-
-
 spacy==3.7.4
 # python -m spacy download en_core_web_sm
 
-# vllm enviroments
--r third_party/vllm/requirements-common.txt
--r third_party/vllm/requirements-cuda.txt
+# # vllm enviroments
+# -r third_party/vllm/requirements-common.txt
+# -r third_party/vllm/requirements-cuda.txt
 
 llama-index-llms-vllm==0.1.8
 
