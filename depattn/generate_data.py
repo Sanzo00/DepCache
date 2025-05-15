@@ -6,19 +6,6 @@ import random  # noqa
 
 from chatgpt import ChatGPT
 from llama_index.core.utils import print_text
-
-# import sys
-# sys.path.append('.')
-from prompt_template import (
-    gpt_preamble,
-    gpt_query,
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
@@ -34,6 +21,19 @@ from utils import (
     get_accuracy,
     read_json,
     save_to_json,
+)
+
+# import sys
+# sys.path.append('.')
+from utils.prompt import (
+    gpt_preamble,
+    gpt_query,
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
 )
 
 # from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query,qwen_preamble,qwen_query

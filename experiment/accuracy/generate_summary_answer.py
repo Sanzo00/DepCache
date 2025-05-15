@@ -2,9 +2,9 @@ import json
 import os
 
 from depattn.baseline import graphrag, load_llm
-from depattn.prompt_template import mistral_preamble, mistral_query
 from experiment.accuracy.ragas_evaluate import Ragas_evaluator
 from utils import read_json, save_to_json
+from utils.prompt import mistral_preamble, mistral_query
 
 
 def convert_dragonball_dataset_from_ccy(

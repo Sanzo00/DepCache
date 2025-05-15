@@ -1,6 +1,7 @@
 import argparse
 
-from depattn.prompt_template import (
+from utils import read_json, save_to_json
+from utils.prompt import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -8,7 +9,6 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from utils import read_json, save_to_json
 
 if __name__ == "__main__":
     # # 输入和输出 JSON 文件路径

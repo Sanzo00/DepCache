@@ -25,9 +25,31 @@ from llama_index.llms.ollama import Ollama
 from openai import OpenAI
 
 # from llama_index.llms.openai import OpenAI
-from transformers import AutoTokenizer
+from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    GenerationConfig,
+    PreTrainedTokenizer,
+)
 
-from utils import file_exist
+# from transformers.cache_utils import DynamicCache
+# from transformers.modeling_outputs import CausalLMOutputWithPast
+from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
+    LlamaForCausalLM,
+)
+
+import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import (
+    checkanswer,
+    create_dir,
+    file_exist,
+    get_accuracy,
+    get_date_now,
+    read_json,
+    save_to_json,
+)
 from utils.logger import Logger
 from utils.prompt import (  # command_keyword_extract_prompt,; command_synonym_expand_prompt,; llama_keyword_extract_prompt,; llama_synonym_expand_prompt,; command_keyword_extract_prompt_template,; command_synonym_expand_prompt_template,; command_summarize_prompt,; command_summarize_prompt_template,; llama_QA_system_prompt_graph,
     gemma_keyword_extract_prompt_template,
@@ -808,6 +830,261 @@ class VllmEnv(LLMEnv):
         reuse_seqs = [system_prompt] + kg_seqs
 
         return reuse_seq_token_offset, reuse_seqs
+
+
+class HuggingfaceLLM(LLMEnv):
+
+    def __init__(
+        self,
+        llm_model_name="NousResearch/LLama-2-7b-chat-hf",
+        device="cuda:0",
+        chunk_size=512,
+        chunk_overlap=20,
+        verbose=False,
+        max_tokens=2048,
+    ):
+        super().__init__(
+            llm_model_name=llm_model_name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            verbose=verbose,
+        )
+
+        self.device = device
+        if torch.cuda.is_available() and "cuda" in self.device:
+            torch.cuda.set_device(self.device)
+        else:
+            self.device = "cpu"
+            if verbose:
+                print_text(
+                    f"CUDA not available or not selected, falling back to CPU for model {llm_model_name}\n",
+                    color="yellow",
+                )
+
+        self.tokenizer = AutoTokenizer.from_pretrained(llm_model_name, use_fast=False)
+
+        if self.tokenizer.pad_token_id is None:
+            if self.tokenizer.eos_token_id is not None:
+                self.tokenizer.pad_token_id = self.tokenizer.eos_token_id
+                if verbose:
+                    print_text(
+                        f"Tokenizer pad_token_id not set, setting to eos_token_id: {self.tokenizer.eos_token_id}\n",
+                        color="blue",
+                    )
+            else:
+                if (
+                    hasattr(self.tokenizer, "unk_token_id")
+                    and self.tokenizer.unk_token_id is not None
+                ):
+                    self.tokenizer.pad_token_id = self.tokenizer.unk_token_id
+                    if verbose:
+                        print_text(
+                            f"Tokenizer pad_token_id and eos_token_id not set, setting pad_token_id to unk_token_id: {self.tokenizer.unk_token_id}\n",
+                            color="yellow",
+                        )
+                else:
+                    if verbose:
+                        print_text(
+                            f"Warning: Tokenizer pad_token_id and eos_token_id are not set, and no unk_token_id available. Padding may not work correctly.\n",
+                            color="red",
+                        )
+
+        try:
+            self.model = AutoModelForCausalLM.from_pretrained(
+                llm_model_name,
+                torch_dtype=torch.bfloat16 if self.device != "cpu" else torch.float32,
+                attn_implementation="sdpa",
+            ).to(self.device)
+            self.model.eval()
+        except Exception as e:
+            print_text(
+                f"Error loading model {llm_model_name} to device {self.device}: {e}\n",
+                color="red",
+            )
+            raise
+
+        self.max_tokens = max_tokens
+
+        print_text(
+            f"HuggingfaceLLM: llm_model_name {llm_model_name}, device {self.device}\n",
+            color="red",
+        )
+        if self.verbose:
+            try:
+                test_prompt = "Hello"
+                print_text(
+                    f"Testing model with prompt: '{test_prompt}'\n", color="blue"
+                )
+                test_response = self.complete(test_prompt, info="initial_load_test")
+                print_text(
+                    f"HuggingfaceLLM {self.llm_model_name} loaded successfully and initial test completed. Response snippet: {test_response[:50]}...\n",
+                    color="green",
+                )
+            except Exception as e:
+                print_text(
+                    f"Error during initial test completion for HuggingfaceLLM {self.llm_model_name}: {e}\n",
+                    color="red",
+                )
+
+    def complete(self, prompt: str, info: str = "") -> str:
+        time_generate = -time.time()
+
+        inputs = self.tokenizer(
+            prompt, return_tensors="pt", add_special_tokens=False, padding=True
+        ).to(self.device)
+        input_ids = inputs.input_ids
+        attention_mask = inputs.attention_mask
+        input_length = input_ids.size(-1)
+
+        eos_token_id_to_use = self.tokenizer.eos_token_id
+        if eos_token_id_to_use is None and self.verbose:
+            print_text(
+                "Warning: tokenizer.eos_token_id is None. Generation might not stop correctly.\n",
+                color="yellow",
+            )
+
+        generation_config = GenerationConfig(
+            do_sample=False,
+            repetition_penalty=1.0,
+            num_beams=1,
+            eos_token_id=eos_token_id_to_use,
+            pad_token_id=self.tokenizer.pad_token_id,
+            max_new_tokens=self.max_tokens,
+        )
+
+        outputs = self.model.generate(
+            input_ids=input_ids,
+            attention_mask=attention_mask,
+            generation_config=generation_config,
+            use_cache=True,
+        )
+
+        time_generate += time.time()
+
+        generated_ids = outputs[0][input_length:]
+        generated_text = self.tokenizer.decode(
+            generated_ids.tolist(), skip_special_tokens=True
+        )
+
+        if self.verbose:
+            print_text(f"Prompt:\n{prompt}\n", color="yellow")
+            print_text(f"Response:\n{generated_text}\n", color="green")
+
+        prompt_len = input_length
+        generate_len = generated_ids.size(-1)
+
+        if self.logger is not None:
+            self.logger.add(f"{info}generate_time", time_generate)
+            self.logger.add(f"{info}prompt_len", prompt_len)
+            self.logger.add(f"{info}generate_len", generate_len)
+
+        if self.verbose:
+            print_text(
+                f"{info}generate_time {time_generate:.3f}s, prompt_len {prompt_len}, generate_len {generate_len}\n",
+                color="red",
+            )
+
+        return generated_text
+
+
+class SGLangEnv(LLMEnv):
+    def __init__(
+        self,
+        llm_model_name="llama2:7b",
+        chunk_size=512,
+        chunk_overlap=20,
+        verbose=False,
+        max_tokens=20,
+        temperature=0.0,
+        port=31000,
+        host="127.0.0.1",
+        chunked_prefill_size=20000,
+        mem_fraction_static=0.9,
+        log_level="info",
+        gpu_id=2,
+        tp=1,
+    ):
+        super().__init__(
+            llm_model_name=llm_model_name,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+            verbose=verbose,
+        )
+        self.max_tokens = max_tokens
+        self.temperature = temperature
+        self.port = port
+        self.host = host
+        self.chunked_prefill_size = chunked_prefill_size
+        self.mem_fraction_static = mem_fraction_static
+        self.log_level = log_level
+
+        server_args_for_engine = RealServerArgs(
+            model_path=llm_model_name,
+            port=port,
+            host=host,
+            device="cuda",
+            tp_size=tp,
+            base_gpu_id=gpu_id,
+            chunked_prefill_size=chunked_prefill_size,
+            mem_fraction_static=mem_fraction_static,
+            log_level=log_level,
+            disable_overlap_schedule=True,
+        )
+
+        self.model = sgl.Engine(server_args=server_args_for_engine)
+
+        self.tokenizer = None
+
+    def complete(self, prompt: str, info: str = "") -> str:
+        sampling_params = {
+            "temperature": self.temperature,
+            "max_new_tokens": self.max_tokens,
+            "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+        }
+        outputs = self.model.generate(prompt, sampling_params)
+        prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+        cached_tokens = outputs["meta_info"]["cached_tokens"]
+        cache_hit_rate = cached_tokens / prompt_tokens
+        return (
+            outputs.get("text", "").strip(),
+            prompt_tokens,
+            cached_tokens,
+            cache_hit_rate,
+        )
+
+    def complete_depattn(
+        self,
+        prompt: str,
+        system: str,
+        context: list,
+        query: str,
+        info: str = "",
+        model: str = None,
+        max_tokens_override: int = None,
+    ) -> tuple[str, int, int, float]:
+        sampling_params = {
+            "temperature": self.temperature,
+            "max_new_tokens": (
+                self.max_tokens if max_tokens_override is None else max_tokens_override
+            ),
+            "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+        }
+        depcache_info = DepCacheInfo(system=system, context=context, query=query, id=10)
+        outputs = self.model.generate(
+            prompt=prompt, sampling_params=sampling_params, depcache_info=depcache_info
+        )
+        prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+        cached_tokens = outputs["meta_info"]["cached_tokens"]
+        cache_hit_rate = cached_tokens / prompt_tokens
+        return (
+            outputs.get("text", "").strip(),
+            prompt_tokens,
+            cached_tokens,
+            cache_hit_rate,
+        )
+
+    def __str__(self):
+        return f"{self.llm_model_name} {self.chunk_size} {self.chunk_overlap}"
 
 
 class ChatBot:

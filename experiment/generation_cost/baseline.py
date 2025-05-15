@@ -82,7 +82,7 @@ from utils import checkanswer, get_accuracy
 
 sys.path.append(".")
 
-# from prompt_template import llama_preamble, llama_query, mistral_preamble, mistral_query
+# from utils.prompt import llama_preamble, llama_query, mistral_preamble, mistral_query
 
 
 def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):

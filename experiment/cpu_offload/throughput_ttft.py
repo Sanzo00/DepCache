@@ -14,7 +14,11 @@ from pydantic import BaseModel, Field
 from tqdm.asyncio import tqdm
 
 import third_party.sglang.python.sglang as sgl
-from depattn.prompt_template import (
+from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import get_date_now, read_json
+from utils.prompt import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -22,10 +26,6 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
-from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
-from third_party.sglang.python.sglang.srt.server_args import ServerArgs
-from utils import get_date_now, read_json
 
 random.seed(2000)
 preamble, query = None, None

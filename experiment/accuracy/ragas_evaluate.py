@@ -33,14 +33,6 @@ from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, 
     LlamaForCausalLM,
 )
 
-from depattn.prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
 from utils import (
     checkanswer,
     create_dir,
@@ -49,6 +41,14 @@ from utils import (
     get_date_now,
     read_json,
     save_to_json,
+)
+from utils.prompt import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
 )
 
 
