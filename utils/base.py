@@ -3,13 +3,60 @@ import json
 import os
 import random
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import numpy as np
+import yaml
 from ignite.metrics import RougeL
 
-# from utils import print_text
-from llama_index.core.utils import print_text
+
+def read_yaml(file_path: str = "../config/config.yaml") -> Dict:
+    with open(file_path, "r") as f:
+        return yaml.safe_load(f)
+
+
+# This function is adapted from the `llama_index` project to provide color-coded console output without external dependencies.
+def print_text(text: str, color: Optional[str] = None, end: str = "") -> None:
+    """
+    Print the text with the specified color.
+
+    Args:
+        text (str): Text to be printed.
+        color (str, optional): Color to be applied to the text. Supported colors are:
+            llama_pink, llama_blue, llama_turquoise, llama_lavender,
+            red, green, yellow, blue, magenta, cyan, pink.
+        end (str, optional): String appended after the last character of the text.
+
+    Returns:
+        None
+    """
+    _LLAMA_INDEX_COLORS = {
+        "llama_pink": "38;2;237;90;200",
+        "llama_blue": "38;2;90;149;237",
+        "llama_turquoise": "38;2;11;159;203",
+        "llama_lavender": "38;2;155;135;227",
+    }
+
+    _ANSI_COLORS = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "magenta": "35",
+        "cyan": "36",
+        "pink": "38;5;200",  # 256-color mode
+    }
+
+    all_colors = {**_LLAMA_INDEX_COLORS, **_ANSI_COLORS}
+
+    if color and color in all_colors:
+        ansi_code = all_colors[color]
+        text = f"\033[1;3;{ansi_code}m{text}\033[0m"
+    elif color:
+        # fallback: italic + bold if unsupported color
+        text = f"\033[1;3m{text}\033[0m"
+
+    print(text, end=end)
 
 
 def get_date_now():
