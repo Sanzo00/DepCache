@@ -15,14 +15,6 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 )
 
 import third_party.sglang.python.sglang as sgl
-from depattn.prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import (
     checkanswer,
@@ -32,6 +24,14 @@ from utils import (
     get_date_now,
     read_json,
     save_to_json,
+)
+from utils.prompt import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
 )
 
 sys.path.append(".")

@@ -12,7 +12,8 @@ from matplotlib.patches import Rectangle
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from depattn.prompt_template import (
+from utils import create_dir, read_json
+from utils.prompt import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -20,7 +21,6 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from utils import create_dir, read_json
 
 
 def encode(tokenizer, x, special=False):

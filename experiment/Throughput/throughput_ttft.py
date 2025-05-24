@@ -15,7 +15,11 @@ from vllm import AsyncEngineArgs, SamplingParams
 from vllm.engine.async_llm_engine import AsyncLLMEngine
 
 import third_party.sglang.python.sglang as sgl
-from depattn.prompt_template import (
+from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
+from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import read_json
+from utils.prompt import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -23,10 +27,6 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
-from third_party.sglang.python.sglang.bench_serving import RequestFuncOutput
-from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
-from third_party.sglang.python.sglang.srt.server_args import ServerArgs
-from utils import read_json
 
 preamble, query = None, None
 llm = None

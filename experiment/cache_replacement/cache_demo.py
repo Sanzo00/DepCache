@@ -24,14 +24,6 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 from depattn.dep_prompt import DepPrompt
 
 random.seed(2000)
-from depattn.prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
 from third_party.sglang.python.sglang.srt.configs.model_config import ModelConfig
 from third_party.sglang.python.sglang.srt.managers.schedule_batch import (
     Req,
@@ -43,12 +35,7 @@ from third_party.sglang.python.sglang.srt.managers.schedule_policy import (
     PrefillAdder,
 )
 from third_party.sglang.python.sglang.srt.sampling.sampling_params import SamplingParams
-
-global_server_args_dict["attention_backend"] = "torch_native"
-
-import uuid
-
-from depattn.prompt_template import (
+from utils.prompt import (
     llama_preamble,
     llama_query,
     mistral_preamble,
@@ -56,6 +43,11 @@ from depattn.prompt_template import (
     qwen_preamble,
     qwen_query,
 )
+
+global_server_args_dict["attention_backend"] = "torch_native"
+
+import uuid
+
 from third_party.sglang.python.sglang.srt.mem_cache.memory_pool import (
     MHATokenToKVPool,
     ReqToTokenPool,
@@ -70,6 +62,14 @@ from utils import (
     get_date_now,
     read_json,
     save_to_json,
+)
+from utils.prompt import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
 )
 
 # torch.cuda.set_device(2)

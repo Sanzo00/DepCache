@@ -10,14 +10,6 @@ import torch
 # from database.nebulagraph import NebulaDB
 # from database.entitiesdb import EntitiesDB
 from llama_index.core.utils import print_text
-from prompt_template import (
-    llama_preamble,
-    llama_query,
-    mistral_preamble,
-    mistral_query,
-    qwen_preamble,
-    qwen_query,
-)
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
@@ -43,6 +35,14 @@ from utils import (
     get_date_now,
     read_json,
     save_to_json,
+)
+from utils.prompt import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
 )
 
 # from sklearn.model_selection import train_test_split
@@ -146,7 +146,7 @@ def llm_generate_sglang_depattn(
         "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
     }
 
-    depcache_info = DepCacheInfo(system=system, context=context, query=query)
+    depcache_info = DepCacheInfo(system=system, context=context, query=query, id=10)
     outputs = model.generate(
         prompt=prompt, sampling_params=sampling_params, depcache_info=depcache_info
     )

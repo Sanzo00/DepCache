@@ -20,6 +20,8 @@ nohup.out
 *bak
 test/
 *.lock
+**/log*/
+
 
 # Experiment files
 *.json
@@ -31,6 +33,7 @@ experiment/**/*.png
 experiment/exp-hot_retrieve/*.json
 depattn/train_scripts/*.sh
 depattn/*.sh
+experiment/**/log*/
 
 # Triplet files
 triplets/

@@ -143,7 +143,7 @@ def llm_generate_sglang(prompt, model, max_tokens=20):
 
 from tqdm import tqdm
 
-from depattn.prompt_template import (
+from utils.prompt import (
     llama_preamble,
     llama_query,
     llama_query_norag,

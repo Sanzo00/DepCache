@@ -4,25 +4,25 @@
 
 ```bash
 # clone the repo
-git clone git@github.com:Sanzo00/rag-cache.git
+git clone git@github.com:Sanzo00/DepCache.git
 
-cd rag-cache
+cd DepCache
 
 # create python envrioment
-conda create --name rag-cache python=3.10.16 -y
+conda create --name depcache python=3.10.0 -y
 
 # activate environment
-conda activate rag-cache
+conda activate depcache
 
 # install python package
 pip install -r requirements.txt
 
 # setup enviroments
 ## export project_dir into PYTHONPATH
-export PYTHONPATH=$PYTHONPATH:/your/path/rag-cache
+export PYTHONPATH=$PYTHONPATH:/your/path/DepCache
 ```
 
-# 📊 LLM inference serving backend (Optional)
+# 📊 LLM inference serving backend
 
 ```bash
 # check if CUDA is correctly installed
@@ -45,29 +45,10 @@ export CFLAGS="-I$CUDA_HOME/include $CFLAGS"
 # clone the third_party sglang repo
 git submodule update --init --recursive third_party/sglang
 
-# install vllm from source
+# install sglang from source
 cd third_party/sglang
 pip install sgl-kernel --force-reinstall --no-deps
 pip install -e "python[all]" --find-links https://flashinfer.ai/whl/cu124/torch2.4/flashinfer/
-```
-
-
-
-## VLLM backend setup
-
-```bash
-# checkout vllm-include branch
-# git checkout -b vllm-include origin/vllm-include
-
-# clone the third_party vllm repo
-git submodule update --init --recursive third_party/vllm
-
-# install base python package
-pip install -r requirements.txt
-
-# install vllm from source
-cd third_party/vllm
-pip install -e .
 ```
 
 
@@ -77,7 +58,7 @@ pip install -e .
 
 ```
 # Enter the project root directory
-cd rag-cache
+cd DepCache
 
 # install pre-commit tool
 pip3 install pre-commit

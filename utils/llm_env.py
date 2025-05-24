@@ -1,72 +1,29 @@
 import argparse
-import json
 import os
-import re
 import time
-from typing import List
+from abc import ABC, abstractmethod
+from typing import Any, Dict, List, Literal, Optional, Union
 
 import numpy as np
-import tiktoken
-from llama_index.core import Settings  # ServiceContext,
-from llama_index.core.callbacks import CallbackManager, TokenCountingHandler
-
-# from llama_index.core.base.response.schema import (
-#     # RESPONSE_TYPE,
-#     # PydanticResponse,
-#     # Response,
-#     # StreamingResponse,
-# )
-from llama_index.core.schema import MetadataMode  # BaseNode,; QueryBundle,
-from llama_index.core.schema import NodeWithScore
-from llama_index.core.utils import print_text
+import torch
+import yaml
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.embeddings.openai import OpenAIEmbedding
 from llama_index.llms.ollama import Ollama
 from openai import OpenAI
+from pydantic import BaseModel, Field
 
 # from llama_index.llms.openai import OpenAI
-from transformers import AutoTokenizer
-
-from utils import file_exist
-from utils.logger import Logger
-from utils.prompt import (  # command_keyword_extract_prompt,; command_synonym_expand_prompt,; llama_keyword_extract_prompt,; llama_synonym_expand_prompt,; command_keyword_extract_prompt_template,; command_synonym_expand_prompt_template,; command_summarize_prompt,; command_summarize_prompt_template,; llama_QA_system_prompt_graph,
-    gemma_keyword_extract_prompt_template,
-    gemma_synonym_expand_prompt_template,
-    generate_similary_question_prompt_template,
-    llama_keyword_extract_prompt_template,
-    llama_QA_graph_prompt_template,
-    llama_QA_prompt_template,
-    llama_QA_system_prompt,
-    llama_synonym_expand_prompt_template,
+from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    GenerationConfig,
+    PreTrainedTokenizer,
 )
-from utils.timer import Timer
 
-home_dir = os.path.expanduser("~")
-
-# import json
-
-
-def parse_vllm_metrics(metrics, verbose=False):
-    arrival_time = metrics.arrival_time
-    first_scheduled_time = metrics.first_scheduled_time
-    first_token_time = metrics.first_token_time
-    finished_time = metrics.finished_time
-    last_token_time = metrics.last_token_time
-    time_in_queue = metrics.time_in_queue
-
-    ttft_time = first_token_time - first_scheduled_time
-    decode_time = finished_time - first_token_time
-    generate_time = finished_time - first_scheduled_time
-    wait_scheduled_time = first_scheduled_time - arrival_time
-
-    if verbose:
-        print_text(
-            f"generate_time: {generate_time:.5f}s, ttft_time: {ttft_time:.5f}s, wait_scheduled_time: {wait_scheduled_time:.5f}s, time_in_queue: {time_in_queue:.5f}s, last-first time: {last_token_time - first_scheduled_time}\n",
-            color="red",
-        )
-
-    return generate_time, ttft_time, decode_time, wait_scheduled_time
-
+import third_party.sglang.python.sglang as sgl
+from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils.base import print_text, read_yaml
 
 EMBEDD_DIMS = {
     "BAAI/bge-large-en-v1.5": 1024,
@@ -324,208 +281,63 @@ class ReuseCache:
         self.id_token_offset_to_kgseq[id] = token_offset_to_kgseq
 
 
-class LLMEnv:
-
-    def __init__(
-        self,
-        llm_model_name="llama2:7b",
-        chunk_size=512,
-        chunk_overlap=20,
-        verbose=False,
-    ):
-
-        self.logger: Logger = None
-        self.timer: Timer = None
-
-        self.verbose = verbose
-        self.llm_model_name = llm_model_name
-
-        Settings.chunk_size = chunk_size
-        Settings.chunk_overlap = chunk_overlap
-
-        if "llama" in llm_model_name:
-            self.keyword_extract_prompt_template = llama_keyword_extract_prompt_template
-            self.synonym_expand_prompt_template = llama_synonym_expand_prompt_template
-        elif "gemma" in llm_model_name or "instruct" in llm_model_name:
-            self.keyword_extract_prompt_template = gemma_keyword_extract_prompt_template
-            self.synonym_expand_prompt_template = gemma_synonym_expand_prompt_template
-        # elif 'command' in llm_model_name:
-        #     self.keyword_extract_prompt_template = command_keyword_extract_prompt_template
-        #     self.synonym_expand_prompt_template = command_synonym_expand_prompt_template
-        else:
-            self.keyword_extract_prompt_template = llama_keyword_extract_prompt_template
-            self.synonym_expand_prompt_template = llama_synonym_expand_prompt_template
-
-        self.QA_system_prompt = llama_QA_system_prompt
-        self.QA_prompt_template = llama_QA_prompt_template
-        self.QA_graph_prompt_template = llama_QA_graph_prompt_template
-
-    def set_timer(self, timer: Timer):
-        self.timer = timer
-
-    def set_logger(self, logger: Logger):
-        self.logger = logger
-
-    def get_prompt(self, query, nodes, mode):
-        # TODO（sanzo）：embedding simiary match before process graph retrieve
-
-        if len(nodes) == 0:
-            context = "No relevant external documentation provided."
-            print_text("No relevant external documentation provided.\n", color="red")
-            # return Response("Empty Response")
-        else:
-            text_chunks = [node.get_text() for node in nodes]
-            # text_chunks[0] = text_chunks[0] + ', '
-            context = "\n\n".join(text_chunks)
-        # print(text_chunks)
-        # print("len_text_chunks", len(text_chunks))
-        # if len(text_chunks) > 0:
-        # else:
-        #     context = 'No relevant external documentation provided.'
-        # print("context", context)
-
-        if mode == "VectorRAG":
-            prompt = self.QA_prompt_template.format(query=query, context=context)
-        elif mode == "GraphRAG" or mode == "HybridRAG":
-            prompt = self.QA_graph_prompt_template.format(context=context, query=query)
-        return prompt
-
-    def complete(self, prompt: str, info: str) -> str:
+class BaseLLMEnv(ABC):
+    @abstractmethod
+    def complete(self, prompt, verbose=False, return_info=False):
         pass
 
-    def generate(self, query, nodes: List[NodeWithScore], mode):
-        prompt = self.get_prompt(query=query, nodes=nodes, mode=mode)
-        re
-        response = self.complete(prompt=prompt)
-        return response
 
-    def generate_same_question(
-        self, question="Why did the Lakers take Bronny?", verbose=False
-    ):
-        prompt = generate_similary_question_prompt_template.format(question=question)
-        response = self.complete(prompt).text
-
-        tag_word = "Similar Question:"
-        if tag_word in response:
-            pos = response.find(tag_word) + len(tag_word)
-            parse_question = response[pos:].strip()
-        else:
-            parse_question = ""
-
-        if verbose:
-            print_text(f"{prompt}\n", color="yellow")
-            print_text(f"{response}\n", color="green")
-            print_text(f"{parse_question!r}\n", color="red")
-        return parse_question
-
-    def __str__(self):
-        return f"{self.llm_model_name} {self.chunk_size} {self.chunk_overlap}"
-
-
-class OpenAIEnv(LLMEnv):
+class OpenAIEnv(BaseLLMEnv):
 
     def __init__(
         self,
-        llm_model_name="gpt-3.5-turbo",
-        llm_embed_name="text-embedding-ada-002",
-        chunk_size=512,
-        chunk_overlap=20,
-        embed_batch_size=500,
-        verbose=False,
+        model="gpt-4o-mini",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        temperature=0,
     ):
+        self.model = model
+        self.temperature = temperature
+        self.client = OpenAI(base_url=base_url, api_key=api_key)
 
-        super().__init__()
-
-        os.environ["OPENAI_API_BASE"] = "https://one.aiskt.com/v1"
-        # os.environ["OPENAI_API_BASE"] = "https://key.aiskt.com/v1"
-        # os.environ["OPENAI_API_BASE"] = "https://cd.aiskt.com/v1"
-        os.environ["OPENAI_API_KEY"] = (
-            "sk-yPHzp8gYWXwXEykh0684DfA8230f4c519dA8C1784808E5C7"
-        )
-
-        Settings.llm = OpenAI(temperature=0, model=llm_model_name)
-        Settings.embed_model = OpenAIEmbedding(
-            model=llm_embed_name, embed_batch_size=embed_batch_size
-        )
-
-        self.token_counter = TokenCountingHandler(
-            tokenizer=tiktoken.encoding_for_model("gpt-3.5-turbo").encode,
-            verbose=verbose,
-        )
-        Settings.callback_manager = CallbackManager([self.token_counter])
-        self.callback_manager = Settings.callback_manager
-
-        self.llm = Settings.llm
-        self.dim = 1536
-
-        Settings.chunk_size = chunk_size
-        Settings.chunk_overlap = chunk_overlap
-
-    def clear_token_counter(self):
-        self.token_counter.reset_counts()
-
-    def print_token_info(self):
-        print_text(
-            f"\nEmbedding Tokens: {self.token_counter.total_embedding_token_count}\n"
-            f"LLM Prompt Tokens: {self.token_counter.prompt_llm_token_count}\n"
-            f"LLM Completion Tokens: {self.token_counter.completion_llm_token_count}\n"
-            f"Total LLM Token Count: {self.token_counter.total_llm_token_count}\n",
-            color="red",
-        )
+    def complete(self, prompt, verbose=False, return_info=False):
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                temperature=self.temperature,
+                stream=False,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"Error in LLM API call: {e}")
+            return None
 
 
-class OllamaEnv(LLMEnv):
+class OllamaEnv(BaseLLMEnv):
 
     def __init__(
         self,
-        llm_model_name="llama2:7b",
-        #  llm_embed_name="BAAI/bge-large-en-v1.5",
-        #  embed_batch_size=20,
-        chunk_size=512,
-        chunk_overlap=20,
-        # device='cuda:0',
+        model="llama3.1:8b",
         timeout=300,
-        port=11434,
-        QA_graph_prompt_template=None,
-        verbose=False,
+        temperature=0,
+        base_url="http://localhost:11434",
     ):
-
-        super().__init__(
-            llm_model_name=llm_model_name,
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-            verbose=verbose,
-        )
-
-        base_url = f"http://localhost:{port}"
         self.llm = Ollama(
-            model=llm_model_name, request_timeout=timeout, base_url=base_url
+            model=model,
+            request_timeout=timeout,
+            base_url=base_url,
+            temperature=temperature,
         )
 
-        Settings.llm = self.llm
-        self.chunk_size = Settings.chunk_size
-        self.chunk_overlap = Settings.chunk_overlap
-
-        if QA_graph_prompt_template is not None:
-            self.QA_graph_prompt_template = QA_graph_prompt_template
-
-        print_text(
-            f"llm_model_name: {llm_model_name} chunk_size: {chunk_size}, chunk_overlap: {chunk_overlap}\n",
-            color="red",
-        )
-
-        response = self.complete("who are you?")
-        print_text(
-            f"\ntest llm model {self.llm_model_name}:\n {response}\n", color="red"
-        )
-
-    def complete(self, prompt, info=""):
-
-        response = self.llm.complete(prompt)
-
-        print_text(f"{prompt}\n", color="yellow")
-        print_text(f"{response.text}\n", color="green")
-
+    def complete(self, prompt, verbose=False, return_info=False):
+        output = self.llm.complete(prompt)
+        response = output.text
         (
             generate_time,
             load_time,
@@ -533,25 +345,30 @@ class OllamaEnv(LLMEnv):
             decode_time,
             prompt_len,
             generate_len,
-        ) = self.parse_response_time(response)
+        ) = self.parse_response_info(output)
 
-        if self.logger is not None:
-            self.logger.add(f"{info}generate_time", generate_time)
-            self.logger.add(f"{info}load_time", load_time)
-            self.logger.add(f"{info}prefill_time", prefill_time)
-            self.logger.add(f"{info}decode_time", decode_time)
-            self.logger.add(f"{info}prompt_len", prompt_len)
-            self.logger.add(f"{info}generate_len", generate_len)
-
-        if self.verbose:
+        if verbose:
+            print_text(f"Prompt: {prompt}\n", color="yellow")
+            print_text(f"Response: {response}\n", color="green")
             print_text(
                 f"generate_time {generate_time:.3f}s, load_time {load_time:.3f}s, prefill_time {prefill_time:.3f}s, decode_time {decode_time:.3f}s, prompt_len {prompt_len}, generate_len {generate_len}\n",
                 color="red",
             )
 
-        return response.text
+        if return_info:
+            return (
+                response,
+                prompt_len,
+                generate_len,
+                generate_time,
+                load_time,
+                prefill_time,
+                decode_time,
+            )
+        else:
+            return response
 
-    def parse_response_time(self, response, verbose=False):
+    def parse_response_info(self, response):
         # total_duration: time spent generating the response
         total_time = response.raw["total_duration"] / 1e9
 
@@ -574,19 +391,6 @@ class OllamaEnv(LLMEnv):
         # eval_count: number of tokens in the response
         generate_len = response.raw["eval_count"]
 
-        # print(f'total_duration: {total_duration:.3f}ms, load_duration: {load_duration:.3f}ms, prompt_eval_duration: {prompt_eval_duration:.3f}ms, eval_duration: {eval_duration:.3f}ms')
-        if verbose:
-            print_text(
-                f"total_duration: {total_time:.3f}ms, load, prompt, eval: ({load_time:.3f}, {prefill_time:.3f}, {decode_time:.3f})ms\n",
-                color="red",
-            )
-            print_text(
-                f"prompt_eval_count: {prompt_len} tokens, eval_count: {generate_len} tokens\n",
-                color="red",
-            )
-
-            # print(total_duration, prompt_eval_duration + eval_duration + load_time)
-
         return (
             total_time,
             load_time,
@@ -597,372 +401,418 @@ class OllamaEnv(LLMEnv):
         )
 
 
-class VllmEnv(LLMEnv):
+class VllmEnv(BaseLLMEnv):
 
     def __init__(
         self,
-        llm_model_name="llama2:7b",
-        chunk_size=512,
-        chunk_overlap=20,
-        tensor_parallel=1,
+        model,
+        tensor_parallel_size=1,
         memory_utilization=0.8,
         max_tokens=2048,
-        enable_prefix=False,
-        enable_reuse=False,
-        cuda_visible_devices="",
-        logging_level="WARN",
-        similary_threshold=0.5,
-        verbose=False,
+        enable_prefix_caching=True,
+        # cuda_visible_devices="",
+        # logging_level="WARN",
+        temperature=0,
+        # top_p=0.95,
     ):
 
-        self.id = 0
-        self.enable_reuse = enable_reuse
-        self.enable_prefix = enable_prefix
-        if cuda_visible_devices:
-            os.environ["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
-        os.environ["VLLM_LOGGING_LEVEL"] = logging_level
-
-        super().__init__(
-            llm_model_name=llm_model_name,
-            chunk_size=chunk_size,
-            chunk_overlap=chunk_overlap,
-            verbose=verbose,
-        )
-
-        self.chunk_size = Settings.chunk_size
-        self.chunk_overlap = Settings.chunk_overlap
-
-        VLLM_MODEL_PATH = {
-            "vllm_llama2:7b": "/home/hdd/model/LLama-2-7b-chat-hf",
-            "vllm_llama2:13b": "/home/hdd/model/LLama-2-13b-chat-hf",
-            "vllm_llama2:70b": "/home/hdd/model/LLama-2-70b-chat-hf",
-            "vllm_yi:34b": "/home/hdd/model/Yi-34B-Chat",
-            "vllm_yi:34b_8bit": "/home/hdd/model/Yi-34B-Chat-8bits",
-            "vllm_yi-1.5:34b": "/home/hdd/model/Yi-1.5-34B-Chat",
-            "vllm_vicuna:33b": "/home/hdd/model/vicuna-33b-v1.3",
-        }
-
-        assert (
-            llm_model_name in VLLM_MODEL_PATH.keys()
-        ), f"llm model {llm_model_name} not support!"
-
-        vllm_model_name = VLLM_MODEL_PATH[llm_model_name]
-
-        # assert llm_embed_name in EMBEDD_DIMS.keys(
-        # ), f'embed model {llm_embed_name} not support!'
-        # self.dim = EMBEDD_DIMS[llm_embed_name]
+        # if cuda_visible_devices:
+        #     os.environ["CUDA_VISIBLE_DEVICES"] = cuda_visible_devices
+        #     print(f"CUDA_VISIBLE_DEVICES={cuda_visible_devices}")
+        # os.environ["VLLM_LOGGING_LEVEL"] = logging_level
 
         from vllm import LLM, SamplingParams
 
         self.sampling_params = SamplingParams(
-            temperature=0,
-            top_p=0.95,
+            temperature=temperature,
+            # top_p=top_p,
             max_tokens=max_tokens,
+            stop=["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
         )
 
         self.llm = LLM(
-            model=vllm_model_name,
-            tensor_parallel_size=tensor_parallel,
+            model=model,
+            tensor_parallel_size=tensor_parallel_size,
             gpu_memory_utilization=memory_utilization,
-            tokenizer_mode="auto",
-            enable_prefix_caching=enable_prefix,
-            enable_reuse=enable_reuse,
+            enable_prefix_caching=enable_prefix_caching,
+            # tokenizer_mode="auto",
         )
-        Settings.llm = self.llm
+        self.tokenizer = AutoTokenizer.from_pretrained(model)
 
-        # block_manager = llm.llm_engine.scheduler.block_manager
-        # block_size = block_manager.block_size
+    def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
+        outputs = self.llm.generate(prompt, self.sampling_params)
+        response = outputs[0].outputs[0].text.strip()
 
-        self.reuse_cache = ReuseCache(
-            block_size=16, similary_threshold=similary_threshold, verbose=True
-        )
-        self.tokenizer = AutoTokenizer.from_pretrained(vllm_model_name)
-
-    def run_store_task(self):
-        # return self.llm.run_store_task()
-        return self.llm.llm_engine.run_store_task()
-
-    def complete(self, prompt=None, reuse_meta=None, info="", prompt_token_ids=None):
-        assert not prompt or not prompt_token_ids
-        time_generate = -time.time()
-        outputs = self.llm.generate(
-            prompts=prompt,
-            prompt_token_ids=prompt_token_ids,
-            sampling_params=self.sampling_params,
-            reuse_meta=reuse_meta,
-        )
-        time_generate += time.time()
-
-        response = outputs[0].outputs[0].text
-
-        print_text(f"{prompt}\n", color="yellow")
-        print_text(f"{response}\n", color="green")
-
-        output = outputs[0]  # vllm.outputs.RequestOutput
-        metrics = outputs[0].metrics
-
-        prompt_len = len(output.prompt_token_ids)
-        generate_len = len(output.outputs[0].token_ids)
+        prompt_len = len(outputs[0].prompt_token_ids)
+        generate_len = len(outputs[0].outputs[0].token_ids)
 
         generate_time, prefill_time, decode_time, wait_scheduled_time = (
-            parse_vllm_metrics(metrics)
+            self.parse_vllm_metrics(outputs[0].metrics)
         )
 
-        print_text(
-            f"generate {time_generate:.3f} generate {generate_time:.3f} prefill {prefill_time:.3f} decode {decode_time:.3f} wait_scheduled_time {wait_scheduled_time:.3f}\n",
-            color="red",
+        if verbose:
+            print_text(f"Prompt: {prompt}\n", color="yellow")
+            print_text(f"Response: {response}\n", color="green")
+
+            print_text(
+                f"prompt_len {prompt_len} generate_len {generate_len}\ngenerate_time {generate_time:.3f} prefill_time {prefill_time:.3f} decode_time {decode_time:.3f} wait_scheduled_time {wait_scheduled_time:.3f}\n",
+                color="red",
+            )
+
+        if return_info:
+            return (
+                response,
+                prompt_len,
+                generate_len,
+                generate_time,
+                prefill_time,
+                decode_time,
+                wait_scheduled_time,
+            )
+        else:
+            return response
+
+    def parse_vllm_metrics(self, metrics):
+        arrival_time = metrics.arrival_time
+        first_scheduled_time = metrics.first_scheduled_time
+        first_token_time = metrics.first_token_time
+        finished_time = metrics.finished_time
+        last_token_time = metrics.last_token_time
+        time_in_queue = metrics.time_in_queue
+
+        ttft_time = first_token_time - first_scheduled_time
+        decode_time = finished_time - first_token_time
+        generate_time = finished_time - first_scheduled_time
+        wait_scheduled_time = first_scheduled_time - arrival_time
+
+        return generate_time, ttft_time, decode_time, wait_scheduled_time
+
+
+class HuggingfaceEnv(BaseLLMEnv):
+
+    def __init__(
+        self,
+        model,
+        device="cuda:0",
+        max_tokens=2048,
+        temperature=0,
+    ):
+
+        self.max_tokens = max_tokens
+        self.temperature = temperature
+        torch.cuda.set_device(device)
+        self.llm = (
+            AutoModelForCausalLM.from_pretrained(
+                pretrained_model_name_or_path=model,
+                torch_dtype=torch.bfloat16,
+                # device_map=f"cuda:{device}",
+                attn_implementation="sdpa",
+            )
+            .cuda()
+            .eval()
         )
-        if self.logger is not None:
-            self.logger.add(f"{info}generate_len", generate_len)
-            self.logger.add(f"{info}prefill_time", prefill_time)
-            self.logger.add(f"{info}decode_time", decode_time)
-            self.logger.add(f"{info}wait_scheduled_time", wait_scheduled_time)
-            self.logger.add(f"{info}prompt_len", prompt_len)
 
-        return response
+        self.tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
+            pretrained_model_name_or_path=model, use_fast=False
+        )
 
-    def generate(self, query, nodes: List[NodeWithScore], mode):
+    def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
+        input_ids = self.tokenizer.encode(prompt, add_special_tokens=False)
+        input_ids = torch.tensor(data=[input_ids], dtype=torch.int64).cuda()
+        input_length = input_ids.size(-1)
 
-        text_chunks = [
-            n.node.get_content(metadata_mode=MetadataMode.LLM) for n in nodes
-        ]
-        kg_seqs_str = text_chunks[0]
+        self.tokenizer.pad_token_id = (
+            self.tokenizer.pad_token_id or self.tokenizer.eos_token_id
+        )
 
-        text_chunks[0] = text_chunks[0] + ", "
+        generation_config = GenerationConfig(
+            do_sample=False,
+            # temperature=self.temperature,
+            repetition_penalty=1.0,
+            num_beams=1,
+            eos_token_id=self.tokenizer.eos_token_id,
+            pad_token_id=self.tokenizer.pad_token_id,
+            max_new_tokens=self.max_tokens,
+            stop_strings=[
+                "<|im_end|>",
+                "<|eot_id|>",
+                "<|end_of_text|>",
+                "<|endoftext|>",
+            ],
+        )
 
-        context = "\n\n".join(text_chunks)
+        time_generate = -time.time()
+        outputs = self.llm.generate(
+            input_ids=input_ids,
+            generation_config=generation_config,
+            use_cache=True,
+            eos_token_id=self.tokenizer.eos_token_id,
+            pad_token_id=self.tokenizer.pad_token_id,
+            tokenizer=self.tokenizer,
+            attention_mask=torch.ones_like(input_ids).cuda(),
+        )
 
-        if self.enable_reuse is False or mode == "VectorRAG":
-            prompt = self.QA_prompt_template.format(query=query, context=context)
+        output_token = outputs[0][input_length:]
+        response = self.tokenizer.decode(token_ids=output_token.tolist())
+        time_generate += time.time()
 
-            response = self.complete(prompt)
+        if verbose:
+            print_text(f"Prompt:\n{prompt}\n", color="yellow")
+            print_text(f"Response:\n{response}\n", color="green")
 
-        elif mode == "GraphRAG" or mode == "HybridRAG":
-            prompt = self.QA_graph_prompt_template.format(context=context, query=query)
+        if return_info:
+            generate_len = output_token.size(-1)
+            return response, input_length, generate_len, time_generate
+        else:
+            return response
 
-            reuse_seq_token_offset, reuse_seqs = self.get_kg_seq_token_offset(
-                prompt=prompt, kg_seqs_str=kg_seqs_str
+
+class DepCacheInfo(BaseModel):
+    system: str
+    context: Union[str, List[List[str]]]
+    query: str
+    id: int
+
+
+class SGLangEnv(BaseLLMEnv):
+    def __init__(
+        self,
+        model,
+        max_tokens=20,
+        temperature=0.0,
+        port=31000,
+        host="127.0.0.1",
+        chunked_prefill_size=20000,
+        disable_overlap_schedule=True,
+        mem_fraction_static=0.9,
+        log_level="info",
+        gpu_id=2,
+        tp_size=1,
+    ):
+        self.max_tokens = max_tokens
+        self.temperature = temperature
+
+        server_args = ServerArgs(
+            model_path=model,
+            port=port,
+            host=host,
+            device="cuda",
+            tp_size=tp_size,
+            base_gpu_id=gpu_id,
+            chunked_prefill_size=chunked_prefill_size,
+            mem_fraction_static=mem_fraction_static,
+            # context_length=20000,  # 输入长度会超过默认值，需要设置
+            log_level=log_level,
+            disable_overlap_schedule=disable_overlap_schedule,
+        )
+
+        self.sampling_params = {
+            "temperature": self.temperature,
+            "max_new_tokens": self.max_tokens,
+            "stop": ["<|im_end|>", "<|eot_id|>", "<|end_of_text|>", "<|endoftext|>"],
+        }
+
+        self.llm = sgl.Engine(server_args=server_args)
+
+    def complete(self, prompt, verbose=False, return_info=False):
+        outputs = self.llm.generate(prompt, self.sampling_params)
+        response = outputs.get("text", "").strip()
+
+        if return_info:
+            prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+            cached_tokens = outputs["meta_info"]["cached_tokens"]
+            cache_hit_rate = cached_tokens / prompt_tokens if prompt_tokens else 0.0
+            return response, prompt_tokens, cached_tokens, cache_hit_rate
+        else:
+            return response
+
+    def complete_depattn(
+        self,
+        prompt: str,
+        system: str,
+        context: list,
+        query: str,
+        return_info: bool = False,
+    ):
+
+        depcache_info = DepCacheInfo(system=system, context=context, query=query, id=10)
+        outputs = self.llm.generate(
+            prompt=prompt,
+            sampling_params=self.sampling_params,
+            depcache_info=depcache_info,
+        )
+        response = outputs.get("text", "").strip()
+        prompt_tokens = outputs["meta_info"]["prompt_tokens"]
+        cached_tokens = outputs["meta_info"]["cached_tokens"]
+        cache_hit_rate = cached_tokens / prompt_tokens
+
+        if return_info:
+            return response, prompt_tokens, cached_tokens, cache_hit_rate
+        else:
+            return response
+
+
+class LLMEnv:
+
+    def __init__(
+        self,
+        backend: Literal[
+            "openai", "deepseek", "ollama", "huggingface", "vllm", "sglang"
+        ] = "ollama",
+        model="llama3.1:8b",
+        # openai
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        # ollama
+        timeout=300,
+        max_tokens=20,
+        # huggingface
+        device="cuda:0",
+        # vllm
+        memory_utilization=0.9,
+        enable_prefix_caching=True,
+        # logging_level="WARN",
+        temperature=0,
+        # top_p=0.95,
+        # sglang
+        tp_size=1,
+        port=31000,
+        host="127.0.0.1",
+        chunked_prefill_size=20000,
+        disable_overlap_schedule=True,
+        mem_fraction_static=0.9,
+        log_level="info",
+        gpu_id=0,
+    ):
+        self.backend = backend
+        self.model_name = model
+
+        if backend == "ollama":
+            self.llm = OllamaEnv(
+                model=model, timeout=timeout, base_url=base_url, temperature=temperature
             )
 
-            self.reuse_cache.update_info(
-                self.id, reuse_seqs, query, reuse_seq_token_offset
+        elif backend == "huggingface":
+            self.llm = HuggingfaceEnv(
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                device=device,
             )
-            blocks_to_copy_with_offset = (
-                self.reuse_cache.get_blocks_to_copy_with_offset(
-                    query, self.id, reuse_seqs
-                )
+
+        elif backend == "vllm":
+            self.llm = VllmEnv(
+                model=model,
+                max_tokens=max_tokens,
+                tensor_parallel_size=tp_size,
+                memory_utilization=memory_utilization,
+                enable_prefix_caching=enable_prefix_caching,
+                # logging_level=logging_level,
+                temperature=temperature,
+                # top_p=top_p,
             )
 
-            reuse_meta = {
-                "kg_seq_token_offset": reuse_seq_token_offset,
-                "blocks_to_copy_with_offset": blocks_to_copy_with_offset,
-            }
+        elif backend == "sglang":
+            self.llm = SGLangEnv(
+                model=model,
+                max_tokens=max_tokens,
+                temperature=temperature,
+                port=port,
+                host=host,
+                chunked_prefill_size=chunked_prefill_size,
+                disable_overlap_schedule=disable_overlap_schedule,
+                mem_fraction_static=mem_fraction_static,
+                log_level=log_level,
+                gpu_id=gpu_id,
+                tp_size=tp_size,
+            )
 
-            response = self.complete(prompt=prompt, reuse_meta=reuse_meta)
-
-            reuse_kg_seq_blocks = self.run_store_task()
-            self.reuse_cache.update_reuse_blocks(self.id, reuse_kg_seq_blocks)
+        elif backend == "openai" or backend == "deepseek":
+            self.llm = OpenAIEnv(
+                model=model,
+                api_key=api_key,
+                base_url=base_url,
+                temperature=temperature,
+                # max_tokens=max_tokens,
+            )
 
         else:
-            raise NotImplementedError(f"{mode} not support!")
+            raise ValueError(f"Unsupported backend: {backend}")
 
-        # print_text(f"{prompt}\n", color='yellow')
-        # print_text(f"{response}\n", color='green')
+    def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
+        return self.llm.complete(prompt, verbose=verbose, return_info=return_info)
 
-        self.id += 1
-        return response
-
-    def encode(self, text, special=True):
-        return self.tokenizer.encode(text, add_special_tokens=special)
-
-    def decode(self, text):
-        return self.tokenizer.decode(text)
-
-    # TODO (sanzo): separate system_prompt_token_offset from kg_seq_token_offset
-    def get_kg_seq_token_offset(self, prompt, kg_seqs_str):
-        prompt_token = self.encode(prompt)
-
-        # system_prompt = self.QA_graph_system_prompt
-        system_prompt = self.QA_system_prompt
-        system_prompt_token = self.encode(system_prompt, special=True)
-        system_prompt_token_offset = (0, len(system_prompt_token))
-
-        kg_seqs = [seq + "," for seq in kg_seqs_str.split(", ")]
-
-        kg_seqs_token_offset = []
-        curr = len(system_prompt_token)
-
-        for kg_seq in kg_seqs:
-            kg_seq_token = self.encode(kg_seq, special=False)
-            kg_seq_token_len = len(kg_seq_token)
-
-            assert (
-                prompt_token[curr : curr + kg_seq_token_len] == kg_seq_token
-            ), f"kg_seq_token: {kg_seq_token}\nprompt_token: {prompt_token[curr : curr + kg_seq_token_len]}"
-
-            kg_seqs_token_offset.append((curr, kg_seq_token_len))
-            curr += kg_seq_token_len
-
-        reuse_seq_token_offset = [system_prompt_token_offset] + kg_seqs_token_offset
-
-        reuse_seqs = [system_prompt] + kg_seqs
-
-        return reuse_seq_token_offset, reuse_seqs
-
-
-class ChatBot:
-
-    def __init__(self, llm_supplier="openai"):
-
-        config_path = f"{home_dir}/rag-cache/utils/{llm_supplier}_config.json"
-        assert file_exist(config_path)
-
-        with open(config_path, "r", encoding="utf-8") as f:
-            config = json.load(f)
-
-        # initial LLM configuration
-        self.llm_supplier = llm_supplier
-        self.api_key = config["api_key"]
-        self.base_url = config["base_url"]
-        self.model = config["model"]
-        self.client = OpenAI(base_url=self.base_url, api_key=self.api_key)
-        print(f"{self.model=}")
-        print(f"{self.api_key=}")
-        print(f"{self.base_url=}")
-
-    def chat(self, context, temperature=0):
-        try:
-            response = self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": context,
-                        # prompt_extract_triplest_str.format(context=context)
-                    }
-                ],
-                temperature=temperature,
-                stream=False,
-            )
-            return response.choices[0].message.content.strip()
-        except Exception as e:
-            print(f"Error in LLM API call: {e}")
-            return None
-
-
-def test_ollama_generate_time(llm_env, num):  # enable_prefix_caching=True,
-    # enable_reuse=True,
-    llm_env.clear_token_counter()
-    all_times = []
-    for i in range(0, num):
-        time_cost = -time.time()
-        response = llm_env.complete("who are you? tell me about a love story.")
-        time_cost += time.time()
-        all_times.append(time_cost)
-        print(f"query {i} cost {time_cost:.2f}")
-        print(f"response: {response}")
-    print("all_times:", all_times)
-    print(f"time_cost: {np.average(all_times):.2f}({np.var(all_times):.2f})")
-    llm_env.print_token_info()
-
-
-def test_ollama_response(llm_env):
-    response = llm_env.complete(
-        """
-        Ah, a love story! *smiles* I am LLaMA, an AI assistant developed by Meta AI that can understand and respond to human input in a conversational manner. I'm here to help you with any questions or topics you'd like to discuss, including love stories! 💖
-
-        what the length of this passge?
-
-    """
-    )
-    print(response)
-
-
-def test_get_entities():
-    question = "tell me about sanzo"
-    keywrods = llm_env.extract_keyword(question=question, max_keywords=5)
-    synonyms = llm_env.synonym_expand(keywords=keywrods, max_keywords=5)
-    print(type(synonyms))
-
-    entities = llm_env.get_entities(query_str=question, max_keywords=5)
-    print(entities)
-
-
-def test_generate_same_question():
-
-    questions = [
-        "How much did Avatar: The Way of Water earn in its debut weekend at U.S.?",
-        "When was the Final Fantasy Pixel Remaster Series be released on Nintendo Switch?",
-        "What movie won the Oscar for Best Animated Film in 2023?",
-        "Who discovered asteroid 2022 YG?",
-        "Which team won the Peach Bowl 2022?",
-        "Which team won the 2023 Desert Hockey Classic?",
-        "What is the price of Microsoft 365 Basic per month?",
-    ]
-
-    for question in questions:
-        same_quesion = llm_env.generate_same_question(question=question, verbose=True)
-        print("same_question: ", same_quesion)
+    def complete_depattn(
+        self,
+        prompt: str,
+        system: str,
+        context: str,
+        query: str,
+        verbose: bool = False,
+        return_info: bool = False,
+    ):
+        return self.llm.complete_depattn(
+            prompt, system, context, query, verbose=verbose, return_info=return_info
+        )
 
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser()
+    config = read_yaml("../config/config.yaml")
+    print(config)
+    print(yaml.dump(config, sort_keys=False, allow_unicode=True))
 
-    parser.add_argument(
-        "--llm",
-        # choices=[
-        #     'chatgpt', 'llama2:7b', 'llama2:13b', 'llama2:70b',
-        #     'vicuna:7b', 'vicuna:13b'
-        # ],
-        default="llama3:8b",
-        type=str,
-        help="llm, e.g. (llama2:7b, llama2:13b...)",
-        required=True,
+    ollama = LLMEnv(
+        backend="ollama",
+        model="llama3.1:8b",
+        base_url="http://localhost:11434",
+        timeout=300,
     )
+    print_text(f"{ollama.complete('hello, who are you?')}\n", color="red")
 
-    parser.add_argument(
-        "--port",
-        default=11434,
-        type=int,
-        help="ollama serve port",
+    huggingface = LLMEnv(
+        backend="huggingface",
+        model=config["model"]["llama-3.1-8b-instruct"],
+        max_tokens=10,
+        device="cuda:1",
     )
+    print_text(f"{huggingface.complete('hello, who are you?')}\n", color="red")
 
-    parser.add_argument("--enable_reuse", action="store_true", help="")
+    # CUDA_VISIBLE_DEVICES=1 python llm_env.py
+    vllm = LLMEnv(
+        backend="vllm",
+        model=config["model"]["llama-3.1-8b-instruct"],
+        max_tokens=20,
+        tp_size=1,
+        memory_utilization=0.85,
+        enable_prefix_caching=False,
+        temperature=0,
+    )
+    print_text(f"{vllm.complete('hello, who are you?')}\n", color="red")
 
-    parser.add_argument("--enable_prefix", action="store_true", help="")
+    sglang = LLMEnv(
+        backend="sglang",
+        model=config["model"]["llama-3.1-8b-instruct"],
+        max_tokens=20,
+        temperature=0,
+        tp_size=1,
+        memory_utilization=0.85,
+        gpu_id=1,
+    )
+    print_text(f"{sglang.complete('hello, who are you?')}\n", color="red")
 
-    args = parser.parse_args()
-    print("args:", args)
+    openai = LLMEnv(
+        backend="openai",
+        model="gpt-4o-mini",
+        api_key=config["model"]["OPENAI_API_KEY"],
+        base_url=config["model"]["OPENAI_BASE_URL"],
+    )
+    print_text(f"{openai.complete('hello, who are you?')}\n", color="red")
 
-    if args.llm == "chatgpt":
-        llm_env = OpenAIEnv()
-    elif "vllm_" in args.llm:
-        llm_env = VllmEnv(
-            llm_model_name=args.llm,
-            max_tokens=10,
-            tensor_parallel=1,
-            enable_reuse=args.enable_reuse,
-            enable_prefix=args.enable_prefix,
-            memory_utilization=0.8,
-            cuda_visible_devices="0",
-        )
-    else:
-        llm_env = OllamaEnv(llm_model_name=args.llm, port=args.port, verbose=True)
-
-    def test_vllm_env(llm_env: LLMEnv):
-        response = llm_env.complete("what mean of'hello world' in chinese?")
-        print("response:", response)
-
-    # test_ollama_generate_time(llm_env, 3)
-    # test_get_entities()
-    # test_ollama_response(llm_env)
-    # test_vllm_env(llm_env)
-
-    llm = ChatBot(llm_supplier="openai")
-    response = llm.chat("hello, who are you?")
-    print(f"{response=}")
-
-    llm = ChatBot(llm_supplier="deepseek")
-    response = llm.chat("hello, who are you?")
-    print(f"{response=}")
+    deepseek = LLMEnv(
+        backend="deepseek",
+        model="deepseek-chat",
+        api_key=config["model"]["DEEPSEEK_API_KEY"],
+        base_url=config["model"]["DEEPSEEK_BASE_URL"],
+    )
+    print_text(f"{deepseek.complete('hello, who are you?')}\n", color="red")
