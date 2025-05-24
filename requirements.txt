@@ -56,7 +56,11 @@ types-setuptools
 spacy==3.7.4
 # python -m spacy download en_core_web_sm
 
-# # vllm enviroments
+# vllm enviroments
+vllm==0.6.4.post1
+--extra-index-url https://download.pytorch.org/whl/cu124
+
+# # vllm enviroments (build from source)
 # -r third_party/vllm/requirements-common.txt
 # -r third_party/vllm/requirements-cuda.txt
 
