@@ -55,6 +55,10 @@ setup/neo4j-vector
 
 # config
 openai_config.json
+config.yaml
 
 # run script
 *.sh
+
+# Backup files
+*copy.*

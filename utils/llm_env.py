@@ -55,7 +55,6 @@ class EmbeddingEnv:
                 model=embed_name, embed_batch_size=embed_batch_size
             )
 
-        Settings.embed_model = self.embed_model
         print_text(
             f"EmbeddingEnv: embed_name {embed_name}, embed_batch_size {self.embed_batch_size}, dim {self.dim}\n",
             color="red",
