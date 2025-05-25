@@ -13,7 +13,7 @@ from openie import StanfordOpenIE
 
 from data.crag_info import get_crag_docs
 from data.paths import CRAG_TASK1_DATAPATH, RGB_DATAPATH
-from data.rgb_info import get_rgb_docs
+from data.rgb import get_rgb_docs
 from data.summary_info import get_summary_docs
 from utils.extract import TripletExtractor
 from utils.llm_env import OllamaEnv, OpenAIEnv
