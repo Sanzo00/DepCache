@@ -1,28 +1,17 @@
 import copy
 import json
+import os
 import re
 
 from tqdm import tqdm
 
-from calcualte_similarity import calculate_similarity
+from data.multihop import get_multihop_info
+from data.rgb import get_rgb_info
 from utils import file_exist, read_json, save_to_json
-from utils.llm_env import ChatBot
+from utils.base import read_yaml
+from utils.llm_env import LLMEnv
 
-chatbot = ChatBot("deepseek")
-
-
-def set_chatbot(llm_supplier):
-    global chatbot
-    if chatbot.llm_supplier != llm_supplier:
-        chatbot = ChatBot(llm_supplier)
-
-
-def extract_json_str(text: str) -> str:
-    match = re.search(r"\{.*\}", text.strip(), re.MULTILINE | re.IGNORECASE | re.DOTALL)
-    if not match:
-        raise ValueError(f"Could not extract json string from output: {text}")
-    return match.group()
-
+home_dir = os.path.expanduser("~")
 
 generate_similar_question_prompt = """
 ### Instruction
@@ -62,11 +51,18 @@ Output:
 """
 
 
-def similar_question(question, num=5):
+def extract_json_str(text: str) -> str:
+    match = re.search(r"\{.*\}", text.strip(), re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    if not match:
+        raise ValueError(f"Could not extract json string from output: {text}")
+    return match.group()
+
+
+def similar_question(llm: LLMEnv, question, num=5):
     prompt = generate_similar_question_prompt.format(query=question, num=num)
     for attempt in range(3):
         try:
-            response = chatbot.chat(context=prompt)
+            response = llm.complete(prompt)
 
             output = extract_json_str(response)
 
@@ -80,7 +76,7 @@ def similar_question(question, num=5):
     return []
 
 
-def generate_similar_question(questions, output_path, num=5):
+def generate_similar_question(llm, questions, output_path, num=5):
 
     data = {}
     if file_exist(output_path):
@@ -94,14 +90,9 @@ def generate_similar_question(questions, output_path, num=5):
         last_num = num - len(data[question])
         if last_num <= 0:
             continue
-        similar_questions = similar_question(question, max(3, last_num))
+        similar_questions = similar_question(llm, question, max(3, last_num))
         data[question] = list(set(data[question]) | set(similar_questions))
         save_to_json(output_path, data, info=False)
-
-
-def generate_question_from_text(question, text, output_path, num=5):
-
-    pass
 
 
 def generate_retrieve_with_similar_question(input_path, output_path, similary_path):
@@ -129,6 +120,45 @@ def generate_retrieve_with_similar_question(input_path, output_path, similary_pa
     save_to_json(output_path, output_data)
 
 
+def generate_rgb_question(llm, num=5):
+    # generate similary question
+    questions = get_rgb_info("en")["questions"]
+    output_path = "./rgb_sim.json"
+
+    generate_similar_question(
+        llm, questions=questions, output_path=output_path, num=num
+    )
+
+    # generate similary retrieve dataset
+    retrieve_input_path = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30.json"
+    retrieve_output_path = (
+        f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_similary.json"
+    )
+    generate_retrieve_with_similar_question(
+        retrieve_input_path, retrieve_output_path, output_path
+    )
+
+
+def generate_multihop_question(llm, num=5):
+    # generate similary question
+    questions = get_multihop_info("inference_query")["questions"]
+    output_path = "./multihop_sim.json"
+    generate_similar_question(
+        llm, questions=questions, output_path=output_path, num=num
+    )
+
+    # generate similary retrieve dataset
+    retrieve_input_path = (
+        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30.json"
+    )
+    retrieve_output_path = (
+        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_similary.json"
+    )
+    generate_retrieve_with_similar_question(
+        retrieve_input_path, retrieve_output_path, output_path
+    )
+
+
 if __name__ == "__main__":
 
     questions = [
@@ -139,4 +169,17 @@ if __name__ == "__main__":
         "What factors influence a website’s search engine ranking in SEO?",
     ]
 
-    generate_similar_question(questions=questions, output_path="./test.log", num=5)
+    config = read_yaml("../config/config.yaml")
+    deepseek = LLMEnv(
+        backend="deepseek",
+        model="deepseek-chat",
+        api_key=config["model"]["DEEPSEEK_API_KEY"],
+        base_url=config["model"]["DEEPSEEK_BASE_URL"],
+    )
+
+    generate_similar_question(
+        deepseek, questions=questions, output_path="./test.log", num=5
+    )
+
+    generate_rgb_question(deepseek, num=5)
+    generate_multihop_question(deepseek, num=5)
