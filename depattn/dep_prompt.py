@@ -20,7 +20,7 @@ def process_attention_mask(attention_mask_bool):
 
 
 class Node:
-    id_counter = 0  # 共享的类变量，用于唯一递增 ID
+    id_counter = 0
 
     def __init__(self, text: str = None, tokenizer=None, input_ids: List[int] = None):
 
@@ -47,30 +47,22 @@ class Node:
                 self.num_tokens = 0
 
             else:
-                raise NotImplementedError
+                raise ValueError("text must be str or list of str")
         else:
-            self.origin_input_ids = input_ids  # origin input ids for input text
-            self.input_ids = input_ids  # sepcifial for Trie Node, trie input ids
+            self.origin_input_ids = input_ids
+            self.input_ids = input_ids
             self.num_tokens = len(self.input_ids)
 
         self.id = Node.id_counter
         Node.id_counter += 1
 
-        self.attention_mask_bool = (
-            None  # 0,1 attention mask, need replace the zero to -inf
-        )
-        self.attention_mask = None  # final attention mask, input to the LLM
+        # 0,1 attention mask, need replace the zero to -inf
+        self.attention_mask_bool = None
+        # final attention mask, input to the LLM
+        self.attention_mask = None
 
-        # compute prefix info for each node in dep_prompt
-        # self.prefix_order = None
-
-        # self.prefix_attention_mask = None
-        # self.prefix_input_ids = None
         self.attention_mask_with_prefix = None
         self.input_ids_with_prefix = None
-
-        # self.attention_mask_bool_with_prefix = None
-        # self.attention_mask_with_prefix = None
 
     def compute_attention_mask_bool(self):
         raise NotImplementedError
@@ -91,14 +83,14 @@ class Node:
 
     def format_print_string(self, x):
         if isinstance(x, str):
-            return f"'{x[:5]}...'"  # 只打印前5个字符，并加上省略号
+            return f"'{x[:5]}...'"
         elif isinstance(x, list) and all(isinstance(item, str) for item in x):
             truncated_list = [
                 item[:5] + "..." if len(item) > 5 else item for item in x[:3]
-            ]  # 处理前3个字符串
-            return f"[{', '.join(truncated_list)}]... (total length: {len(x)})"  # 只显示前3个，输出总长度
+            ]
+            return f"[{', '.join(truncated_list)}]... (total length: {len(x)})"
         else:
-            return "Unsupported type"  # 其他情况报错
+            return "Unsupported type"
 
     def __repr__(self):
         text_info = self.format_print_string(self.text)
@@ -176,25 +168,23 @@ class TreeNode(Node):
     def compute_attention_mask_bool(self):
         if self.attention_mask_bool is not None:
             return self.attention_mask_bool
-        # dep_edge = self.trie.dep_edge()
         # TODO(performance): speed up
         dep_edge = self.trie.dep_edge_dfs()
         node_order = self.trie.dfs_order()
 
-        # 检查graph节点的合法性
+        # Validate graph node indices
         u_nodes = [u for u, _ in dep_edge]
         v_nodes = [v for _, v in dep_edge]
         assert (
             min(u_nodes + v_nodes) == 0
             and max(u_nodes + v_nodes) == self.num_tokens - 1
         )
-        # 初始每个节点拥有与自己attention
+        # Initialize attention mask (self-loop)
         attention_mask_bool = torch.eye(self.num_tokens, dtype=torch.bool)
-        # 节点是按照dfs或topo进行排列，这里计算每个节点的下标，用于后面计算attention
+        # Map node to its position in DFS order
         node_pos = {x: i for i, x in enumerate(node_order)}
 
         for i, j in dep_edge:
-            # 按照节点下标来将对应位置标记为1
             ii, jj = node_pos[i], node_pos[j]
             attention_mask_bool[ii, jj] = 1
 
@@ -217,17 +207,15 @@ class DepPrompt:
     ):
 
         self.id = id
-        self.system: LinearNode = LinearNode(system, tokenizer=tokenizer)  # system node
+        self.system: LinearNode = LinearNode(system, tokenizer=tokenizer)
         self.context: List[TreeNode] = [
             TreeNode(ctx, tokenizer=tokenizer) for ctx in context
-        ]  # context nodes
-        self.query: LinearNode = LinearNode(query, tokenizer=tokenizer)  # query node
+        ]
+        self.query: LinearNode = LinearNode(query, tokenizer=tokenizer)
 
-        # TODO(sanzo): hack way (ugly)
+        # hack for training
         if answer:
-            self.answer: LinearNode = LinearNode(
-                answer, tokenizer=tokenizer
-            )  # answer node
+            self.answer: LinearNode = LinearNode(answer, tokenizer=tokenizer)
         else:
             self.answer = None
 
@@ -236,11 +224,10 @@ class DepPrompt:
         self.id2node.update({node.id: node for node in self.context})
         self.id2node[self.query.id] = self.query
 
-        # TODO(sanzo): hack way (ugly)
         if answer:
             self.id2node[self.answer.id] = self.answer
 
-        self.dag = nx.DiGraph()  # 依赖 DAG（有向无环图）
+        self.dag = nx.DiGraph()
 
         # construct dependency between different prompt part
         self.construct()
