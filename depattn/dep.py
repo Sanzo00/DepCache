@@ -1,7 +1,7 @@
 import gc
 import multiprocessing
 import time
-from dataclasses import dataclass  # noqa
+from dataclasses import dataclass, field
 from multiprocessing import Pool
 from typing import Dict, List, Literal, Optional, TypedDict  # noqa
 
@@ -16,8 +16,23 @@ from depattn.dep_prompt import DepPrompt
 from depattn.trie import Trie
 from utils import get_date_now
 
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 # import networkx as nx
+
+
+@dataclass
+class DataArgs:
+    train_fp: str
+    eval_fp: str
+    train_method: Literal["sft", "block", "dep", "dep_prompt", "dep_prompt_new"]
+    train_prompt: bool = field(default=False)
+    max_length: int = field(default=8 * 1024)
+
+
+@dataclass
+class ModelArgs:
+    model_name: str
+    model_log_name: str
 
 
 class DepPromptAttentionRawDataset:
@@ -61,7 +76,7 @@ class DepPromptAttentionRawDataset:
         # print(f'all_time: {all_time:.3f}')
         return dep_prompt
 
-    def check_parall_process_data(self):
+    def check_parallel_process_data(self):
         self.raw_dataset.clear()
 
         from utils import read_json
@@ -118,7 +133,7 @@ class DepPromptAttentionRawDataset:
             print("answers, B:", itemb["answers"][:3])
 
     def load_dataset(self):
-        # self.check_parall_process_data()
+        # self.check_parallel_process_data()
         print("load_dataset time", get_date_now())
         self.raw_dataset.clear()
 

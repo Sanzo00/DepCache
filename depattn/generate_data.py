@@ -1,11 +1,9 @@
-# from llama_index.core.utils import print_text
 import argparse
 
 # import logging
 import random  # noqa
 
 from chatgpt import ChatGPT
-from llama_index.core.utils import print_text
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
@@ -22,6 +20,7 @@ from utils import (
     read_json,
     save_to_json,
 )
+from utils.base import print_text
 
 # import sys
 # sys.path.append('.')
