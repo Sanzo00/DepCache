@@ -6,10 +6,6 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, TypedDict, Union  # noqa
 
 import torch
-from llama_index.core.utils import print_text
-
-# from torch.nn import functional as F
-from src.data.dep import get_dataset as get_dataset_dep
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM  # PreTrainedModel,
 from transformers import (
@@ -29,9 +25,12 @@ from transformers.models.llama.modeling_llama import (
 from transformers.models.mistral.modeling_mistral import MistralRotaryEmbedding
 from transformers.models.qwen2.modeling_qwen2 import Qwen2RotaryEmbedding
 
+# from torch.nn import functional as F
+from depattn.dep import get_dataset as get_dataset_dep
 from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
 from utils import checkanswer, get_accuracy
+from utils.base import print_text
 
 # from depattn.dep_prompt import Node
 
@@ -118,7 +117,7 @@ def merge_and_rotary_past_key_values(
 
 
 @torch.no_grad()
-def make_dep_attention_block(
+def make_depattn_block(
     item: DepPrompt,
     model: AutoModelForCausalLM,
     emb: Union[LlamaRotaryEmbedding, MistralRotaryEmbedding, Qwen2RotaryEmbedding],
@@ -164,7 +163,7 @@ def make_dep_attention_block(
     return caches, input_ids
 
 
-def make_dep_attention_block_system(
+def make_depattn_block_system(
     ins: DepPrompt, model: AutoModelForCausalLM
 ) -> torch.Tensor:
 
@@ -197,7 +196,7 @@ def make_dep_attention_block_system(
 
 
 @torch.no_grad()
-def block_generate(
+def depattn_generate(
     item: DepPrompt,
     generation_config: GenerationConfig,
     model: LlamaForCausalLM,
@@ -207,18 +206,14 @@ def block_generate(
 ) -> str:
 
     if mode == "block":
-        past_key_values, input_ids = make_dep_attention_block(
-            item=item, model=model, emb=emb
-        )
+        past_key_values, input_ids = make_depattn_block(item=item, model=model, emb=emb)
         past_key_values = merge_and_rotary_past_key_values(
             pkvs=past_key_values, emb=emb
         )
         input_length = input_ids.size(-1)
 
     elif mode == "block_system":
-        past_key_values, input_ids = make_dep_attention_block_system(
-            ins=item, model=model
-        )
+        past_key_values, input_ids = make_depattn_block_system(ins=item, model=model)
         input_length = input_ids.size(-1)
 
     else:
@@ -407,7 +402,7 @@ def main():
         prompt = item.prompt
         answer = item.answer
         id = item.id
-        generated = block_generate(
+        generated = depattn_generate(
             item,
             generation_config=generation_config,
             model=model,

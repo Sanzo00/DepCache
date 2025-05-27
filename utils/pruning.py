@@ -3,10 +3,10 @@ import time
 
 import cupy as cp
 import numpy as np
-from llama_index.core.utils import print_text
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
+from utils.base import print_text
 from utils.llm_env import EmbeddingEnv
 
 # embed_model = HuggingFaceEmbedding(model_name="BAAI/bge-small-en-v1.5",

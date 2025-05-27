@@ -31,8 +31,8 @@ ln -s /home/hdd2/dataset/block-attn/model model
 - generate the ground-truth
 
     ```bash
-    python generate_data.py --model gpt --pruning 30 --dataset dep --start 0 --end 100 &
-    python generate_data.py --model gpt --pruning 30 --dataset dep --start 100 --end 200 &
+    python gen_train_data.py --model gpt --pruning 30 --dataset dep --start 0 --end 100 &
+    python gen_train_data.py --model gpt --pruning 30 --dataset dep --start 100 --end 200 &
 
     # Merge generated data files
     python merge_data.py
@@ -48,14 +48,19 @@ ln -s /home/hdd2/dataset/block-attn/model model
 ## Training
 
 ```bash
-bash train_scripts/dep_llama3-instruct.sh
+bash train_scripts/dep_llama3.sh >> llama3.log
+bash train_scripts/dep_mistral.sh >> mistral.log
 ```
 
+Config Descriptions:
 
-- `PROJECT_DIR`: Absolute path of the `depattn` project
-- `TRAIN_FP`: Training data file, for example `./cache/tqa/all.json`
-- `EVAL_FP`: Test data file, with the same format as `TRAIN_FP`
-- `SAVE_DIR`: Model saving path
+- `PROJECT_DIR`: Absolute path of the `depattn` directory
+- `DS_CONFIG`: Path to the DeepSpeed config file, specifying training strategy and resource management.
+- `MODEL_NAME`: Path to the pretrained model to be fine-tuned.
+- `MODEL_LOG_NAME`: Identifier for logging and checkpoint naming.
+- `TRAIN_FP`: Path to the training data file containing input samples.
+- `EVAL_FP`: Path to the evaluation data file for validation during training.
+- `SAVE_DIR`: Directory to save trained model checkpoints.
 
 
 ## Inference

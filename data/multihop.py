@@ -2,10 +2,8 @@ import json
 import os
 from typing import Dict, List
 
-from llama_index.core.utils import print_text
-
 from data.paths import MULTIHOP_DATAPATH
-from utils.base import file_exist
+from utils.base import file_exist, print_text
 
 
 def get_multihop_info(q_type=None) -> Dict:
@@ -19,7 +17,7 @@ def get_multihop_info(q_type=None) -> Dict:
     with open(data_file, "r", encoding="utf-8") as f:
         for line in f:
             data = json.loads(line)
-            if q_type and data["question_type"] != "inference_query":
+            if q_type and data["question_type"] != q_type:
                 continue
             questions.append(data["query"])
             answers.append(data["answer"])

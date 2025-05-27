@@ -1,4 +1,4 @@
-PROJECT_DIR="$HOME/DepCache/depattn"
+PROJECT_DIR="$HOME/rag-cache/depattn"
 
 DS_CONFIG="${PROJECT_DIR}/config/deepspeed_stage3.json"
 
@@ -8,8 +8,7 @@ MODEL_LOG_NAME="Mistral-7B-Instruct-v0.3"
 TRAIN_FP="${PROJECT_DIR}/cache/tqa_ent10_pruning30_mistral_known10000.json"
 EVAL_FP="${PROJECT_DIR}/cache/tqa_ent10_pruning30_mistral_known10000.json"
 
-
-SAVE_DIR="${PROJECT_DIR}model/"
+SAVE_DIR="${PROJECT_DIR}/model/"
 
 deepspeed --include localhost:0,1 --master_port=29507 trainer.py \
   --model_name $MODEL_NAME \

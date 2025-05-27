@@ -3,7 +3,6 @@ import sys
 from typing import Any, Dict, List, Optional
 
 import torch
-from src.args import DataArgs, ModelArgs
 from torch.nn import functional as F
 from torch.utils.data import Dataset
 
@@ -22,6 +21,8 @@ from transformers import (  # PreTrainedModel,; TrainerState, TrainerControl, Tr
 # from src.data.dep import get_dataset as get_dataset_dep
 # from src.data.dep_prompt import get_dataset as get_dataset_prompt
 # from src.data.dep_prompt_new import get_dataset as get_dataset_prompt_new
+# from src.args import DataArgs, ModelArgs
+from depattn.dep import DataArgs, ModelArgs
 from depattn.dep import get_dataset as get_dataset_dep
 from utils.base import get_date_now, print_text
 
