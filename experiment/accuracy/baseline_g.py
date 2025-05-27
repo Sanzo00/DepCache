@@ -1,12 +1,7 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 
 import torch
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
@@ -34,6 +29,11 @@ from utils import (
     read_json,
     save_to_json,
 )
+
+# from data.rgb_info import get_rgb_questions_answer
+# from database.nebulagraph import NebulaDB
+# from database.entitiesdb import EntitiesDB
+from utils.base import print_text
 
 
 def load_llm(model_name, device):

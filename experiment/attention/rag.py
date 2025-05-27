@@ -5,16 +5,15 @@ Currently supports `mosaicml/mpt-30b-instruct` and `mosaicml/mpt-30b`.
 The retrieval results are used in the exact order that they're given.
 """
 
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 import logging
 import random
 
-from llama_index.core.utils import print_text
-
-from data.rgb_info import get_rgb_questions_answer
+from data.rgb import get_rgb_questions_answer
 from database.entitiesdb import EntitiesDB
 from database.nebulagraph import NebulaDB
+from utils.base import print_text
 
 logger = logging.getLogger(__name__)
 random.seed(0)

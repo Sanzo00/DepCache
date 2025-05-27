@@ -1,11 +1,10 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 import sys
 import time
 
 import numpy as np
 import torch
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
@@ -25,6 +24,7 @@ from utils import (
     read_json,
     save_to_json,
 )
+from utils.base import print_text
 from utils.prompt import (
     llama_preamble,
     llama_query,

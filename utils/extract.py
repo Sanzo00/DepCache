@@ -1,5 +1,6 @@
-from llama_index.core.utils import print_text
 from transformers import pipeline
+
+from utils.base import print_text
 
 model_name = {"rebel": "Babelscape/rebel-large"}
 

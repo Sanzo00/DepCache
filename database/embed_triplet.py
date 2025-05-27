@@ -1,10 +1,10 @@
 import time
 
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 
 from database.milvus import MilvusDB, myMilvus
 from database.nebulagraph import NebulaDB
+from utils.base import print_text
 from utils.llm_env import EmbeddingEnv, OllamaEnv
 from utils.pruning import semantic_pruning_triplets
 from utils.rag_env import GraphLLMEnv  # VectorLLMEnv

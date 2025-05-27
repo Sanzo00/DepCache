@@ -10,7 +10,6 @@ from llama_index.core.retrievers import (  # KnowledgeGraphRAGRetriever,
     VectorIndexRetriever,
 )
 from llama_index.core.schema import NodeWithScore, QueryBundle
-from llama_index.core.utils import print_text
 from llama_index.vector_stores.milvus import MilvusVectorStore
 from pymilvus import (  # utility,; FieldSchema,; CollectionSchema,; MilvusClient,; Connections,
     Collection,
@@ -19,6 +18,7 @@ from pymilvus import (  # utility,; FieldSchema,; CollectionSchema,; MilvusClien
     connections,
 )
 
+from utils.base import print_text
 from utils.llm_env import EmbeddingEnv
 
 fmt = "\n=== {:30} ===\n"

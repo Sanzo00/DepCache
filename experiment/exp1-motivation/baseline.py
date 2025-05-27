@@ -20,12 +20,10 @@ from llama_index.core.retrievers import (
 
 # import NodeWithScore
 from llama_index.core.schema import NodeWithScore
-from llama_index.core.utils import print_text
 
-from data.rgb_info import checkanswer
 from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
-from utils.base import create_dir, file_exist
+from utils.base import checkanswer, create_dir, file_exist, print_text
 from utils.llm_env import OllamaEnv, OpenAIEnv
 
 # create response synthesizer

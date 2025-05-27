@@ -4,8 +4,6 @@ from sklearn.preprocessing import normalize
 
 from utils.llm_env import EmbeddingEnv
 
-# from llama_index.core.utils import print_text
-
 MAX_FACTS = 5000000
 MAX_ITER = 20
 RESTART = 0.8

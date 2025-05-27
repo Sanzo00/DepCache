@@ -1,14 +1,9 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 import logging
 import random  # noqa
 
 import torch
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
-from llama_index.core.utils import print_text
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
@@ -21,6 +16,11 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
 )
+
+# from data.rgb_info import get_rgb_questions_answer
+# from database.nebulagraph import NebulaDB
+# from database.entitiesdb import EntitiesDB
+from utils.base import print_text
 
 # from sklearn.model_selection import train_test_split
 
