@@ -20,7 +20,6 @@ from llama_index.core.schema import (  # BaseNode,; MetadataMode,; QueryBundle,
     NodeWithScore,
     TextNode,
 )
-from llama_index.core.utils import print_text
 
 # from llama_index.core.graph_stores.nebula import NebulaGraphStore
 from llama_index.legacy.graph_stores.nebulagraph import NebulaGraphStore
@@ -36,7 +35,7 @@ from database.FormatResp import print_resp
 
 # from nebula3.common import *
 # import json
-from utils.base import file_exist
+from utils.base import file_exist, print_text
 from utils.llm_env import EmbeddingEnv
 
 # import sys

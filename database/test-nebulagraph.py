@@ -10,12 +10,11 @@ import re
 
 import numpy as np
 
+from database.nebulagraph import NebulaDB
+
 # from utils.openai_env import service_context
 # from llama_index.core import load_index_from_storage
-from llama_index.core.utils import print_text
-
-from database.nebulagraph import NebulaDB
-from utils.base import read_json
+from utils.base import print_text, read_json
 from utils.extract_subgraph import filter_pr_rels
 
 # from nebula3.common.ttypes import ErrorCode

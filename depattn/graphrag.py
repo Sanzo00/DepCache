@@ -1,21 +1,18 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 
-from data.multihop_info import get_multihop_infer_questions_answer
-
-# import logging
-# import random  # noqa
-# from chatgpt import ChatGPT
-from data.rgb_info import get_rgb_questions_answer
+from data.multihop import get_multihop_info
+from data.rgb import get_rgb_info
+from data.tqa import get_tqa_info
 from database.entitiesdb import EntitiesDB
 from database.nebulagraph import NebulaDB
 
 # from utils import get_accuracy, checkanswer
 # from sklearn.model_selection import train_test_split
 from utils import create_dir, file_exist, read_json, save_to_json  # noqa
+from utils.base import print_text
 from utils.pruning import Pruning
 
 
@@ -124,19 +121,17 @@ def graphrag(
     print(f"already process {len(proccessed_question)} question")
 
     if dataset == "rgb":
-        questions, answers = get_rgb_questions_answer()
-    elif dataset == "rgb2":
-        questions, answers = get_rgb_questions_answer()
+        rgb_info = get_rgb_info()
+        questions, answers = rgb_info["questions"], rgb_info["answers"]
     elif dataset == "tqa":
-        from data.tqa_info import get_tqa_train_instances
-
-        questions, answers, _ = get_tqa_train_instances()
-    elif dataset == "dep":
-        from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
-
-        questions, answers, _ = get_tqa_2wiki_train_instances()
+        tqa_info = get_tqa_info()
+        questions, answers = tqa_info["questions"], tqa_info["answers"]
+    # elif dataset == "dep":
+    #     from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
+    #     questions, answers, _ = get_tqa_2wiki_train_instances()
     elif dataset == "multihop":
-        questions, answers = get_multihop_infer_questions_answer()
+        multihop_info = get_multihop_info(q_type="inference_query")
+        questions, answers = multihop_info["questions"], multihop_info["answers"]
     else:
         raise NotImplementedError(f"dataset {dataset}")
 

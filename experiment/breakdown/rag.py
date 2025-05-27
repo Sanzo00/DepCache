@@ -1,17 +1,15 @@
 # import datetime
 import argparse
 
-from llama_index.core.utils import print_text
-
 # from data.multihop_info import get_multihop_questions_answer
-from data.dragonball_info import get_dragonball_questions_answer
-from data.multihop_info import (  # get_multihop_questions_answer,; multihop_checkanswer,
+from data.dragonball import get_dragonball_questions_answer
+from data.multihop import (  # get_multihop_questions_answer,; multihop_checkanswer,
     get_multihop_infer_questions_answer,
 )
 from data.musique_info import get_musique_info
 
 # from transformers import AutoTokenizer
-from data.rgb_info import get_rgb_questions_answer
+from data.rgb import get_rgb_questions_answer
 from data.squad_info import get_squad_info
 
 # from database.milvus import MilvusDB
@@ -22,7 +20,7 @@ from utils import checkanswer, file_exist
 
 # from llama_index.core.prompts.base import PromptTemplate
 # from llama_index.core.prompts.prompt_type import PromptType
-from utils.base import create_dir, generate_sample_idx, get_date_now
+from utils.base import create_dir, generate_sample_idx, get_date_now, print_text
 from utils.llm_env import OllamaEnv  # EmbeddingEnv,; VllmEnv
 from utils.rag import RAG, GraphRAG  # VectorRAG, HybridRAG
 from utils.rag_env import GraphLLMEnv  # VectorLLMEnv

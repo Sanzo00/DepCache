@@ -1,16 +1,16 @@
 PROJECT_DIR="$HOME/rag-cache/depattn"
 
-DS_CONFIG="${PROJECT_DIR}/configs/deepspeed_stage3.json"
+DS_CONFIG="${PROJECT_DIR}/config/deepspeed_stage3.json"
 
 MODEL_NAME="/home/hdd/model/Meta-Llama-3-8B-Instruct"
 MODEL_LOG_NAME="Meta-Llama-3-8B-Instruct"
 
-TRAIN_FP="./cache/train_data/tqa_ent10_pruning30_llama3_known10000.json"
-EVAL_FP="./cache/train_data/tqa_ent10_pruning30_llama3_known10000.json"
+TRAIN_FP="${PROJECT_DIR}/cache/tqa_ent10_pruning30_llama3_known10000.json"
+EVAL_FP="${PROJECT_DIR}/cache/tqa_ent10_pruning30_llama3_known10000.json"
 
-SAVE_DIR="model/"
+SAVE_DIR="${PROJECT_DIR}/model/"
 
-deepspeed --include localhost:0,1,2 --master_port=29507 trainer.py \
+deepspeed --include localhost:0,1 --master_port=29507 trainer.py \
   --model_name $MODEL_NAME \
   --model_log_name $MODEL_LOG_NAME \
   --train_fp $TRAIN_FP \
@@ -24,7 +24,7 @@ deepspeed --include localhost:0,1,2 --master_port=29507 trainer.py \
   --do_eval \
   --per_device_train_batch_size 2 \
   --per_device_eval_batch_size 1 \
-  --gradient_accumulation_steps 11 \
+  --gradient_accumulation_steps 16 \
   --learning_rate 2e-5 \
   --max_grad_norm 1.0 \
   --weight_decay 0.0 \

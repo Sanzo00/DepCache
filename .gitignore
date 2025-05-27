@@ -1,8 +1,13 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
 # Docker files
 volumes/
-
-# Python files
-__pycache__/
 
 # Local data
 data/*

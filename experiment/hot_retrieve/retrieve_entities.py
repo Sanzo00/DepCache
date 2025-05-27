@@ -6,22 +6,21 @@ from collections import Counter
 
 import matplotlib.pyplot as plt
 import numpy as np
-from llama_index.core.utils import print_text
 
 # import time
 from tqdm import tqdm
 
-from data.dragonball_info import get_dragonball_questions_answer
-from data.multihop_info import (  # get_multihop_questions_answer,
+from data.dragonball import get_dragonball_questions_answer
+from data.multihop import (  # get_multihop_questions_answer,
     get_multihop_infer_questions_answer,
 )
 from data.musique_info import get_musique_info
-from data.rgb_info import get_rgb_questions_answer  # get_rgb_info,; checkanswer
+from data.rgb import get_rgb_questions_answer  # get_rgb_info,; checkanswer
 
 # import torch
 from data.squad_info import get_squad_info
 from database.milvus import MilvusDB, myMilvus
-from utils.base import file_exist, get_date_now, read_json, save_to_json
+from utils.base import file_exist, get_date_now, print_text, read_json, save_to_json
 from utils.llm_env import EmbeddingEnv, OllamaEnv  # VllmEnv
 
 # from llama_index.core.prompts.base import PromptTemplate

@@ -94,7 +94,7 @@ if __name__ == "__main__":
         "--proc",
         type=int,
         # required=True,
-        default=10,
+        default=1,
         help="processor numbers, e.g. test.",
     )
 
@@ -104,7 +104,7 @@ if __name__ == "__main__":
 
     print(args)
 
-    filename = f"/home/yuanh/rag-cache/data/triplets/{args.data}_triplets.json"
+    filename = f"../triplet/triplets/{args.data}_triplets.json"
     loaded_triplets = read_json(filename)
     loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in loaded_triplets]
     loaded_triplets = list(set(loaded_triplets))

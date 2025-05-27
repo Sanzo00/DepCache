@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple, TypedDict, Union  # noqa
 
 import torch
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM  # PreTrainedModel,
 from transformers import (
@@ -26,12 +25,12 @@ from transformers.models.llama.modeling_llama import (
 from transformers.models.mistral.modeling_mistral import MistralRotaryEmbedding
 from transformers.models.qwen2.modeling_qwen2 import Qwen2RotaryEmbedding
 
-from depattn.dep_prompt import DepPrompt, process_attention_mask
-
 # from torch.nn import functional as F
-from depattn.src.data.dep import get_dataset as get_dataset_dep
+from depattn.dep import get_dataset as get_dataset_dep
+from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
 from utils import checkanswer, checkanswer_rougel, get_accuracy, get_accuracy_rougel
+from utils.base import print_text
 
 # from depattn.dep_prompt import Node
 

@@ -1,15 +1,10 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 import sys
 import time
 
 import numpy as np
 import torch
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
@@ -36,6 +31,14 @@ from utils import (
     read_json,
     save_to_json,
 )
+
+# from data.rgb_info import get_rgb_questions_answer
+# from database.nebulagraph import NebulaDB
+# from database.entitiesdb import EntitiesDB
+from utils.base import print_text
+
+# from sklearn.model_selection import train_test_split
+from utils.llm_env import LLMEnv
 from utils.prompt import (
     llama_preamble,
     llama_query,
@@ -45,28 +48,7 @@ from utils.prompt import (
     qwen_query,
 )
 
-# from sklearn.model_selection import train_test_split
-
-
 sys.path.append(".")
-
-
-def load_llm(model_name, device):
-    torch.cuda.set_device(device)
-    model: LlamaForCausalLM = AutoModelForCausalLM.from_pretrained(
-        pretrained_model_name_or_path=model_name,
-        torch_dtype=torch.bfloat16,
-        # device_map=f"cuda:{device}",
-        attn_implementation="sdpa",
-    ).cuda()
-    # attn_implementation="flash_attention_2")
-    model.eval()
-
-    tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-        pretrained_model_name_or_path=model_name, use_fast=False
-    )
-
-    return model, tokenizer
 
 
 def llm_generate(
@@ -187,9 +169,7 @@ def graphrag(
     model_name,
     log_file,
     backend,
-    model=None,
-    tokenizer=None,
-    max_tokens=20,
+    llm: LLMEnv,
 ):
     if "llama" in model_name.lower():
         preamble = llama_preamble
@@ -228,35 +208,28 @@ def graphrag(
 
         generate_time = -time.time()
         if backend == "sglang":
-            generate, prompt_tokens, cache_tokens, cache_rate = llm_generate_sglang(
-                prompt=prompt, model=model, max_tokens=max_tokens
+            generate, prompt_tokens, cache_tokens, cache_rate = llm.complete(
+                prompt=prompt, return_info=True
             )
             all_prompt_tokens.append(prompt_tokens)
             all_cache_tokens.append(cache_tokens)
             all_cache_rate.append(cache_rate)
         elif backend == "sglang_depattn":
-            generate, prompt_tokens, cache_tokens, cache_rate = (
-                llm_generate_sglang_depattn(
-                    prompt=prompt,
-                    system=preamble,
-                    context=context,
-                    query=query_,
-                    model=model,
-                    max_tokens=max_tokens,
-                )
+            generate, prompt_tokens, cache_tokens, cache_rate = llm.complete_depattn(
+                prompt=prompt,
+                system=preamble,
+                context=context,
+                query=query_,
+                return_info=True,
             )
+
             all_prompt_tokens.append(prompt_tokens)
             all_cache_tokens.append(cache_tokens)
             all_cache_rate.append(cache_rate)
-        elif backend == "vllm":
-
-            generate = llm_generate_vllm(
-                prompt=prompt,
-                model=model,
-                max_tokens=max_tokens,
-            )
+        elif backend == "vllm" or backend == "huggingface":
+            generate = llm.complete(prompt=prompt)
         else:
-            generate = llm_generate(prompt=prompt, model=model, tokenizer=tokenizer)
+            raise NotImplementedError
         generate_time += time.time()
         all_time.append(generate_time)
 
@@ -315,7 +288,7 @@ def graphrag(
             "accuracy": get_accuracy(all_labels),
             "average_time": np.average(all_time[3:]),
             "sample_num": len(graphrag_data),
-            "max_tokens": max_tokens,
+            "max_tokens": llm.max_tokens,
         }
     )
     print_text(f"{data[-1]}\n", color="yellow")
@@ -357,14 +330,35 @@ if __name__ == "__main__":
 
     print(args)
     # torch.cuda.set_device(args.device)
+    # CUDA_VISIBLE_DEVICES=1 python llm_env.py
     if args.backend == "sglang" or args.backend == "sglang_depattn":
-        model, tokenizer = load_llm_sglang(
-            args.model, gpu_id=args.device[0], tp=len(args.device)
+        llm = LLMEnv(
+            backend="sglang",
+            model=args.model,
+            max_tokens=args.max_tokens,
+            temperature=0,
+            tp_size=len(args.device),
+            memory_utilization=0.85,
+            gpu_id=args.device[0],
         )
+
     elif args.backend == "vllm":
-        model, tokenizer = load_llm_vllm(args.model, tp=len(args.device))
+        llm = LLMEnv(
+            backend="vllm",
+            model=args.model,
+            max_tokens=args.max_tokens,
+            tp_size=len(args.device),
+            memory_utilization=0.85,
+            enable_prefix_caching=False,
+            temperature=0,
+        )
     elif args.backend == "huggingface":
-        model, tokenizer = load_llm(args.model, args.device)
+        llm = LLMEnv(
+            backend="huggingface",
+            model=args.model,
+            max_tokens=args.max_tokens,
+            device=args.device[0],
+        )
     else:
         raise NotImplementedError
 
@@ -396,9 +390,7 @@ if __name__ == "__main__":
         model_name,
         log_file,
         args.backend,
-        model=model,
-        tokenizer=tokenizer,
-        max_tokens=args.max_tokens,
+        llm,
     )
 
 # sglang后端运行指令(单卡)

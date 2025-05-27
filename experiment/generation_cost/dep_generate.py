@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Optional, Tuple, TypedDict, Union  # noqa
 # from torch.nn import functional as F
 import numpy as np
 import torch
-from llama_index.core.utils import print_text
 from tqdm import tqdm
 from transformers import AutoModelForCausalLM  # PreTrainedModel,
 from transformers import (
@@ -26,9 +25,10 @@ from transformers.models.llama.modeling_llama import (
     LlamaRotaryEmbedding,
 )
 
-from depattn.src.data.dep import get_dataset as get_dataset_dep
+from depattn.dep import get_dataset as get_dataset_dep
 from utils import read_json  # noqa
 from utils import checkanswer, get_accuracy
+from utils.base import print_text
 
 
 def pkv_to_device(pkv: DynamicCache, device: Union[torch.device, str]) -> DynamicCache:

@@ -3,14 +3,14 @@ import argparse
 import json
 
 # from data.multihop_info import get_multihop_questions_answer
-from data.dragonball_info import get_dragonball_questions_answer
-from data.multihop_info import (  # get_multihop_questions_answer,; multihop_checkanswer,
+from data.dragonball import get_dragonball_questions_answer
+from data.multihop import (  # get_multihop_questions_answer,; multihop_checkanswer,
     get_multihop_infer_questions_answer,
 )
 from data.musique_info import get_musique_info
 
 # from transformers import AutoTokenizer
-from data.rgb_info import get_rgb_questions_answer
+from data.rgb import get_rgb_questions_answer
 from data.squad_info import get_squad_info
 from data.webqsp import get_webqsp_questions_answers
 

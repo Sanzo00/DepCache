@@ -28,7 +28,24 @@ def run_model_generate(
             f"--mode {mode} --input_file {input_file} --device {device}"
         )
         print("Running:", command)
-        os.system(command)
+        # os.system(command)
+
+
+model_name = "./model/Meta-Llama-3-8B-Instruct-2025-05-26_14-58-40/checkpoint-69"
+run_model_generate(
+    model_name,
+    "generate",
+    "block_system",
+    [rgb_llama3, multihop_llama3],
+)
+
+model_name = "./model/Mistral-7B-Instruct-v0.3-2025-05-26_16-40-59/checkpoint-69"
+run_model_generate(
+    model_name,
+    "generate",
+    "block_system",
+    [rgb_mistral, multihop_mistral],
+)
 
 
 # # bash train_scripts/dep_llama3_inst_prompt.sh > dep_llama3_inst_prompt.log

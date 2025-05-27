@@ -1,8 +1,7 @@
 import argparse
 
-from llama_index.core.utils import print_text
-
 from database.nebulagraph import NebulaDB
+from utils.base import print_text
 
 
 def func():

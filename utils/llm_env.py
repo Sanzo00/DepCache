@@ -685,6 +685,7 @@ class LLMEnv:
     ):
         self.backend = backend
         self.model_name = model
+        self.max_tokens = max_tokens
 
         if backend == "ollama":
             self.llm = OllamaEnv(

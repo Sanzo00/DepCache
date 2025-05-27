@@ -1,18 +1,10 @@
-# from llama_index.core.utils import print_text
+# from utils.base import print_text
 import argparse
 import asyncio
 import json
 import os
 
-# from sklearn.model_selection import train_test_split
-import sys
-
 from langchain_openai import ChatOpenAI, OpenAI
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
-from llama_index.core.utils import print_text
 from ragas import SingleTurnSample, evaluate
 from ragas.dataset_schema import SingleTurnSample
 from ragas.llms import LangchainLLMWrapper
@@ -42,6 +34,11 @@ from utils import (
     read_json,
     save_to_json,
 )
+
+# from data.rgb_info import get_rgb_questions_answer
+# from database.nebulagraph import NebulaDB
+# from database.entitiesdb import EntitiesDB
+from utils.base import print_text
 from utils.prompt import (
     llama_preamble,
     llama_query,

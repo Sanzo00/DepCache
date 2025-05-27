@@ -24,8 +24,8 @@ log:
 
 files:
   # 导入实体（节点）
-  - path: /home/yuanh/rag-cache/data/csv/dep_entities.csv # change to your entitie csv file path
-    failDataPath: /home/yuanh/rag-cache/data/err/
+  - path: ./csv/dep_entities.csv # change to your entitie csv file path
+    failDataPath: ./err/
     batchSize: 4096
     inOrder: false
     type: csv
@@ -49,8 +49,8 @@ files:
                 index: 1
 
   # 导入关系（边）
-  - path: /home/yuanh/rag-cache/data/csv/dep_relationships.csv # change to your relationship csv file path
-    failDataPath: /home/yuanh/rag-cache/data/err/
+  - path: ./csv/dep_relationships.csv # change to your relationship csv file path
+    failDataPath: ./err/
     batchSize: 4096
     inOrder: false
     type: csv

@@ -4,8 +4,8 @@ import os
 
 from llama_index.core import Document, VectorStoreIndex
 
-from data.multihop_info import get_multihop_docs
-from data.rgb_info import get_rgb_docs, get_rgbintegration_docs
+from data.multihop import get_multihop_info
+from data.rgb import get_rgb_info
 from database.milvus import MilvusDB
 from database.neo4jdb import Neo4jVectorDB
 from utils.llm_env import EmbeddingEnv, OllamaEnv
@@ -86,17 +86,11 @@ if __name__ == "__main__":
     dataset = args.dataset
 
     if args.dataset == "rgb":
-        rgb_data_path = os.path.join(home_dir, "rag-cache/data/rgb/en.json")
-        docs = get_rgb_docs(data_file=rgb_data_path)
+        docs = get_rgb_info("en")["texts"]
     elif args.dataset == "rgbintegration":
-        docs = get_rgbintegration_docs(
-            data_file="/home/chency/NeutronRAG/external_corpus/simplequestion_rag/RGB/data/en_int.json"
-        )
+        docs = get_rgb_info("en_int")["texts"]
     elif args.dataset == "multihop":
-        data_file = os.path.join(
-            home_dir, "rag-cache/data/multihop/dataset/corpus.json"
-        )
-        docs = get_multihop_docs(data_file=data_file)
+        docs = get_multihop_info()["texts"]
     else:
         raise NotImplementedError
 

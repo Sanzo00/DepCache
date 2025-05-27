@@ -11,7 +11,6 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 from filelock import FileLock
-from llama_index.core.utils import print_text
 from radix_cache import RadixCache, TreeNode
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
@@ -22,6 +21,7 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 )
 
 from depattn.dep_prompt import DepPrompt
+from utils.base import print_text
 
 random.seed(2000)
 from third_party.sglang.python.sglang.srt.configs.model_config import ModelConfig

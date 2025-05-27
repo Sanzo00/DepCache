@@ -5,9 +5,7 @@ from llama_index.core.prompts.base import PromptTemplate
 from llama_index.core.prompts.prompt_type import PromptType
 
 # from litellm import completion
-from llama_index.core.utils import print_text
-
-from utils.base import extract_json_str
+from utils.base import extract_json_str, print_text
 
 # import re
 from utils.timer import Timer

@@ -1,7 +1,6 @@
 import numpy as np
-from llama_index.core.utils import print_text
 
-from utils.base import file_exist, parse_num, parse_str
+from utils.base import file_exist, parse_num, parse_str, print_text
 
 
 def parse_log(log_file):

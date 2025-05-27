@@ -3,8 +3,8 @@ import datetime
 
 from tqdm import tqdm
 
-from data.multihop_info import get_multihop_questions_answer, multihop_checkanswer
-from data.rgb_info import get_rgb_questions_answer
+from data.multihop import get_multihop_questions_answer, multihop_checkanswer
+from data.rgb import get_rgb_questions_answer
 
 # from database.milvus import MilvusDB
 from database.nebulagraph import NebulaDB
