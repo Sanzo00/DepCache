@@ -7,5 +7,6 @@ from .base import (
     get_accuracy,
     get_accuracy_rougel,
     read_json,
+    read_jsonl,
     save_to_json,
 )

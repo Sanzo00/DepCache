@@ -22,7 +22,8 @@ logs/
 nebula.log
 milvus.log
 nohup.out
-*bak
+*bak*
+**/*bak*/**
 test/
 *.lock
 **/log*/
