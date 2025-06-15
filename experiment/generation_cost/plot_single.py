@@ -149,7 +149,7 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    labels = ["NoRAG", "GraphRAG"]
+    labels = ["NoRAG", "VectorRAG","GraphRAG"]
     xticks = ["RGB", "DragonBall", "MultiHop"]
     # xticks = ["RGB", "MultiHop", "DragonBall"]
     #   xlabels = ['(a)', '(b)']
@@ -165,11 +165,20 @@ if __name__ == "__main__":
     # ]
 
     # 5 entities 30 limits
+    # Y = [  # llama3-8B
+    #     # (rgb, dragonball, multiho)
+    #     [0.03, 0.03, 0.03],  # norag
+    #     [0.36, 0.39, 0.20],  # graphrag
+    # ]
+
+    # 5 entities 30 limits  5 top
     Y = [  # llama3-8B
-        # (rgb, dragonball, multiho)
-        [0.03, 0.03, 0.03],  # norag
-        [0.36, 0.39, 0.20],  # graphrag
+        # (rgb, dragonball, multihop)
+        [0.03, 0.03, 0.04],  # norag
+        [0.22, 0.46, 0.45],  # vectorrag
+        [0.38, 0.42, 0.23],  # graphrag
     ]
+
 
     ylim = (0, 0.5)
 
@@ -197,13 +206,22 @@ if __name__ == "__main__":
     # ]
 
     # 5 entities 30 limits
-    Y = [  # qwen-34B
-        # (rgb, dragonball, multiho)
-        [0.06, 0.06, 0.07],  # norag
-        [1.03, 1.06, 0.55],  # graphrag
+    # Y = [  # qwen-34B
+    #     # (rgb, dragonball, multiho)
+    #     [0.06, 0.06, 0.07],  # norag
+    #     [1.03, 1.06, 0.55],  # graphrag
+    # ]
+
+    # 5 entities 30 limits  5 top
+    Y = [  # llama3-8B
+        # (rgb, dragonball, multihop)
+        [0.12, 0.12, 0.12],  # norag
+        [0.58, 1.61, 1.54],  # vectorrag
+        [1.60, 1.65, 0.87],  # graphrag
     ]
 
-    ylim = (0, 1.2)
+
+    ylim = (0, 1.8)
     yticks = np.round(np.linspace(*ylim, num=5), 1)
 
     generate_cost(

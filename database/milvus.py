@@ -10,6 +10,7 @@ from llama_index.core.retrievers import (  # KnowledgeGraphRAGRetriever,
     VectorIndexRetriever,
 )
 from llama_index.core.schema import NodeWithScore, QueryBundle
+from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.vector_stores.milvus import MilvusVectorStore
 from pymilvus import (  # utility,; FieldSchema,; CollectionSchema,; MilvusClient,; Connections,
     Collection,
@@ -118,6 +119,11 @@ class MilvusDB:
         self.index = None
         self.retriever = None
 
+        self.embed_model = HuggingFaceEmbedding(
+            model_name="BAAI/bge-large-en-v1.5",
+            embed_batch_size=20,
+            device="cuda:2")
+
         connections.connect("default", host="localhost", port=server_port)
 
         if store:
@@ -140,7 +146,9 @@ class MilvusDB:
 
     def get_vector_index(self):
         if not self.index:
-            self.index = VectorStoreIndex.from_vector_store(vector_store=self.store)
+            self.index = VectorStoreIndex.from_vector_store(
+                vector_store=self.store, embed_model=self.embed_model
+            )
         return self.index
 
     # def show_all_collections(self):
