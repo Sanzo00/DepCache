@@ -15,7 +15,7 @@ def get_dragonball_info(language=None, query_type=None):
     assert file_exist(corpus_path), f"{corpus_path} not exist!"
 
     # query_type {'Factual Question', 'Multi-hop Reasoning Question', 'Summary Question','Summarization Question',
-    #             'Irrelevant Unsolvable Question', 'Multi-document Information Integration Question', 
+    #             'Irrelevant Unsolvable Question', 'Multi-document Information Integration Question',
     #             'Multi-document Comparison Question', 'Multi-document Time Sequence Question'}
 
     questions = []
@@ -23,7 +23,7 @@ def get_dragonball_info(language=None, query_type=None):
     question_types = []
     languages = []
     domains = []
-    texts = [] 
+    texts = []
 
     data = read_jsonl(data_path)
     corpus = read_jsonl(corpus_path)
@@ -64,7 +64,7 @@ def get_dragonball_info(language=None, query_type=None):
         if language is not None and language != chunk["language"]:
             continue
         texts.append(chunk["content"])
-        
+
     data_info = {
         # "contexts": contexts,
         "questions": questions,

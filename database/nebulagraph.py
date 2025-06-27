@@ -487,7 +487,7 @@ class NebulaDB:
         from utils import file_exist, read_json, save_to_json
 
         base_dir = os.path.expanduser("~")
-        triplet_dir = os.path.join(base_dir, "DepCache/data/triplets")
+        triplet_dir = os.path.join(base_dir, "DepCache/database/triplets")
         entities_file = os.path.join(triplet_dir, f"{self.space_name}_entities.json")
 
         if file_exist(entities_file):
