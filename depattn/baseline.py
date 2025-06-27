@@ -24,9 +24,11 @@ from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import (
     checkanswer,
+    checkanswer_rougel,
     create_dir,
     file_exist,
     get_accuracy,
+    get_accuracy_rougel,
     get_date_now,
     read_json,
     save_to_json,
@@ -373,6 +375,9 @@ if __name__ == "__main__":
     # data_file = f"./cache/multihop_ent10_pruning30.json"
 
     data_file = args.input_file
+    if "dragonball" in data_file.lower():
+        checkanswer = checkanswer_rougel
+        get_accuracy = get_accuracy_rougel
 
     file_name = data_file.split("/")[-1]
     log_file = (
@@ -382,7 +387,6 @@ if __name__ == "__main__":
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
 
-    data = data[: args.num]
     print(f"load from {data_file}")
     num = min(args.num, len(data)) if args.num > 0 else len(data)
     graphrag(

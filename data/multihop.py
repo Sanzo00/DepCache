@@ -3,11 +3,11 @@ import os
 from typing import Dict, List
 
 from data.paths import MULTIHOP_DATAPATH
-from utils.base import file_exist, print_text
+from utils.base import file_exist
 
 
 def get_multihop_info(q_type=None) -> Dict:
-    data_file = os.path.join(MULTIHOP_DATAPATH, "dataset/process.json")
+    data_file = os.path.join(MULTIHOP_DATAPATH, "dataset/MultiHopRAG.json")
     assert file_exist(data_file), f"{data_file} not exist!"
 
     # dict_keys(['query', 'answer', 'question_type', 'evidence_list', 'id'])
@@ -15,8 +15,10 @@ def get_multihop_info(q_type=None) -> Dict:
     questions = []
     answers = []
     with open(data_file, "r", encoding="utf-8") as f:
-        for line in f:
-            data = json.loads(line)
+        data_list = json.load(f)
+
+        for data in data_list:
+            # data = json.loads(line)
             if q_type and data["question_type"] != q_type:
                 continue
             questions.append(data["query"])

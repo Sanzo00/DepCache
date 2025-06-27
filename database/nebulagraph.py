@@ -486,16 +486,16 @@ class NebulaDB:
     def get_all_entities(self):
         from utils import file_exist, read_json, save_to_json
 
-        entities_file = (
-            f"/home/yuanh/rag-cache/data/triplets/{self.space_name}_entities.json"
-        )
+        base_dir = os.path.expanduser("~")
+        triplet_dir = os.path.join(base_dir, "DepCache/database/triplets")
+        entities_file = os.path.join(triplet_dir, f"{self.space_name}_entities.json")
 
         if file_exist(entities_file):
             print(f"load entities from {entities_file}")
             entities = read_json(entities_file)
         else:
-            triplets_file = (
-                f"/home/yuanh/rag-cache/data/triplets/{self.space_name}_triplets.json"
+            triplets_file = os.path.join(
+                triplet_dir, f"{self.space_name}_triplets.json"
             )
 
             if file_exist(triplets_file):

@@ -3,6 +3,7 @@ import argparse
 
 from tqdm import tqdm
 
+from data.dragonball import get_dragonball_info
 from data.multihop import get_multihop_info
 from data.rgb import get_rgb_info
 from data.tqa import get_tqa_info
@@ -83,6 +84,7 @@ def retrieve(
 
 
 def graphrag(
+    query_type,
     dataset="rgb",
     db=None,
     ent_num=10,
@@ -102,9 +104,9 @@ def graphrag(
     # else:
     #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
 
-    log_file = f"./cache/{dataset}_refine_ent{ent_num}_pruning{pruning}.json"
+    log_file = f"./log/{dataset}_{query_type}_refine_ent{ent_num}_pruning{pruning}.json"
 
-    log_file += f"{start}-{end}"
+    # log_file += f"{start}-{end}"
 
     # if shuffle:
     #     log_file += '_shuffle'
@@ -121,7 +123,7 @@ def graphrag(
     print(f"already process {len(proccessed_question)} question")
 
     if dataset == "rgb":
-        rgb_info = get_rgb_info()
+        rgb_info = get_rgb_info(file=query_type)
         questions, answers = rgb_info["questions"], rgb_info["answers"]
     elif dataset == "tqa":
         tqa_info = get_tqa_info()
@@ -130,8 +132,11 @@ def graphrag(
     #     from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
     #     questions, answers, _ = get_tqa_2wiki_train_instances()
     elif dataset == "multihop":
-        multihop_info = get_multihop_info(q_type="inference_query")
+        multihop_info = get_multihop_info(q_type=query_type)
         questions, answers = multihop_info["questions"], multihop_info["answers"]
+    elif dataset == "dragonball":
+        dronball_info = get_dragonball_info(language="en", query_type=query_type)
+        questions, answers = dronball_info["questions"], dronball_info["answers"]
     else:
         raise NotImplementedError(f"dataset {dataset}")
 
@@ -231,6 +236,7 @@ if __name__ == "__main__":
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--end", type=int, default=-1)
     parser.add_argument("--device", type=int, default=0)
+    parser.add_argument("--query_type", type=str, required=True)
     args = parser.parse_args()
 
     if args.end == -1:
@@ -261,4 +267,5 @@ if __name__ == "__main__":
         start=args.start,
         end=args.end,
         device=device,
+        query_type=args.query_type,
     )

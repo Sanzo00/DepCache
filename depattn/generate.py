@@ -29,7 +29,7 @@ from transformers.models.qwen2.modeling_qwen2 import Qwen2RotaryEmbedding
 from depattn.dep import get_dataset as get_dataset_dep
 from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
-from utils import checkanswer, get_accuracy
+from utils import checkanswer, checkanswer_rougel, get_accuracy, get_accuracy_rougel
 from utils.base import print_text
 
 # from depattn.dep_prompt import Node
@@ -238,6 +238,7 @@ class Args:
     log_file: str
     device: int
     mode: str
+    max_tokens: int
 
 
 def parse_args() -> Args:
@@ -247,7 +248,17 @@ def parse_args() -> Args:
     parser.add_argument("--device", type=int, default=0)
     parser.add_argument("--log_file", type=str, default="")
     parser.add_argument("--mode", type=str, default="block_system")
+    parser.add_argument(
+        "--max_tokens",
+        type=int,
+        default=20,
+    )
     args = parser.parse_args()
+
+    if "dragonball" in args.input_file.lower():
+        global checkanswer, get_accuracy
+        checkanswer = checkanswer_rougel
+        get_accuracy = get_accuracy_rougel
     if len(args.log_file) == 0:
         from utils.base import create_dir, get_date_now
 
@@ -262,9 +273,9 @@ def parse_args() -> Args:
         assert args.input_file[-1] != "/"
         input_file_short = args.input_file.split("/")[-1]
 
-        create_dir(f"./cache/{model_name_short}")
+        create_dir(f"./log/{model_name_short}")
 
-        args.log_file = f"./cache/{model_name_short}/{input_file_short}_{args.mode}_{get_date_now()}"
+        args.log_file = f"./log/{model_name_short}/{input_file_short[:-5]}_{args.mode}_{get_date_now()}.json"
 
         print(args.log_file)
 
@@ -275,6 +286,7 @@ def parse_args() -> Args:
         log_file=args.log_file,
         device=args.device,
         mode=args.mode,
+        max_tokens=args.max_tokens,
     )
 
 
@@ -377,7 +389,7 @@ def main():
         repetition_penalty=1.0,
         num_beams=1,
         eos_token_id=tokenizer.eos_token_id,
-        max_new_tokens=20,
+        max_new_tokens=args.max_tokens,
         stop_strings=[
             "<|im_end|>",
             "<|eot_id|>",
@@ -434,8 +446,14 @@ def main():
 
         save_to_json(args.log_file, log_item)
 
-    accuracy = get_accuracy(all_labels)
-    print("overall accuracy", accuracy)
+    log_item.append(
+        {
+            "accuracy": get_accuracy(all_labels),
+            "max_tokens": args.max_tokens,
+        }
+    )
+    print_text(f"{log_item[-1]}\n", color="yellow")
+    save_to_json(file_path=args.log_file, data=log_item)
 
 
 if __name__ == "__main__":
