@@ -26,8 +26,13 @@ def get_rgb_info(file="en"):
     with open(data_file, "r") as f:
         for line in f:
             instance = json.loads(line)
-            texts += concat_strings_in_list(instance["positive"])
-            texts += concat_strings_in_list(instance["negative"])
+            if file == "en_fact":
+                pos_text = " ".join(concat_strings_in_list(instance["positive"]))
+                neg_text = " ".join(concat_strings_in_list(instance["negative"]))
+                texts.append(pos_text + "\n" + neg_text)
+            else:
+                texts += concat_strings_in_list(instance["positive"])
+                texts += concat_strings_in_list(instance["negative"])
             questions.append(instance["query"])
             answers.append(instance["answer"])
 

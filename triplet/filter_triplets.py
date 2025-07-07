@@ -56,7 +56,10 @@ if __name__ == "__main__":
     all_triplets = []
     for k, v in triplet_list.items():
         for doc_triplet in v:
-            all_triplets.extend(doc_triplet)
+            if isinstance(doc_triplet[0], list):
+                all_triplets.extend(doc_triplet)
+            else:
+                all_triplets.append(doc_triplet)
 
     print("all triplets", len(all_triplets))
 

@@ -742,6 +742,11 @@ class LLMEnv:
     def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
         return self.llm.complete(prompt, verbose=verbose, return_info=return_info)
 
+    def hello_world(self):
+        response = self.complete("who are you?")
+        print_text("Q: who are you?\n", color="red")
+        print_text(f"A: {response}\n", color="green")
+
     def complete_depattn(
         self,
         prompt: str,

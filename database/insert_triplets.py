@@ -89,7 +89,10 @@ if __name__ == "__main__":
         "--db", type=str, default=None, help="database name, e.g. test."
     )
     parser.add_argument("--reuse", action="store_true", help="reuse database")
-    parser.add_argument("--data", type=str, required=True, help="dataset name.")
+    # parser.add_argument("--data", type=str, required=True, help="dataset name.")
+    parser.add_argument(
+        "--input", type=str, required=True, help="input triplet json file."
+    )
     parser.add_argument(
         "--proc",
         type=int,
@@ -99,12 +102,13 @@ if __name__ == "__main__":
     )
 
     args = parser.parse_args()
-    if not args.db:
-        args.db = args.data
+    # if not args.db:
+    #     args.db = args.data
 
     print(args)
 
-    filename = f"../triplet/triplets/{args.data}_triplets.json"
+    # filename = f"../triplet/triplets/{args.data}_triplets.json"
+    filename = args.input
     loaded_triplets = read_json(filename)
     loaded_triplets = [(str(x), str(y), str(z)) for x, y, z in loaded_triplets]
     loaded_triplets = list(set(loaded_triplets))
