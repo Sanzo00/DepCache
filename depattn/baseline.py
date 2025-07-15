@@ -245,7 +245,7 @@ def graphrag(
         print_text(f"question_{i}: {question}\n", color="blue")
         print_text(f"response_{i}: {generate}\n", color="green")
         print_text(f"answer_{i}: {answer}\n", color="green")
-        # print_text(f"label_{i}: {label}\n", color="red")
+        print_text(f"label_{i}: {label}\n", color="red")
         print_text(f"accuracy_{i}: {accuracy}\n", color="green")
         print_text(f"generate_time_{i}: {generate_time}\n", color="yellow")
         print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="yellow")
@@ -351,7 +351,7 @@ if __name__ == "__main__":
             max_tokens=args.max_tokens,
             tp_size=len(args.device),
             memory_utilization=0.85,
-            enable_prefix_caching=False,
+            enable_prefix_caching=True,
             temperature=0,
         )
     elif args.backend == "huggingface":

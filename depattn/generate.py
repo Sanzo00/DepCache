@@ -357,9 +357,12 @@ def load_llm(model_name):
             device=model.device, dtype=torch.float32
         )
     elif "mistral" in model_name.lower():
-        emb = MistralRotaryEmbedding(config=config).to(
-            device=model.device, dtype=torch.float32
-        )
+        emb = MistralRotaryEmbedding(
+            dim=config.hidden_size // config.num_attention_heads,
+            max_position_embeddings=config.max_position_embeddings,
+            base=config.rope_theta,
+        ).to(device=model.device, dtype=torch.float32)
+
     elif "qwen" in model_name.lower():
         emb = Qwen2RotaryEmbedding(config=config).to(
             device=model.device, dtype=torch.float32
