@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import torch
 from filelock import FileLock
-from radix_cache import RadixCache, TreeNode
+from radix_cache import RadixCache, RadixCacheWithRid, TreeNode
 from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
@@ -75,7 +75,7 @@ from utils.prompt import (
 # torch.cuda.set_device(2)
 
 home_dir = os.path.expanduser("~")
-project_dir = f"{home_dir}/rag-cache"
+project_dir = f"{home_dir}/DepCache"
 
 
 data_path = {
@@ -91,13 +91,13 @@ data_path = {
     "multihop_llama3_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_llama3.json",
     "multihop_mistral_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_mistral.json",
     "multihop_qwen_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_qwen.json",
-    "rgb_path300_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num200.json",
-    "rgb_path300_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num50.json",
-    "rgb_path200_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path200_num50.json",
-    "rgb_path250_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num500.json",
-    "rgb_path300_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num500.json",
-    "rgb_path300_num1000": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num1000.json",
-    "rgb_path250_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num200.json",
+    "rgb_path300_num200": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num200.json",
+    "rgb_path300_num50": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num50.json",
+    "rgb_path200_num50": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path200_num50.json",
+    "rgb_path250_num500": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path250_num500.json",
+    "rgb_path300_num500": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num500.json",
+    "rgb_path300_num1000": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num1000.json",
+    "rgb_path250_num200": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path250_num200.json",
 }
 
 
@@ -193,6 +193,19 @@ def parse_args():
         type=float,
         default=10.0,
         help="Average number of requests per second",
+    )
+    parser.add_argument(
+        "--scheduler-policy",
+        type=str,
+        default="fcfs",
+        choices=["fcfs", "lpm", "lsp"],
+        help="Scheduling policy: 'fcfs' (First Come First Serve), 'lpm' (Longest Prefix Match), 'lsp' (Longest Shared Prefix)",
+    )
+    parser.add_argument(
+        "--scheduler-size",
+        type=int,
+        default=32,
+        help="scheduler window size",
     )
     parser.add_argument(
         "--model",
@@ -429,6 +442,8 @@ class CacheDemo:
         self.window_size = args.window_size
         self.hist_weight = args.hist_weight
         self.future_weight = args.future_weight
+        self.scheduler_policy = args.scheduler_policy
+        self.scheduler_size = args.scheduler_size
 
         TreeNode.set_cache_policy(self.cache_policy)
         TreeNode.update_hist_future_weight(self.hist_weight, self.future_weight)
@@ -593,71 +608,6 @@ class CacheDemo:
                 if idx >= len(self.dataset):
                     break
 
-        # intensity_func = lambda t: 1.0 + 0.5 * np.sin(t)  # 非齐次Poisson默认强度函数
-        # hawkes_mu = 0.5  # Hawkes基础强度
-        # hawkes_alpha = 0.8  # Hawkes激励参数
-        # hawkes_beta = 1.0  # Hawkes衰减参数
-        # event_times = []  # 用于Hawkes过程记录历史事件时间
-
-        # async def request_loop():
-        #     idx = 0
-        #     current_time = 0
-
-        #     while idx < len(self.dataset):
-        #         if self.distribution == "poisson":
-        #             # 齐次Poisson过程
-        #             sleep_time = random.expovariate(self.req_rate)
-        #             await asyncio.sleep(sleep_time)
-        #             self.ready_queue.append(self.dataset[idx])
-
-        #         elif self.distribution == "nopoisson":
-        #             # 非齐次Poisson过程
-        #             # 使用拒绝采样生成下一个事件时间
-        #             while True:
-        #                 u = random.uniform(0, 1)
-        #                 sleep_time = random.expovariate(
-        #                     self.req_rate
-        #                 )  # 使用req_rate作为上界
-        #                 current_time += sleep_time
-        #                 lambda_t = intensity_func(current_time)
-        #                 if lambda_t > self.req_rate:
-        #                     raise ValueError("Intensity function exceeds maximum rate")
-        #                 if u <= lambda_t / self.req_rate:
-        #                     break
-        #             await asyncio.sleep(sleep_time)
-        #             self.ready_queue.append(self.dataset[idx])
-
-        #         elif self.distribution == "hawkes":
-        #             # Hawkes过程
-        #             while True:
-        #                 # 计算当前条件强度
-        #                 lambda_t = hawkes_mu
-        #                 for t_i in event_times:
-        #                     lambda_t += hawkes_alpha * np.exp(
-        #                         -hawkes_beta * (current_time - t_i)
-        #                     )
-
-        #                 # 生成下一个候选时间
-        #                 sleep_time = random.expovariate(lambda_t)
-        #                 current_time += sleep_time
-
-        #                 # 接受/拒绝
-        #                 u = random.uniform(0, 1)
-        #                 new_lambda = hawkes_mu
-        #                 for t_i in event_times:
-        #                     new_lambda += hawkes_alpha * np.exp(
-        #                         -hawkes_beta * (current_time - t_i)
-        #                     )
-
-        #                 if u <= new_lambda / lambda_t:
-        #                     event_times.append(current_time)
-        #                     break
-
-        #             await asyncio.sleep(sleep_time)
-        #             self.ready_queue.append(self.dataset[idx])
-
-        #         idx += 1
-
         # Create and run the event loop for asynchronous requests
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
@@ -700,6 +650,124 @@ class CacheDemo:
         req_x.cache_unhit_offset += (
             req_x.cache_hit_num  # the unhit input_ids is place after the hit kv cache
         )
+
+    def compute_prefix_len(self, req):
+
+        system_subgraph_input_ids = self.get_system_context_input_ids(req)
+
+        prefix_len = 0
+        for input_ids in system_subgraph_input_ids:
+
+            prefix_indices, _ = self.tree_cache.match_prefix(input_ids)
+
+            prefix_len += len(prefix_indices)
+
+        return prefix_len
+
+    def show_first_reqs(self, reqs, num=5, info=""):
+        print("all req num:", len(reqs), info)
+        for req in reqs[:num]:
+            # print(type(req), req.rid)
+            # print(req)
+            print(req.rid, self.compute_prefix_len(req))
+
+    def longest_prefix_match(self, reqs):
+
+        pre_reqs = reqs[: self.scheduler_size]
+        last_reqs = reqs[self.scheduler_size :]
+
+        self.show_first_reqs(reqs, info="(reqs) before sort by longest prefix match")
+        self.show_first_reqs(
+            pre_reqs, info="(pre_reqs) before sort by longest prefix match"
+        )
+
+        pre_reqs.sort(key=lambda r: (-self.compute_prefix_len(r)))
+        reqs = pre_reqs + last_reqs
+        self.show_first_reqs(reqs, info="(reqs) after sort by longest prefix match")
+        self.show_first_reqs(
+            pre_reqs, info="(pre_reqs) after sort by longest prefix match"
+        )
+
+        # for req in reqs[:5]:
+        #     print(req.rid, self.compute_prefix_len(req))
+
+        return reqs
+
+    def longest_shared_prefix(self, reqs):
+        pre_reqs = reqs[: self.scheduler_size]
+        last_reqs = reqs[self.scheduler_size :]
+
+        self.show_first_reqs(reqs, info="before longest_shared_prefix")
+
+        tree_cache = RadixCacheWithRid(page_size=1)
+
+        # 1. insert req.prefix into cache
+        all_prefix_len = 0
+        for req in pre_reqs:
+            system_subgraph_input_ids = self.get_system_context_input_ids(req)
+            for input_ids in system_subgraph_input_ids[1:]:
+                prefix_ids, _ = self.tree_cache.match_prefix(input_ids)
+                all_prefix_len += len(prefix_ids)
+                if len(prefix_ids) <= 10:
+                    continue
+                tree_cache.insert(req, prefix_ids.tolist(), prefix_ids)
+
+                # print(f"match input_ids, {input_ids=}")
+                check_prefix_ids, _ = tree_cache.match_prefix(prefix_ids.tolist())
+                # print(f"{check_prefix_ids=}, {prefix_ids=}")
+                assert len(check_prefix_ids) == len(prefix_ids)
+
+        print("all_prefix_len:", all_prefix_len)
+        if all_prefix_len == 0:
+            return reqs
+
+        # 2. traverse the cache_tree to get longest_shard reqs
+
+        shared_batches = tree_cache.find_largest_shared_prefixes(
+            tree_cache.root_node, []
+        )
+
+        print(f"{len(shared_batches)=}")
+        if len(shared_batches) == 0:
+            return reqs
+
+        print("before sort")
+        for x in shared_batches[:5]:
+            print(x[0], [y.rid for y in x[1][:5]])
+        shared_batches.sort(key=lambda x: (-x[0], -len(x[1])))  # 优先长前缀，其次请求多
+        print("after sort")
+        for x in shared_batches[:5]:
+            print(x[0], [y.rid for y in x[1][:5]])
+
+        print(f"{len(shared_batches)=}")
+
+        if all_prefix_len > 0 and not shared_batches:
+            print("traver tree_cache is fucked!")
+            assert False
+
+        if shared_batches:
+            req_st = set()
+            new_reqs = []
+            for batch in shared_batches:
+                for req in batch[1]:
+                    if req in req_st:
+                        continue
+                    req_st.add(req)
+                    new_reqs.append(req)
+
+            not_match_reqs = [x for x in pre_reqs if x not in req_st]
+            new_reqs += not_match_reqs
+            new_reqs += last_reqs
+        else:
+            new_reqs = reqs
+
+        assert len(new_reqs) == len(reqs)
+
+        self.show_first_reqs(new_reqs, info="after longest_shared_prefix")
+        return new_reqs
+
+    def test_longest_prefix_shared(self):
+        req = Req
 
     def process_reqs(self, reqs):
 
@@ -762,6 +830,15 @@ class CacheDemo:
             reqs = self.ready_queue.get_all()
             if len(reqs) == 0:
                 continue
+
+            print("request_handler len(reqs)", len(reqs))
+            # for req in reqs:
+            #     print(type(req))
+
+            if self.scheduler_policy == "lpm":
+                reqs = self.longest_prefix_match(reqs)
+            elif self.scheduler_policy == "lsp":
+                reqs = self.longest_shared_prefix(reqs)
 
             run_reqs, last_reqs = self.process_reqs(reqs)
             self.ready_queue.prepend(last_reqs)
@@ -839,14 +916,14 @@ class CacheDemo:
         print(f"Dataset: {self.dataset_name}")
         print(f"Time: {get_date_now()}")
         print(
-            f"req_num:{self.req_num}, req_dist: {self.req_dist}, distribution: {self.distribution}, req_rate: {self.req_rate}, zipf_alpha: {self.zipf_alpha}, window_size: {self.window_size}"
+            f"req_num:{self.req_num}, req_dist: {self.req_dist}, distribution: {self.distribution}, scheduler_policy: {self.scheduler_policy}, scheduler_size: {self.scheduler_size}, req_rate: {self.req_rate}, zipf_alpha: {self.zipf_alpha}, window_size: {self.window_size}"
         )
         print(
             f"temp_window: {self.temp_window}, temp_ratio: {self.temp_ratio}, hist_weight: {self.hist_weight}, future_weight: {self.future_weight}"
         )
 
         print(f"avg req_queue: {np.mean(self.performance_metrics['req_queue'])}")
-        print(f"av runnint reqs: {np.mean(self.performance_metrics['running_req'])}")
+        print(f"avg running reqs: {np.mean(self.performance_metrics['running_req'])}")
 
         print(f"KV memory size: {self.kv_mem_size}")
         print(f"Cache Policy: {self.cache_policy}")
@@ -867,6 +944,8 @@ class CacheDemo:
             "req_num": self.req_num,
             "req_rate": self.req_rate,
             "req_dist": self.req_dist,
+            "scheduler_policy": self.scheduler_policy,
+            "scheduler_size": self.scheduler_size,
             "distribution": self.distribution,
             "zipf_alpha": self.zipf_alpha,
             "temp_ratio": self.temp_ratio,
@@ -884,7 +963,7 @@ class CacheDemo:
     def log_metrics_to_file(self, log_file):
         avg_cache_hit_rate = np.mean(self.performance_metrics["cache_hit_rate"])
 
-        log_entry = f"{self.req_dist}, {self.distribution}, {self.cache_policy}, {avg_cache_hit_rate:.4f}, {self.req_num} reqs, {self.req_rate} req/s,  {self.kv_mem_size}G, window_size: {self.window_size}, bs {self.batch_size}, avg_queue {np.round(np.mean(self.performance_metrics['req_queue']), 2)}, avg_runing {np.round(np.mean(self.performance_metrics['running_req']), 1)}\n"
+        log_entry = f"{self.req_dist}, {self.distribution}, {self.cache_policy}, {self.scheduler_policy}, {self.scheduler_size}, {avg_cache_hit_rate:.4f}, {self.req_num} reqs, {self.req_rate} req/s,  {self.kv_mem_size}G, window_size: {self.window_size}, bs {self.batch_size}, avg_queue {np.round(np.mean(self.performance_metrics['req_queue']), 2)}, avg_runing {np.round(np.mean(self.performance_metrics['running_req']), 1)}\n"
 
         # Append to log file
         with self.loglock:
@@ -898,60 +977,63 @@ if __name__ == "__main__":
     args = parse_args()
     print(args)
 
+    CacheDemo(args).run()
+
     # ["rgb_llama3", "multihop_llama3", "rgb_path250_num200", "multihop_llama3_sim"]
-    datasets = ["rgb_path300_num500"]
-    device = 2
-    kv_mem_sizes = [16]  # [2,4,8,16]
-    rates = [8]
-    cache_policys = [
-        "lru",
-        "lru_future",
-        "lfu",
-        "lfu_future",
-        "pgdsf",
-        "pgdsf_future",
-    ]
-    ent = -1
-    batch_size = 8
-    window_sizes = [16]
-    req_dists = ["uniform"]  # ['uniform', 'zipf', 'temporal']
-    # req_nums=[300, 400, 500]
-    req_nums = [1000]  # [500, 1000]
-    zipf_alpha = 1.2
-    temp_ratio = 0.6
-    temp_windows = [50]  # [50, 100, 200]
-    hist_weight = 0.2
-    future_weight = 0.8
+    # datasets = ["rgb_path300_num500"]
+    # device = 2
+    # kv_mem_sizes = [16]  # [2,4,8,16]
+    # rates = [8]
+    # cache_policys = [
+    #     "lru",
+    #     "lru_future",
+    #     "lfu",
+    #     "lfu_future",
+    #     "pgdsf",
+    #     "pgdsf_future",
+    # ]
+    # ent = -1
+    # batch_size = 8
+    # window_sizes = [16]
+    # req_dists = ["uniform"]  # ['uniform', 'zipf', 'temporal']
+    # # req_nums=[300, 400, 500]
+    # req_nums = [1000]  # [500, 1000]
+    # zipf_alpha = 1.2
+    # temp_ratio = 0.6
+    # temp_windows = [50]  # [50, 100, 200]
+    # hist_weight = 0.2
+    # future_weight = 0.8
 
-    distributions = ["poisson", "hawkes", "nopoisson"]
-    for dataset in datasets:
-        for kv_mem_size in kv_mem_sizes:
-            for rate in rates:
-                for req_num in req_nums:
-                    for req_dist in req_dists:
-                        for cache_policy in cache_policys:
-                            for ws in window_sizes:
-                                for temp_w in temp_windows:
-                                    for distribution in distributions:
-                                        args.log_file = (
-                                            f"./log/{dataset}_mem{kv_mem_size}.log"
-                                        )
+    # distributions = ["poisson"]
+    # # distributions = ["poisson", "hawkes", "nopoisson"]
+    # for dataset in datasets:
+    #     for kv_mem_size in kv_mem_sizes:
+    #         for rate in rates:
+    #             for req_num in req_nums:
+    #                 for req_dist in req_dists:
+    #                     for cache_policy in cache_policys:
+    #                         for ws in window_sizes:
+    #                             for temp_w in temp_windows:
+    #                                 for distribution in distributions:
+    #                                     args.log_file = (
+    #                                         f"./log/{dataset}_mem{kv_mem_size}.log"
+    #                                     )
 
-                                        args.output_file = (
-                                            f"./log/{dataset}_mem{kv_mem_size}.log"
-                                        )
-                                        args.cache_policy = cache_policy
-                                        args.kv_mem_size = kv_mem_size
-                                        args.req_num = req_num
-                                        args.req_rate = rate
-                                        args.dataset = dataset
-                                        args.req_dist = req_dist
-                                        args.hist_weight = hist_weight
-                                        args.future_weight = future_weight
-                                        args.window_size = ws
-                                        args.temp_window = temp_w
-                                        args.temp_ratio = temp_ratio
-                                        args.batch_size = batch_size
-                                        args.distribution = distribution
+    #                                     args.output_file = (
+    #                                         f"./log/{dataset}_mem{kv_mem_size}.log"
+    #                                     )
+    #                                     args.cache_policy = cache_policy
+    #                                     args.kv_mem_size = kv_mem_size
+    #                                     args.req_num = req_num
+    #                                     args.req_rate = rate
+    #                                     args.dataset = dataset
+    #                                     args.req_dist = req_dist
+    #                                     args.hist_weight = hist_weight
+    #                                     args.future_weight = future_weight
+    #                                     args.window_size = ws
+    #                                     args.temp_window = temp_w
+    #                                     args.temp_ratio = temp_ratio
+    #                                     args.batch_size = batch_size
+    #                                     args.distribution = distribution
 
-                                        CacheDemo(args).run()
+    #                                     CacheDemo(args).run()
