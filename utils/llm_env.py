@@ -34,7 +34,7 @@ EMBEDD_DIMS = {
 
 
 class EmbeddingEnv:
-
+    # "/home/hdd/model/bge-large-en-v1.5"
     def __init__(
         self, embed_name="BAAI/bge-large-en-v1.5", embed_batch_size=20, device="cuda:0"
     ):
@@ -434,8 +434,11 @@ class VllmEnv(BaseLLMEnv):
             tensor_parallel_size=tensor_parallel_size,
             gpu_memory_utilization=memory_utilization,
             enable_prefix_caching=enable_prefix_caching,
+            # disable_custom_all_reduce=True,
+            # enforce_eager=True,
             # tokenizer_mode="auto",
         )
+        # print(self.llm)
         self.tokenizer = AutoTokenizer.from_pretrained(model)
 
     def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
@@ -506,6 +509,7 @@ class HuggingfaceEnv(BaseLLMEnv):
                 torch_dtype=torch.bfloat16,
                 # device_map=f"cuda:{device}",
                 attn_implementation="sdpa",
+                # attn_implementation="flash_attention_2",
             )
             .cuda()
             .eval()
@@ -526,7 +530,7 @@ class HuggingfaceEnv(BaseLLMEnv):
 
         generation_config = GenerationConfig(
             do_sample=False,
-            # temperature=self.temperature,
+            temperature=self.temperature,
             repetition_penalty=1.0,
             num_beams=1,
             eos_token_id=self.tokenizer.eos_token_id,
@@ -631,6 +635,7 @@ class SGLangEnv(BaseLLMEnv):
         system: str,
         context: list,
         query: str,
+        verbose=False,
         return_info: bool = False,
     ):
 
