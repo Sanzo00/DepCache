@@ -104,7 +104,7 @@ def graphrag(
     # else:
     #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
 
-    log_file = f"./log/{dataset}_{query_type}_refine_ent{ent_num}_pruning{pruning}.json"
+    log_file = f"./log/{dataset}_{query_type}_ent{ent_num}_pruning{pruning}.json"
 
     # log_file += f"{start}-{end}"
 
@@ -162,11 +162,12 @@ def graphrag(
     answers = answers[start:end]
 
     entities_db: EntitiesDB = EntitiesDB(
-        db_name=f"{dataset}_entities",
+        db_name=f"{db}_entities",
         entities=graph_db.entities,
         device=device,
         step=200,
         overwrite=False,
+        # overwrite=True,
     )
 
     prunner = Pruning(

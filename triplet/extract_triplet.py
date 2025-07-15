@@ -147,7 +147,7 @@ if __name__ == "__main__":
     # llm.hello_world()
 
     if "rgb_" in args.dataset:
-        data_info = get_rgb_info(f"{args.dataset[4:]}")
+        data_info = get_rgb_info(f"{args.dataset[4:]}", chunk_size=2048)
 
     else:
         raise ValueError(f"Unknown dataset: {args.dataset}")
@@ -161,8 +161,6 @@ if __name__ == "__main__":
     print("number of questions:", len(questions))
     print("number of answers:", len(answers))
     print("number of texts:", len(texts))
-
-    # exit(0)
 
     if args.end == -1:
         args.end = len(questions)
@@ -186,23 +184,35 @@ if __name__ == "__main__":
         )
     ):
         if q in triplet_data:
-            print(q[:10], "is alrealy processed!")
+            print(f"<Q: {q[:15]}>", "is alrealy processed!")
             continue
 
-        assert isinstance(text, str)
-        output = llm_extract(llm, context=text)
+        if isinstance(text, str):
+            text = [text]
 
-        if output is None:
-            continue
+        curr_triplets = []
 
-        triplets = [
-            [
-                phrase.capitalize() if isinstance(phrase, str) else phrase
-                for phrase in triplet
+        for t in text:
+
+            output = llm_extract(llm, context=t)
+
+            if output is None:
+                continue
+
+            triplets = [
+                [
+                    phrase.capitalize() if isinstance(phrase, str) else phrase
+                    for phrase in triplet
+                ]
+                for triplet in output["triplets"]
             ]
-            for triplet in output["triplets"]
-        ]
+            print(f"text_len {len(t)}, extract {len(triplets)} triplets.")
 
-        print(f"doc_{i} extract {len(triplets)} triplets.")
-        triplet_data[q] = triplets
+            curr_triplets.extend(triplets)
+
+        print(f"doc_{i} extract {len(curr_triplets)} triplets.")
+        triplet_data[q] = curr_triplets
         save_to_json(log_path, triplet_data)
+
+
+# python extract_triplet.py --start 0 --end 5 --dataset rgb_en_int --backend deepseek
