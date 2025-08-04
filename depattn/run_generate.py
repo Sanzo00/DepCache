@@ -1,43 +1,33 @@
 import os
 
-# multihop input file
-multihop_llama3 = "./cache/multihop_ent10_pruning30_llama3_0-200.json"
-multihop_mistral = "./cache/multihop_ent10_pruning30_mistral_0-200.json"
-# multihop_llama3="./cache/Meta-Llama-3-8B-Instruct/multihop_ent10_pruning30_gpt.json_0-200"
-# multihop_mistral="./cache/Mistral-7B-Instruct-v0.3/multihop_ent10_pruning30_gpt.json_0-200"
+home_dir = os.path.expanduser("~")
+project_dir = f"{home_dir}/DepCache"
 
-# rgb input file
-# rgb_llama3="./cache/Mistral-7B-Instruct-v0.3/rgb_ent10_pruning30_gpt.json_0-300"
-# rgb_mistral="./cache/Mistral-7B-Instruct-v0.3/rgb_ent10_pruning30_gpt.json_0-300"
+# dataset
+multihop_infer_llama3 = f"{project_dir}/depattn/log/multihop_inference_query_refine_ent10_pruning30_llama3.json"
+multihop_infer_mistral = f"{project_dir}/depattn/log/multihop_inference_query_refine_ent10_pruning30_mistral.json"
 
-rgb_llama3 = "./cache/rgb_ent10_pruning30_llama3_0-300.json"
-rgb_mistral = "./cache/rgb_ent10_pruning30_mistral_0-300.json"
+dragonball_summary_llama3 = f"{project_dir}/depattn/log/dragonball_Summary_Question_refine_ent10_pruning30_llama3.json"
+dragonball_summary_mistral = f"{project_dir}/depattn/log/dragonball_Summary_Question_refine_ent10_pruning30_mistral.json"
 
-multihop_infer_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/multihop_inference_query_refine_ent10_pruning30_llama3.json"
-multihop_infer_mistral = "/home/yangxb/DepCache/depattn/log_retireve/multihop_inference_query_refine_ent10_pruning30_mistral.json"
-multihop_com_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/multihop_comparison_query_refine_ent10_pruning30_llama3.json"
-multihop_com_mistral = "/home/yangxb/DepCache/depattn/log_retireve/multihop_comparison_query_refine_ent10_pruning30_mistral.json"
-multihop_null_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/multihop_null_query_refine_ent10_pruning30_llama3.json"
-multihop_null_mistral = "/home/yangxb/DepCache/depattn/log_retireve/multihop_null_query_refine_ent10_pruning30_mistral.json"
-multihop_temporal_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/multihop_temporal_query_refine_ent10_pruning30_llama3.json"
-multihop_temporal_mistral = "/home/yangxb/DepCache/depattn/log_retireve/multihop_temporal_query_refine_ent10_pruning30_mistral.json"
-dragonball_summary_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summary_Question_refine_ent10_pruning30_llama3.json"
-dragonball_summary_mistral = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summary_Question_refine_ent10_pruning30_mistral.json"
-dragonball_summarization_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summarization_Question_refine_ent10_pruning30_llama3.json"
-dragonball_summarization_mistral = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summarization_Question_refine_ent10_pruning30_mistral.json"
-rgb_en_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_refine_ent10_pruning30_llama3.json"
-rgb_en_mistral = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_refine_ent10_pruning30_mistral.json"
-rgb_int_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_int_refine_ent10_pruning30_llama3.json"
-rgb_int_mistral = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_int_refine_ent10_pruning30_mistral.json"
-rgb_fact_llama3 = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_fact_refine_ent10_pruning30_llama3.json"
-rgb_fact_mistral = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_fact_refine_ent10_pruning30_mistral.json"
+dragonball_summarization_llama3 = f"{project_dir}/depattn/log/dragonball_Summarization_Question_refine_ent10_pruning30_llama3.json"
+dragonball_summarization_mistral = f"{project_dir}/depattn/log/dragonball_Summarization_Question_refine_ent10_pruning30_mistral.json"
+
+rgb_en_llama3 = f"{project_dir}/depattn/log/rgb_en_refine_ent10_pruning30_llama3.json"
+rgb_en_mistral = f"{project_dir}/depattn/log/rgb_en_refine_ent10_pruning30_mistral.json"
+
+rgb_int_llama3 = f"{project_dir}/depattn/log/rgb_en_int_refine_ent10_pruning30_llama3.json"
+rgb_int_mistral = f"{project_dir}/depattn/log/rgb_en_int_refine_ent10_pruning30_mistral.json"
+
+rgb_fact_llama3 = f"{project_dir}/depattn/log/rgb_en_fact_refine_ent10_pruning30_llama3.json"
+rgb_fact_mistral = f"{project_dir}/depattn/log/rgb_en_fact_refine_ent10_pruning30_mistral.json"
 
 
 def run_model_generate(
     model_name,
     generate_name="dep_prompt_generate",
     mode="dep_prompt_generate_new",
-    input_files=[rgb_llama3, multihop_llama3],
+    input_files=[rgb_en_llama3],
     device="0",
     max_tokens=20,
 ):
@@ -51,23 +41,30 @@ def run_model_generate(
         os.system(command)
 
 
-model_name = "/home/yuanh/rag-cache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
+model_name = "/home/yuanh/DepCache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
 run_model_generate(
     model_name,
     "generate",
     "block_system",
     [rgb_en_llama3, rgb_int_llama3, rgb_fact_llama3],
+    "0",
+    20,
 )
 run_model_generate(
     model_name,
     "generate",
     "block_system",
-    [
-        multihop_infer_llama3,
-        multihop_com_llama3,
-        multihop_null_llama3,
-        multihop_temporal_llama3,
-    ],
+    [rgb_int_llama3],
+    "0",
+    200,
+)
+run_model_generate(
+    model_name,
+    "generate",
+    "block_system",
+    [multihop_infer_llama3],
+    "1",
+    20,
 )
 run_model_generate(
     model_name,
@@ -75,26 +72,33 @@ run_model_generate(
     "block_system",
     [dragonball_summary_llama3, dragonball_summarization_llama3],
     "0",
-    500,
+    200,
 )
 
-model_name = "/home/yuanh/rag-cache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
+model_name = "/home/yuanh/DepCache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
 run_model_generate(
     model_name,
     "generate",
     "block_system",
     [rgb_en_mistral, rgb_int_mistral, rgb_fact_mistral],
+    "0",
+    20,
 )
 run_model_generate(
     model_name,
     "generate",
     "block_system",
-    [
-        multihop_infer_mistral,
-        multihop_com_mistral,
-        multihop_null_mistral,
-        multihop_temporal_mistral,
-    ],
+    [rgb_int_mistral],
+    "0",
+    200,
+)
+run_model_generate(
+    model_name,
+    "generate",
+    "block_system",
+    [multihop_infer_mistral],
+    "2",
+    20,
 )
 run_model_generate(
     model_name,
@@ -102,7 +106,7 @@ run_model_generate(
     "block_system",
     [dragonball_summary_mistral, dragonball_summarization_mistral],
     "0",
-    500,
+    200,
 )
 
 

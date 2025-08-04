@@ -434,6 +434,8 @@ class VllmEnv(BaseLLMEnv):
             tensor_parallel_size=tensor_parallel_size,
             gpu_memory_utilization=memory_utilization,
             enable_prefix_caching=enable_prefix_caching,
+            disable_custom_all_reduce=True,
+            enforce_eager=True,
             # tokenizer_mode="auto",
         )
         self.tokenizer = AutoTokenizer.from_pretrained(model)
@@ -631,6 +633,7 @@ class SGLangEnv(BaseLLMEnv):
         system: str,
         context: list,
         query: str,
+        verbose: bool = False,
         return_info: bool = False,
     ):
 

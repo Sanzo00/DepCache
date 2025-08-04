@@ -25,7 +25,6 @@ rgb_query_types = [
     "en",
     "en_fact",
     "en_int",
-    "en_refine",
 ]
 run_graphrag(
     dataset="rgb",
@@ -39,9 +38,6 @@ run_graphrag(
 #################### multihop
 multihop_query_types = [
     "inference_query",
-    "temporal_query",
-    "comparison_query",
-    "null_query",
 ]
 run_graphrag(
     dataset="multihop",
@@ -54,16 +50,9 @@ run_graphrag(
 
 #################### dragonball
 dragonball_query_types = [
-    # "Factual Question",
-    # "Multi-hop Reasoning Question",
     "Summary Question",
     "Summarization Question",
-    # "Irrelevant Unsolvable Question",
-    # "Multi-document Information Integration Question",
-    # "Multi-document Comparison Question",
-    # "Multi-document Time Sequence Question",
 ]
-
 run_graphrag(
     dataset="dragonball",
     db="dragonball",
