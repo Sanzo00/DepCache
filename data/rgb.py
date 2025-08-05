@@ -104,8 +104,11 @@ if __name__ == "__main__":
     rgb_info = get_rgb_info("en")
     print(len(rgb_info["texts"]), len(rgb_info["questions"]), len(rgb_info["answers"]))
 
-    rgb_info = get_rgb_info("en_refine")
+    rgb_info = get_rgb_info("en_int")
     print(len(rgb_info["texts"]), len(rgb_info["questions"]), len(rgb_info["answers"]))
 
-    rgb_info = get_rgb_info("en_int")
+    rgb_info = get_rgb_info("en_fact")
+    print(len(rgb_info["texts"]), len(rgb_info["questions"]), len(rgb_info["answers"]))
+
+    rgb_info = get_rgb_info("en_refine")
     print(len(rgb_info["texts"]), len(rgb_info["questions"]), len(rgb_info["answers"]))

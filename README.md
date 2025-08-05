@@ -18,8 +18,8 @@ conda activate depcache
 pip install -r requirements.txt
 
 # setup enviroments
-## export project_dir into PYTHONPATH
-export PYTHONPATH=$PYTHONPATH:/your/path/DepCache
+## append the current project path to the PYTHONPATH
+echo 'export PYTHONPATH=$PYTHONPATH:'"$(pwd)" >> ~/.zshrc
 ```
 
 # 📊 LLM inference serving backend

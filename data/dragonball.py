@@ -42,9 +42,11 @@ def get_dragonball_info(language=None, query_type=None):
         # if query["query_type"] not in ["Factual Question"]:
         #     continue
         # ground_truth = ins["ground_truth"]
+        # print(language, language_ins)
         if language is not None and language != language_ins:
             continue
 
+        # print(query_type, query_type_ins)
         if query_type is not None and query_type != query_type_ins:
             continue
 
@@ -79,6 +81,9 @@ def get_dragonball_info(language=None, query_type=None):
 
 
 if __name__ == "__main__":
+
+    # Summary Question: 415 questions
+    # Summarization Question: 118 questions
 
     data_info = get_dragonball_info()
     print(f"questions: {len(data_info['questions'])}")
