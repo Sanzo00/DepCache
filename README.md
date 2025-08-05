@@ -67,20 +67,15 @@ we demonstrate the dataset construction process using RGB:
 
 ```bash
 # craete a database
-cd database
-python db-tool.py --dim 1024 --db rgb  --create kg
+python database/db-tool.py --dim 1024 --db rgb  --create kg
 
 # extract triplets
 cd triplet
-python extract_triplet.py --start 0 --end 100 --dataset rgb_en --backend gpt-4o
-
-# remove special characters from the triples and generate the triplets file
-python filter_triplets.py --input rgb_triplets0-100.json --output ./triplets/rgb_triplets.json
+python extract_triplet.py --start 0 --end 100 --dataset rgb --backend gpt-4o
+python filter_triplets.py --input rgb_triplets0-100.json --output triplet/triplets/rgb_triplets.json
 
 # insert the triplets file into the database
-cd database
-python insert_triples.py --input ../triplet/triplets/rgb_triplets.json  --db rgb --proc 1
-
+python database/insert_triples.py --input triplet/triplets/rgb_triplets.json  --db rgb --proc 1
 
 # display database information
 python db-tool.py --dim 1024 --db rgb --info kg
@@ -92,8 +87,7 @@ python db-tool.py --dim 1024 --db rgb --info kg
 > Generate retrieval data
 
 ```bash
-cd depattn
-python run_graphrag.py
+python depattn/run_graphrag.py
 ```
 
 
@@ -115,13 +109,13 @@ python experiment/hot_retrieve/retrieve_entities.py --dataset rgb
 > TTFT comparison
 
 ```bash
-python ./TTFT/run_ttft.py
+python experiment/TTFT/run_ttft.py
 ```
 
 > Throughput comparison
 
 ```bash
-python ./TTFT/run_throughput.py
+python experiment/Throughput/run_throughput.py
 ```
 
 
@@ -145,9 +139,8 @@ python depattn/run_generate.py
 >  Comparison with GraphRAG baselines
 
 ```bash
-
 # TTFT
-python ./TTFT/run_ttft.py                                   # DepCache
+python experiment/TTFT/run_ttft.py                                   # DepCache
 python experiment/graphrag/falkordb/run_ttft.py             # FKGraphRAG
 python experiment/graphrag/msgraphrag/run_ttft.py           # MSGraphRAG
 
@@ -155,7 +148,6 @@ python experiment/graphrag/msgraphrag/run_ttft.py           # MSGraphRAG
 python depattn/run_generate.py                              # DepCache
 python experiment/graphrag/falkordb/run_acc.py              # FKGraphRAG
 python experiment/graphrag/msgraphrag/run_acc.py            # MSGraphRAG
-
 ```
 
 
@@ -164,16 +156,16 @@ python experiment/graphrag/msgraphrag/run_acc.py            # MSGraphRAG
 
 ```bash
 # TTFT
-python ./TTFT/run_ttft.py                                   # DepCache
-python ./sparse_attn/streaming-llm/run_ttft.py              # StreamingLLM
-bash ./sparse_attn/pqcache/run_llama_ttft.sh                # PQCache (LLaMA)
-bash ./sparse_attn/pqcache/run_mistral_ttft.sh              # PQCache (Mistral)
+python experiment/TTFT/run_ttft.py                          # DepCache
+python experiment/sparse_attn/streaming-llm/run_ttft.py     # StreamingLLM
+bash experiment/sparse_attn/pqcache/run_llama_ttft.sh       # PQCache (LLaMA)
+bash experiment/sparse_attn/pqcache/run_mistral_ttft.sh     # PQCache (Mistral)
 
 # Accuracy
 python depattn/run_generate.py                              # DepCache
-python ./sparse_attn/streaming-llm/run_acc.py               # StreamingLLM
-bash run_llama_acc.sh                                       # PQCache (LLaMA)
-bash run_mistral_acc.sh                                     # PQCache (Mistral)
+python experiment/sparse_attn/streaming-llm/run_acc.py      # StreamingLLM
+bash experiment/sparse_attn/pqcache/run_llama_acc.sh        # PQCache (LLaMA)
+bash experiment/sparse_attn/pqcache/run_mistral_acc.sh      # PQCache (Mistral)
 ```
 
 
