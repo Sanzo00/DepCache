@@ -12,6 +12,7 @@ from prompts import (
 )
 from tqdm import tqdm
 
+from data.dragonball import get_dragonball_info
 from data.rgb import get_rgb_info
 from utils import file_exist, read_json, save_to_json
 from utils.base import print_text, read_json
@@ -148,6 +149,20 @@ if __name__ == "__main__":
 
     if "rgb_" in args.dataset:
         data_info = get_rgb_info(f"{args.dataset[4:]}", chunk_size=2048)
+
+    elif "dragonball" == args.dataset:
+        data_info = get_dragonball_info("en", "Summary Question")
+        texts = data_info["texts"]
+        # Summary Question: 415 questions
+
+        # "questions": questions,
+        # "answers": answers,
+        # "languages": languages,
+        # "domains": domains,
+        # "question_types": question_types,
+        # "texts": texts,
+        # print(len(data_info["questions"]))
+        # print(len(texts), type(texts[0]))
 
     else:
         raise ValueError(f"Unknown dataset: {args.dataset}")
