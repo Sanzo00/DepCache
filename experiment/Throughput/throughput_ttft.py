@@ -51,6 +51,7 @@ class DepCacheInfo(BaseModel):
     system: str
     context: Union[str, List[List[str]]]
     query: str
+    id: int
 
 
 def parse_args():
@@ -173,6 +174,7 @@ async def async_generate_with_engine(
                 system=payload["depcache_info"]["system"],
                 context=payload["depcache_info"]["context"],
                 query=payload["depcache_info"]["query"],
+                id=10,
             )
 
         st = time.perf_counter()
@@ -628,6 +630,8 @@ if __name__ == "__main__":
                 gpu_memory_utilization=0.9,
                 enable_prefix_caching=True,
                 tensor_parallel_size=len(args.device),
+                disable_custom_all_reduce=True,
+                enforce_eager=True,
             )
             llm = AsyncLLMEngine.from_engine_args(engine_args)
 
