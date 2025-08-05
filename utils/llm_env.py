@@ -15,10 +15,12 @@ from pydantic import BaseModel, Field
 
 # from llama_index.llms.openai import OpenAI
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
+    AutoConfig,
     AutoModelForCausalLM,
     AutoTokenizer,
     GenerationConfig,
     PreTrainedTokenizer,
+    set_seed,
 )
 
 import third_party.sglang.python.sglang as sgl
@@ -326,12 +328,14 @@ class OllamaEnv(BaseLLMEnv):
         timeout=300,
         temperature=0,
         base_url="http://localhost:11434",
+        max_tokens=20,
     ):
         self.llm = Ollama(
             model=model,
             request_timeout=timeout,
             base_url=base_url,
             temperature=temperature,
+            additional_kwargs={"num_predict": max_tokens},
         )
 
     def complete(self, prompt, verbose=False, return_info=False):
@@ -434,8 +438,8 @@ class VllmEnv(BaseLLMEnv):
             tensor_parallel_size=tensor_parallel_size,
             gpu_memory_utilization=memory_utilization,
             enable_prefix_caching=enable_prefix_caching,
-            # disable_custom_all_reduce=True,
-            # enforce_eager=True,
+            disable_custom_all_reduce=True,
+            enforce_eager=True,
             # tokenizer_mode="auto",
         )
         # print(self.llm)
@@ -515,9 +519,42 @@ class HuggingfaceEnv(BaseLLMEnv):
             .eval()
         )
 
-        self.tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
-            pretrained_model_name_or_path=model, use_fast=False
+        # self.tokenizer: PreTrainedTokenizer = AutoTokenizer.from_pretrained(
+        #     pretrained_model_name_or_path=model, use_fast=False
+        # )
+
+        self.tokenizer = AutoTokenizer.from_pretrained(
+            pretrained_model_name_or_path=model
+            # , use_fast=False
         )
+
+    def chat(
+        self,
+        context: str,
+        query,
+        idx=0,
+        verbose: bool = False,
+        return_info: bool = False,
+    ):
+
+        chat = [
+            # {"role": "assistant", "content": context},
+            {"role": "system", "content": context},
+            {"role": "user", "content": query},
+        ]
+
+        # print(chat)
+        # prompt = self.tokenizer.apply_chat_template(chat, tokenize=False)
+        # print_text(f"{prompt}", color='green')
+
+        prompt = self.tokenizer.apply_chat_template(
+            chat, tokenize=False, add_generation_prompt=True
+        )
+
+        if idx % 20 == 0:
+            print_text(f"{prompt}", color="yellow")
+
+        return self.complete(prompt, verbose=verbose, return_info=return_info)
 
     def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
         input_ids = self.tokenizer.encode(prompt, add_special_tokens=False)
@@ -533,15 +570,17 @@ class HuggingfaceEnv(BaseLLMEnv):
             temperature=self.temperature,
             repetition_penalty=1.0,
             num_beams=1,
-            eos_token_id=self.tokenizer.eos_token_id,
             pad_token_id=self.tokenizer.pad_token_id,
             max_new_tokens=self.max_tokens,
+            eos_token_id=self.tokenizer.eos_token_id,
             stop_strings=[
                 "<|im_end|>",
                 "<|eot_id|>",
                 "<|end_of_text|>",
                 "<|endoftext|>",
             ],
+            # eos_token_id=999999,
+            # stop_strings=None,
         )
 
         time_generate = -time.time()
@@ -549,7 +588,7 @@ class HuggingfaceEnv(BaseLLMEnv):
             input_ids=input_ids,
             generation_config=generation_config,
             use_cache=True,
-            eos_token_id=self.tokenizer.eos_token_id,
+            # eos_token_id=self.tokenizer.eos_token_id,
             pad_token_id=self.tokenizer.pad_token_id,
             tokenizer=self.tokenizer,
             attention_mask=torch.ones_like(input_ids).cuda(),
@@ -656,6 +695,40 @@ class SGLangEnv(BaseLLMEnv):
             return response
 
 
+def truncation(model, preamble, context, query, reserve=20):
+
+    if "llama" in model.lower():
+        model = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
+    elif "mistral" in model.lower():
+        model = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
+    else:
+        raise ValueError(f"Unknown model: {model}")
+
+    config = AutoConfig.from_pretrained(pretrained_model_name_or_path=model)
+
+    tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path=model)
+
+    all_token_num = len(tokenizer.encode(preamble + context + query))
+
+    max_tokens = config.max_position_embeddings
+
+    print(f"{model}, max_tokens {max_tokens}")
+
+    if all_token_num + reserve < max_tokens:
+        # print("enought buget!")
+        return context
+
+    context_tokens = tokenizer.encode(context)
+
+    truncated_num = all_token_num + reserve - max_tokens
+
+    print("has truncated_num", truncated_num)
+
+    context = tokenizer.decode(context_tokens[:-truncated_num])
+
+    return context
+
+
 class LLMEnv:
 
     def __init__(
@@ -694,7 +767,11 @@ class LLMEnv:
 
         if backend == "ollama":
             self.llm = OllamaEnv(
-                model=model, timeout=timeout, base_url=base_url, temperature=temperature
+                model=model,
+                timeout=timeout,
+                base_url=base_url,
+                temperature=temperature,
+                max_tokens=max_tokens,
             )
 
         elif backend == "huggingface":
@@ -744,6 +821,18 @@ class LLMEnv:
         else:
             raise ValueError(f"Unsupported backend: {backend}")
 
+    def chat(
+        self,
+        context: str,
+        query: str,
+        idx=0,
+        verbose: bool = False,
+        return_info: bool = False,
+    ):
+        return self.llm.chat(
+            context, query, idx=idx, verbose=verbose, return_info=return_info
+        )
+
     def complete(self, prompt: str, verbose: bool = False, return_info: bool = False):
         return self.llm.complete(prompt, verbose=verbose, return_info=return_info)
 
@@ -782,11 +871,13 @@ if __name__ == "__main__":
 
     huggingface = LLMEnv(
         backend="huggingface",
-        model=config["model"]["llama-3.1-8b-instruct"],
+        # model=config["model"]["llama-3.1-8b-instruct"],
+        model=config["model"]["mistral-7b-instruct"],
         max_tokens=10,
-        device="cuda:1",
+        device="cuda:2",
     )
-    print_text(f"{huggingface.complete('hello, who are you?')}\n", color="red")
+    # print_text(f"{huggingface.complete('hello, who are you?')}\n", color="red")
+    print_text(f"{huggingface.chat('hello', 'who are you?')}\n", color="red")
 
     # CUDA_VISIBLE_DEVICES=1 python llm_env.py
     vllm = LLMEnv(
