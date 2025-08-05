@@ -44,8 +44,8 @@ def plot(
         # ax.set_yticks(yticks, yticks_str, rotation=0)
         ax.set_yticks(yticks, yticks, rotation=0)
         #   ax.set_yticks()
-        ax.set_xlabel(xlabel, labelpad=5)
-        ax.set_ylabel(ylabel, labelpad=2)
+        ax.set_xlabel(xlabel, labelpad=2)
+        ax.set_ylabel(ylabel, labelpad=2, fontsize=9.5)
         ax.set_ylim(*ylims)
         if xlims:
             print(xlims)
@@ -121,7 +121,8 @@ def plot(
         text_offset = [0, -0.07, 0.16]
         # text_offset = [0.12, 0.05, 0.28]
         # text_yoffset = [-35, -47, -47]
-        text_yoffset = [-30, -39, -39]
+        # text_yoffset = [-30, -39, -39]
+        text_yoffset = [-35, -46, -46]
 
         for i, y in enumerate(Y):
             ax = plt.subplot(1, len(Y), i + 1)
@@ -228,11 +229,11 @@ if __name__ == "__main__":
         "lines.linewidth": 1,
         "legend.fontsize": "11",
         # "figure.figsize": "4, 2.5",
+        "figure.figsize": "14, 1.3",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
         "font.serif": "Arial",
-        "figure.figsize": "14, 1.8",
     }
 
     # labels = ["LRU", "LRU_L", "LFU", "LFU_L", "PGDSF", "PGDSF_L"]

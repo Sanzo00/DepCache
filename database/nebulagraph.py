@@ -486,8 +486,9 @@ class NebulaDB:
     def get_all_entities(self):
         from utils import file_exist, read_json, save_to_json
 
-        base_dir = os.path.expanduser("~")
-        triplet_dir = os.path.join(base_dir, "DepCache/database/triplets")
+        # base_dir = os.path.expanduser("~")
+        # triplet_dir = os.path.join(base_dir, "DepCache/database/triplets")
+        triplet_dir = "/home/yuanh/DepCache/database/triplets"
         entities_file = os.path.join(triplet_dir, f"{self.space_name}_entities.json")
 
         if file_exist(entities_file):
@@ -723,7 +724,7 @@ class NebulaDB:
 #         return entity2id, entity_embeddings
 
 #     from utils import read_json
-#     entities_file = f'/home/yuanh/rag-cache/data/triplets/{space_name}_entities.json'
+#     entities_file = f'/home/yuanh/DepCache/data/triplets/{space_name}_entities.json'
 #     all_entities = read_json(entities_file)
 
 #     entity2id = {entity: id for id, entity in enumerate(all_entities)}

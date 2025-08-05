@@ -1,6 +1,21 @@
 import os
 
+home_dir = os.path.expanduser("~")
+project_dir = f"{home_dir}/DepCache"
+
 # dataset
+multihop_infer = (
+    f"{project_dir}/depattn/log/multihop_inference_query_refine_ent10_pruning30.json"
+)
+dragonball_summary = (
+    f"{project_dir}/depattn/log/dragonball_Summary_Question_refine_ent10_pruning30.json"
+)
+dragonball_summarization = f"{project_dir}/depattn/log/dragonball_Summarization_Question_refine_ent10_pruning30.json"
+rgb_en = f"{project_dir}/depattn/log/rgb_en_refine_ent10_pruning30.json"
+rgb_int = (
+    f"{project_dir}/depattn/log/rgb_en_int_refine_ent10_pruning30_subquestions.json"
+)
+rgb_fact = f"{project_dir}/depattn/log/rgb_en_fact_refine_ent10_pruning30.json"
 multihop_llama3 = "./cache/multihop_ent10_pruning30_llama3.json"
 multihop_mistral = "./cache/multihop_ent10_pruning30_mistral.json"
 multihop_qwen = "./cache/multihop_ent10_pruning30_qwen.json"
@@ -29,9 +44,6 @@ base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
 base_mistral = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
 base_qwen_32b = "/home/hdd/model/Qwen2.5-32B-Instruct"
 base_qwen_14b = "/home/hdd/model/Qwen2.5-14B-Instruct"
-
-# ft_llama3 = "./model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67"
-# ft_mistral = "./model/Mistral-7B-Instruct-v0.3-2025-02-03_00-22-44/checkpoint-67"
 
 
 def run_baseline(
@@ -76,6 +88,48 @@ run_baseline(
     max_tokens=20,
     backend="huggingface",
 )
+run_baseline(
+    model_name=base_llama3,
+    input_files=[rgb_int],
+    num=-1,
+    device=1,
+    max_tokens=200,
+    backend="huggingface",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_files=[rgb_int],
+    num=-1,
+    device=1,
+    max_tokens=200,
+    backend="huggingface",
+)
+
+run_baseline(
+    model_name=base_llama3,
+    input_files=[multihop_infer],
+    num=-1,
+    device=1,
+    max_tokens=20,
+    backend="huggingface",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_files=[rgb_en, rgb_int, rgb_fact],
+    num=-1,
+    device=1,
+    max_tokens=20,
+    backend="huggingface",
+)
+run_baseline(
+    model_name=base_mistral,
+    input_files=[multihop_infer],
+    num=-1,
+    device=1,
+    max_tokens=20,
+    backend="huggingface",
+)
+
 run_baseline(
     model_name=base_llama3,
     input_files=[multihop_infer, multihop_com, multihop_null, multihop_temporal],

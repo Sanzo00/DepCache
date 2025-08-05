@@ -44,8 +44,8 @@ def plot(
         # ax.set_yticks(yticks, yticks_str, rotation=0)
         ax.set_yticks(yticks, yticks, rotation=0)
         #   ax.set_yticks()
-        ax.set_xlabel(xlabel, labelpad=5)
-        ax.set_ylabel(ylabel, labelpad=2)
+        ax.set_xlabel(xlabel, labelpad=2)
+        ax.set_ylabel(ylabel, labelpad=2, fontsize=10.5)
         ax.set_ylim(*ylims)
         if xlims:
             print(xlims)
@@ -121,7 +121,8 @@ def plot(
         text_offset = [0, -0.07, 0.16]
         # text_offset = [0.12, 0.05, 0.28]
         # text_yoffset = [-35, -47, -47]
-        text_yoffset = [-30, -39, -39]
+        # text_yoffset = [-30, -39, -39]
+        text_yoffset = [-35, -46, -46]
 
         for i, y in enumerate(Y):
             ax = plt.subplot(1, len(Y), i + 1)
@@ -273,7 +274,8 @@ if __name__ == "__main__":
         "legend.frameon": False,
         "font.family": "Arial",
         "font.serif": "Arial",
-        "figure.figsize": "14, 1.8",
+        # "figure.figsize": "14, 1.8",
+        "figure.figsize": "14, 1.3",
     }
 
     # labels = ["LRU", "LRU_L", "LFU", "LFU_L", "PGDSF", "PGDSF_L"]
@@ -300,7 +302,8 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 8,  # 图例列数
-        "anchor": (-0.75, 1.3),  # 图例位置
+        # "anchor": (-0.8, 1.37),  # 图例位置
+        "anchor": (-0.75, 1.35),  # 图例位置
         "columnspacing": 3.5,  # 横向图例间距
         "labelspacing": 1.5,  # 纵向图例间距
         "handletextpad": 0.5,  # 文字距离

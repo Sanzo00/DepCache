@@ -12,6 +12,30 @@ from utils.timer import Timer
 
 llama_preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference graph retrieval results that may help you in answering the user's question.\n\n"
 llama_query = "<|eot_id|>\n<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}<|eot_id|>\n<|start_header_id|>assistant<|end_header_id|>"
+
+
+preamble_ms = "You are a helpful assistant responding to questions about data in the tables provided.\n---Goal---:\nAnswer directly without explanation and keep the response short and direct.\nIf you don't know the answer, just say so. Do not make anything up.\n---Data tables---:\n\n"
+
+
+query_ms = "Please write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}"
+
+
+llama_preamble_ms = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant responding to questions about data in the tables provided.\n---Goal---:\nAnswer directly without explanation and keep the response short and direct.\nIf you don't know the answer, just say so. Do not make anything up.\n---Data tables---:\n\n"
+
+
+llama_query_ms = "<|eot_id|>\n<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}<|eot_id|>\n<|start_header_id|>assistant<|end_header_id|>"
+
+
+# MsGraphRAG_prompt_templet_system = (
+#         "You are a helpful assistant responding to questions about data in the tables provided.\n"
+#         "---Goal---:\n"
+#         "Answer directly without explanation and keep the response short and direct.\n"
+#         "If you don't know the answer, just say so. Do not make anything up.\n"
+#         "---Data tables---:\n"
+#         "{context_data}\n"
+#     )
+
+
 # llama_query = "<|eot_id|>\n<|start_header_id|>user<|end_header_id|>\n\nPlease answer the given question using only the provided context. Respond with the exact answer only, without any additional text or explanation.\nQuestion: {question}<|eot_id|>\n<|start_header_id|>assistant<|end_header_id|>"
 # llama_query = "<|eot_id|>\n<|start_header_id|>user<|end_header_id|>\n\nPlease answer the given question using only the provided context. Respond with the exact answer only, without any additional text or explanation. If the provided context information is insufficient to answer the question, respond with 'Insufficient Information.'\nQuestion: {question}<|eot_id|>\n<|start_header_id|>assistant<|end_header_id|>"
 
@@ -19,6 +43,10 @@ mistral_preamble = "<s>[INST] You are an intelligent AI assistant. Please answer
 mistral_query = "\n\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}\nAnswer: [/INST]"
 # mistral_query = "\n\nPlease answer the given question using only the provided context. Respond with the exact answer only, without any additional text or explanation.'\nQuestion: {question}\nAnswer: [/INST]"
 # mistral_query = "\n\nPlease answer the given question using only the provided context. Respond with the exact answer only, without any additional text or explanation. If the provided context information is insufficient to answer the question, respond with 'Insufficient Information.'\nQuestion: {question}\nAnswer: [/INST]"
+
+
+mistral_preamble_ms = "<s>[INST] You are a helpful assistant responding to questions about data in the tables provided.\n---Goal---:\nAnswer directly without explanation and keep the response short and direct.\nIf you don't know the answer, just say so. Do not make anything up.\n---Data tables---:\n\n"
+mistral_query_ms = "\n\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}\nAnswer: [/INST]"
 
 qwen_preamble = "<|im_start|>system\nYou are an intelligent AI assistant. Please answer questions based on the user's instructions. Below are some reference graph retrieval results that may help you in answering the user's question.\n\n"
 qwen_query = "<|im_end|>\n<|im_start|>user\nPlease write a high-quantify answer for the given question using only the provided context information (some of which might be irrelevant). Answer directly without explanation and keep the response short and direct.\nQuestion: {question}<|im_end|>\n<|im_start|>assistant\n"

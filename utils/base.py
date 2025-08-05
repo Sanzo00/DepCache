@@ -5,9 +5,20 @@ import random
 import re
 from typing import Dict, List, Optional
 
+import evaluate
 import numpy as np
 import yaml
-from ignite.metrics import RougeL
+
+# from ignite.metrics import RougeL
+# rouge = evaluate.load("rouge")
+
+# from ignite.distributed import idist
+# idist.finalize()
+
+# from ignite.distributed import initialize, finalize
+# # initialize.finalize()
+# finalize()
+# initialize(backend="gloo", rank=0, world_size=1)
 
 
 def read_yaml(file_path: str = "../config/config.yaml") -> Dict:
@@ -133,7 +144,7 @@ def parse_str(filename, start, end=None):
 
 
 def read_json(file_path: str):
-    assert file_exist(file_path), file_path
+    assert file_exist(file_path), f"{file_path} not exist!"
     with open(file_path, "r", encoding="utf-8") as file:
         data = json.load(file)
     return data
@@ -147,7 +158,7 @@ def save_to_json(file_path: str, data, indent=2, info=True):
 
 
 def read_jsonl(file_path: str) -> List[Dict]:
-    assert file_exist(file_path)
+    assert file_exist(file_path), f"{file_path} not exist!"
     with open(file_path, "r") as file:
         instances = [json.loads(line.strip()) for line in file if line.strip()]
     return instances
@@ -280,6 +291,12 @@ def get_accuracy(labels, info=None):
 
 def checkanswer_rougel(prediction, ground_truth):
 
+    from ignite.metrics import RougeL
+
+    # print("prediction", f"#{prediction}#")
+    # print("prediction", f"#{ground_truth}#")
+    # print()
+
     m = RougeL(multiref="best")
 
     candidate = prediction.split()
@@ -287,7 +304,35 @@ def checkanswer_rougel(prediction, ground_truth):
 
     m.update(([candidate], [references]))
 
-    return m.compute()
+    # print([candidate])
+    # print([references])
+
+    score = m.compute()
+    # print(f"{score=}")
+
+    return score
+
+
+# def checkanswer_rougel2(prediction, ground_truth):
+
+#     # print('call rougel')
+#     # m = RougeL(multiref="best")
+#     # print("m", m)
+
+#     score = rouge.compute(predictions=[prediction], references=[ground_truth])
+
+
+#     # candidate = prediction.split()
+#     # print(f"{candidate=}")
+#     # references = [ground_truth.split()]
+#     # print(f"{references=}")
+
+#     # m.update(([candidate], [references]))
+#     # print("call score")
+#     # score = m.compute()
+#     print(f"{score=}")
+
+#     return score
 
 
 def get_accuracy_rougel(labels):
@@ -295,6 +340,10 @@ def get_accuracy_rougel(labels):
     precision = np.array([x["Rouge-L-P"] for x in labels])
     recall = np.array([x["Rouge-L-R"] for x in labels])
     f1 = np.array([x["Rouge-L-F"] for x in labels])
+
+    # precision = np.array([x["rouge1"] for x in labels])
+    # recall = np.array([x["rouge2"] for x in labels])
+    # f1 = np.array([x["rougeL"] for x in labels])
 
     return {
         "precision": np.average(precision),
@@ -310,3 +359,32 @@ def generate_sample_idx(range_length, num):
     random.seed(2000)
     sampled_idx = random.sample(idx, num)
     return sampled_idx
+
+
+if __name__ == "__main__":
+
+    predict = "I"
+    answer = "I. Hill committed multiple thefts in January 2022. On 15th January, she stole a gold necklace valued at approximately £2,000 from a high-end jewelry shop. On 20th January, she took several electronic gadgets, including a brand new Apple iPhone and a Samsung tablet, from a local electronics store, with a total value of approximately £1,500. On 24th January, she shoplifted various high-value cosmetics and skincare products summing up to £800 from a prominent beauty shop. On 29th January, she executed a theft at a supermarket, taking groceries and alcohol worth £450."
+
+    predict = "hello goodbye"
+    answer = "goodbye"
+
+    predict = "the cat is not there"
+    answer = "the cat is on the mat"
+
+    # >>> rouge = evaluate.load('rouge')
+    # >>> predictions = ["hello goodbye", "ankh morpork"]
+    # >>> references = ["goodbye", "general kenobi"]
+    # >>> results = rouge.compute(predictions=predictions,
+    # ...                         references=references,
+    # ...                         use_aggregator=False)
+    # >>> print(list(results.keys()))
+    # ['rouge1', 'rouge2', 'rougeL', 'rougeLsum']
+    # >>> print(results["rouge1"])
+    # [0.5, 0.0]
+
+    score = checkanswer_rougel(predict, answer)
+    print(score)
+
+    score = checkanswer_rougel2(predict, answer)
+    print(score)

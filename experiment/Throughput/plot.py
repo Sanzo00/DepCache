@@ -251,55 +251,55 @@ def longest_increasing_subsequence(X, Y):
 
 # fmt: off
 req_rates = {
-    "rgb_llama3_depattn": [0.3,  0.9,  1.5, 2.1, 2.7, 3.6,  4.5, 7.5, 14.1,  19.2],
-    "rgb_llama3_selfattn": [0.3, 0.9, 1.2, 1.8, 2.1, 2.4, 2.7, 3.3, 4.5, 5.4, 8.1, 8.4, 10.5, 11.1,  19.5],
+    "rgb_llama3_depattn": [0.3,  1.5, 2.7, 3.3, 3.6, 7.5],
+    "rgb_llama3_selfattn": [0.3, 0.6, 0.9, 1.8, 2.0, 2.2, 2.4, 3.3, 8.1, 10.5, 19.5],
     "rgb_llama3_selfattn_vllm": [0.3, 0.9, 1.2, 1.8, 2.1, 2.4, 2.7, 3.3, 8.1, 11.1, 19.5],
 
-    "rgb_mistral_depattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.1, 2.4, 4.8, 9.6, 19.8],
-    "rgb_mistral_selfattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.4, 5.1, 9.6, 18.9],
+    "rgb_mistral_depattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.4, 4.8],
+    "rgb_mistral_selfattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.4, 18.9],
     "rgb_mistral_selfattn_vllm": [0.3, 0.6, 0.9, 1.2, 1.8, 2.4, 5.1, 18.9],
 
-    'rgb_qwen_14b_depattn': [0.3, 0.9, 1.5, 2.1, 3.6, 14.1],
-    'rgb_qwen_14b_selfattn': [0.3, 0.4, 0.8, 1.0, 1.2, 1.8, 2.7, 5.4, 8.1, 11.1, 19.5],
+    'rgb_qwen_14b_depattn': [0.3, 0.9, 1.5, 2.1, 3.6],
+    'rgb_qwen_14b_selfattn': [0.3, 0.4, 0.8, 1.0, 1.2, 2.7, 5.4, 8.1, 11.1],
     'rgb_qwen_14b_selfattn_vllm': [0.3, 0.4, 0.8, 1.0, 1.2, 1.8, 2.7, 5.4, 19.5],
 
-    'rgb_qwen_32b_depattn': [0.3,0.5, 0.7, 0.9, 1.1, 1.5, 2.7, 4.5],
-    'rgb_qwen_32b_selfattn': [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1.1, 19.5],
+    'rgb_qwen_32b_depattn': [0.3, 0.5, 0.7, 0.9, 1.1, 1.5, 2.7, 4.5],
+    'rgb_qwen_32b_selfattn': [0.3, 0.4, 0.6, 0.7, 0.8, 19.5],
     'rgb_qwen_32b_selfattn_vllm': [0.3, 0.4, 0.5, 0.8, 1.1, 19.5],
 
 
-    'multihop_llama3_depattn': [0.3,  1.8, 3.3,  5.4, 7.2, 9.9,  16.2],
-    'multihop_llama3_selfattn': [0.3, 1.5, 2.4, 3.3, 4.2, 5.7, 6.0, 6.6, 9.6],
+    'multihop_llama3_depattn': [0.3, 1.8, 3.3, 5.4, 7.2, 9.9, 16.2],
+    'multihop_llama3_selfattn': [0.3, 1.5, 2.4, 3.3, 4.2, 5.7, 6.6, 9.6],
     'multihop_llama3_selfattn_vllm': [0.3, 1.5, 2.4, 3.3, 4.2, 6.6, 9.6],
 
-    'multihop_mistral_depattn': [0.3, 1.8,  3.3,  5.7,  7.2,  12.6, 18.3],
-    'multihop_mistral_selfattn': [0.3, 1.5, 2.7, 3.0, 3.9,  6.3,  8.4,  18.9],
+    'multihop_mistral_depattn': [0.3, 1.8, 3.3, 5.7, 7.2, 12.6, 18.3],
+    'multihop_mistral_selfattn': [0.3, 1.5, 3.0, 2.7, 3.9, 6.3, 18.9],
     'multihop_mistral_selfattn_vllm': [0.3, 1.5, 2.7, 3.0, 3.9, 6.3, 8.4, 18.9],
 
-    'multihop_qwen_14b_depattn': [0.3, 1.8, 3.3, 5.4, 7.2, 7.8, 8.7],
-    'multihop_qwen_14b_selfattn': [0.3, 0.9, 1.8, 2.1, 2.4, 2.7, 6.0],
+    'multihop_qwen_14b_depattn': [0.3, 1.8, 3.3, 7.2, 8.7],
+    'multihop_qwen_14b_selfattn': [0.3, 0.9, 1.8, 2.1, 2.7, 6.0],
     'multihop_qwen_14b_selfattn_vllm': [0.3, 0.9, 1.8, 2.4, 6.0],
 
-    'multihop_qwen_32b_depattn':  [0.3, 0.6, 1.2, 1.5, 1.8, 2.1, 2.4, 3.0, 5.0,  8.7],
-    'multihop_qwen_32b_selfattn': [0.3, 0.6, 0.9, 1.2, 1.5, 2.1, 3.1, 5.7, 6.0],
+    'multihop_qwen_32b_depattn':  [0.3, 1.2, 1.8, 2.1, 3.0, 8.7],
+    'multihop_qwen_32b_selfattn': [0.3, 0.6, 0.9, 1.2, 1.5, 6.0],
     'multihop_qwen_32b_selfattn_vllm': [0.3, 0.6, 0.9, 1.2, 3.1, 5.7],
 
 
-    'dragonball_llama3_depattn': [0.3, 1.8, 3.3, 4.2, 5.1, 5.4, 16.2],
-    'dragonball_llama3_selfattn': [0.3, 0.9,1.5, 2.4, 2.8, 3.3, 4.2, 5.7, 6.0],
-    'dragonball_llama3_selfattn_vllm': [0.3, 0.9, 1.5, 2.4, 2.8, 3.3, 4.2, 5.7, 6.0],
+    'dragonball_llama3_depattn': [0.3, 1.8, 3.3, 5.1, 16.2],
+    'dragonball_llama3_selfattn': [0.3, 0.9, 1.5, 2.4, 3.3, 4.2, 5.7],
+    'dragonball_llama3_selfattn_vllm': [0.3, 0.9, 1.5, 2.4, 3.3, 4.2, 5.7, 6.0],
 
-    'dragonball_mistral_depattn': [0.3, 2.0, 3.0, 3.3, 4.5, 5.0, 7.2],
-    'dragonball_mistral_selfattn': [0.3, 0.9, 1.2, 1.5, 1.8, 2.4, 2.7, 3.0, 6.3, 8.4, 18.9],
-    'dragonball_mistral_selfattn_vllm': [0.3, 0.9, 1.2, 1.5, 1.8, 2.4, 2.7, 3.0, 6.3, 8.4, 18.9],
+    'dragonball_mistral_depattn': [0.3, 2.0, 3.0, 4.5, 5.0, 7.8, 8.1],
+    'dragonball_mistral_selfattn': [0.3, 0.9, 1.2, 1.5, 3.0, 6.3, 18.9],
+    'dragonball_mistral_selfattn_vllm': [0.3, 0.9, 1.2, 1.5, 1.8, 2.4, 2.7, 3.0, 8.4, 18.9],
 
     'dragonball_qwen_14b_depattn': [0.3, 0.6, 1.2, 2.3, 2.8, 6.0, 7.8],
-    'dragonball_qwen_14b_selfattn': [0.3, 0.6, 0.9, 1.2, 1.8, 2.1, 2.4, 4.0, 6.0, 5.5],
+    'dragonball_qwen_14b_selfattn': [0.3, 0.6, 0.9, 1.8, 2.4, 6.0, 5.5],
     'dragonball_qwen_14b_selfattn_vllm': [0.3, 0.6, 0.9, 2.1, 2.4, 4.0, 6.0],
 
-    'dragonball_qwen_32b_depattn': [0.3, 0.6, 1.2, 1.5, 1.8, 6.0, 8.7],
-    'dragonball_qwen_32b_selfattn': [0.3, 0.6, 0.9, 1.2, 1.5, 2.1, 2.7, 3.3, 4.1, 3.9, 5.7],
-    'dragonball_qwen_32b_selfattn_vllm': [0.3, 0.6, 1.2, 1.5, 2.1, 2.7, 3.3, 3.9, 4.1],
+    'dragonball_qwen_32b_depattn': [0.3, 0.6, 1.2, 1.8, 8.7],
+    'dragonball_qwen_32b_selfattn': [0.3, 0.4, 0.5, 0.9, 2.1, 2.7],
+    'dragonball_qwen_32b_selfattn_vllm': [0.3, 0.4, 0.5, 1.5, 2.7, 3.9],
 }
 
 plot_config = {
@@ -320,7 +320,7 @@ plot_config = {
 
     "rgb_qwen_32b_xlim": (0, 1.2),
     "rgb_qwen_32b_xtick": np.linspace(0, 1, 3),
-    "rgb_qwen_32b_ylim": (0, 5),
+    "rgb_qwen_32b_ylim": (0, 4),
     "rgb_qwen_32b_ytick": np.linspace(0, 4, 3),
 
     #############################################
@@ -339,7 +339,7 @@ plot_config = {
     "multihop_qwen_14b_xtick": np.linspace(0, 5, 3),
     "multihop_qwen_14b_ytick": np.linspace(0, 4, 3),
 
-    "multihop_qwen_32b_xlim": (0, 3),
+    "multihop_qwen_32b_xlim": (0, 3.1),
     "multihop_qwen_32b_ylim": (0, 4),
     "multihop_qwen_32b_xtick": np.linspace(0, 3, 4),
     "multihop_qwen_32b_ytick": np.linspace(0, 4, 3),
@@ -347,7 +347,7 @@ plot_config = {
     #############################################
     "dragonball_llama3_xlim": (0, 6),
     "dragonball_llama3_xtick": np.linspace(0, 6, 4),
-    "dragonball_llama3_ylim": (0, 3.2),
+    "dragonball_llama3_ylim": (0, 3.4),
     "dragonball_llama3_ytick": np.linspace(0, 3, 4),
 
     # "dragonball_llama3_xlim": (0, 6),
@@ -357,18 +357,18 @@ plot_config = {
 
     "dragonball_mistral_xlim": (0, 6),
     "dragonball_mistral_xtick": np.linspace(0, 6, 4),
-    "dragonball_mistral_ylim": (0, 3),
-    "dragonball_mistral_ytick": np.linspace(0, 3, 4),
+    "dragonball_mistral_ylim": (0, 4),
+    "dragonball_mistral_ytick": np.linspace(0, 4, 3),
 
-    "dragonball_qwen_14b_xlim": (0, 3),
-    "dragonball_qwen_14b_ylim": (0, 3),
-    "dragonball_qwen_14b_xtick": np.linspace(0, 3, 4),
-    "dragonball_qwen_14b_ytick": np.linspace(0, 3, 4),
+    "dragonball_qwen_14b_xlim": (0, 4),
+    "dragonball_qwen_14b_ylim": (0, 4.2),
+    "dragonball_qwen_14b_xtick": np.linspace(0, 4, 3),
+    "dragonball_qwen_14b_ytick": np.linspace(0, 4, 3),
 
-    "dragonball_qwen_32b_xlim": (0, 2),
-    "dragonball_qwen_32b_ylim": (0, 4),
+    "dragonball_qwen_32b_xlim": (0, 2.5),
+    "dragonball_qwen_32b_ylim": (0, 7),
     "dragonball_qwen_32b_xtick": np.linspace(0, 2, 3),
-    "dragonball_qwen_32b_ytick": np.linspace(0, 4, 3),
+    "dragonball_qwen_32b_ytick": np.linspace(0, 6, 4),
 }
 # fmt: on
 
@@ -422,14 +422,14 @@ my_params_all = {
     "ncol": 3,  # 图例列数
     "anchor": (2.2, 1.7),  # 图例位置
     # "xlabel_loc": (-4.5, -2),
-    "xlabel_loc": (-3.5, -2),
-    "llama_loc": (-7, 15),
-    "mistral_loc": (-4.5, 15),
-    "qween14_loc": (-2, 15),
-    "qwen32_loc": (0.5, 15),
-    "rgb_loc": (-8.9, 12),
-    "multi_loc": (-8.9, 6.5),
-    "dragon_loc": (-8.9, 1.5),
+    "xlabel_loc": (-4.5, -3.0),
+    "llama_loc": (-8.7, 26),
+    "mistral_loc": (-5.5, 26),
+    "qween14_loc": (-2.5, 26),
+    "qwen32_loc": (0.7, 26),
+    "rgb_loc": (-11, 20.5),
+    "multi_loc": (-11, 11.5),
+    "dragon_loc": (-11, 2.0),
     "hspace": 0.3,
     "wspace": 0.25,
     "columnspacing": 10,  # 横向图例间距
@@ -520,7 +520,10 @@ for dataset in datasets:
                 sorted_throughput_ttft = dict(
                     sorted(throughput_ttft.items(), key=lambda item: item[1][0])
                 )
-
+                # if backend == "vllm":
+                #     print(f"'{dataset}_{attn}_{backend}':,\n")
+                # else:
+                #     print(f"'{dataset}_{attn}':,\n")
                 # for k,v in sorted_throughput_ttft.items():
                 #     print(f"req_rate: {k} avg_throughput {v[0]} avg_ttft {v[1]}")
 
@@ -572,6 +575,7 @@ for dataset in datasets:
                 #############################################
 
                 sorted_data = sorted(zip(throughput, avg_ttft))
+                # print("绘制数据：",sorted_data)
                 sorted_throughput, sorted_avg_ttft = zip(*sorted_data)
 
                 # print(f"{len(sorted_throughput)=} {len(sorted_avg_ttft)=}")

@@ -124,7 +124,8 @@ if __name__ == "__main__":
         "ytick.labelsize": "11",
         "lines.linewidth": 1,
         "legend.fontsize": "11",
-        "figure.figsize": "4, 2.5",
+        # "figure.figsize": "4, 2.5",
+        "figure.figsize": "4, 1.5",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
@@ -133,7 +134,7 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 3,  # 图例列数
-        "anchor": (0.5, 1.2),  # 图例位置
+        "anchor": (0.5, 1.3),  # 图例位置
         "columnspacing": 1.95,  # 横向图例间距
         "labelspacing": 1.5,  # 纵向图例间距
         "handletextpad": 0.25,  # 文字距离
