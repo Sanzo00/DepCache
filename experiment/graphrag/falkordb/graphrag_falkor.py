@@ -2,6 +2,7 @@
 import argparse
 import json
 
+from experiment.falkordb.falkor import Falkor
 from tqdm import tqdm
 
 from data.dragonball import get_dragonball_info
@@ -9,7 +10,6 @@ from data.multihop import get_multihop_info
 from data.rgb import get_rgb_info
 from data.tqa import get_tqa_info
 from database.entitiesdb import EntitiesDB
-from experiment.falkordb.falkor import Falkor
 from utils import create_dir, file_exist, read_json, save_to_json  # noqa
 from utils.base import print_text
 from utils.pruning import Pruning
