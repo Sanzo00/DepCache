@@ -228,7 +228,7 @@ def graphrag(
             all_prompt_tokens.append(prompt_tokens)
             all_cache_tokens.append(cache_tokens)
             all_cache_rate.append(cache_rate)
-        elif backend == "vllm" or backend == "huggingface":
+        elif backend in ["vllm", "huggingface", "ollama"]:
             generate = llm.complete(prompt=prompt)
         else:
             raise NotImplementedError
@@ -237,6 +237,12 @@ def graphrag(
 
         # answer = [answer]
         label = checkanswer(generate, answer)
+        # label = {
+        #         "Rouge-L-P": 0,
+        #         "Rouge-L-R": 0,
+        #         "Rouge-L-F": 0,
+        # }
+
         all_labels.append(label)
         accuracy = get_accuracy(all_labels)
 
@@ -351,7 +357,7 @@ if __name__ == "__main__":
             max_tokens=args.max_tokens,
             tp_size=len(args.device),
             memory_utilization=0.85,
-            enable_prefix_caching=True,
+            enable_prefix_caching=False,
             temperature=0,
         )
     elif args.backend == "huggingface":
@@ -360,6 +366,14 @@ if __name__ == "__main__":
             model=args.model,
             max_tokens=args.max_tokens,
             device=args.device[0],
+        )
+    elif args.backend == "ollama":
+        llm = LLMEnv(
+            backend="ollama",
+            model=args.model,
+            base_url="http://localhost:11434",
+            max_tokens=args.max_tokens,
+            timeout=1000,
         )
     else:
         raise NotImplementedError
