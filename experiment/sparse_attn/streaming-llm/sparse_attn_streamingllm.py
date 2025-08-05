@@ -1,22 +1,25 @@
 import warnings
 
 warnings.filterwarnings("ignore")
+import argparse
+import time
+
+import numpy as np
 import torch
+from attention_sinks import AutoModelForCausalLM
 from tqdm import tqdm
 from transformers import AutoTokenizer, GenerationConfig
-from attention_sinks import AutoModelForCausalLM
-import argparse
-import numpy as np
+
 from utils import (
     checkanswer,
+    checkanswer_rougel,
     create_dir,
     file_exist,
     get_accuracy,
+    get_accuracy_rougel,
     get_date_now,
     read_json,
     save_to_json,
-    checkanswer_rougel,
-    get_accuracy_rougel,
 )
 from utils.base import print_text
 from utils.prompt import (
@@ -27,12 +30,10 @@ from utils.prompt import (
     qwen_preamble,
     qwen_query,
 )
-import time
+
 
 @torch.no_grad()
-def greedy_generate(
-    model, tokenizer, prompts, max_new_gen: int = 1000
-):
+def greedy_generate(model, tokenizer, prompts, max_new_gen: int = 1000):
 
     past_key_values = None
     input_lengths = []
@@ -43,7 +44,7 @@ def greedy_generate(
             max_new_tokens = 1
         else:
             max_new_tokens = max_new_gen
-            
+
         input_ids = tokenizer(prompt, return_tensors="pt").input_ids
         input_ids = input_ids.to(model.device)
         input_lengths.append(input_ids.shape[1])
@@ -58,11 +59,11 @@ def greedy_generate(
         other_time = 0
         print(f"{max_new_tokens=}")
         for _ in range(max_new_tokens):
-            
+
             model_time -= time.time()
             outputs = model(input_ids, past_key_values=past_key_values, use_cache=True)
             model_time += time.time()
-            
+
             pastkv_time -= time.time()
             past_key_values = outputs.past_key_values
             pastkv_time += time.time()
@@ -70,7 +71,7 @@ def greedy_generate(
             logit_time -= time.time()
             pred_token_idx = outputs.logits[:, -1, :].argmax(dim=-1).unsqueeze(1)
             logit_time += time.time()
-            
+
             append_time -= time.time()
             if prompt_index == len(prompts) - 1:
                 generated_ids.append(pred_token_idx.item())
@@ -84,10 +85,12 @@ def greedy_generate(
             append_time += time.time()
 
             input_ids = pred_token_idx
-            
+
         generate_time += time.time()
 
-        print(f'{prompt_index=}, {len(input_ids)=}, {pastkv_time=:.2f}, {model_time=:.2f}, {logit_time=:.2f}, {append_time=:.2f}, {other_time=:.2f}, {generate_time=:.2f}')
+        print(
+            f"{prompt_index=}, {len(input_ids)=}, {pastkv_time=:.2f}, {model_time=:.2f}, {logit_time=:.2f}, {append_time=:.2f}, {other_time=:.2f}, {generate_time=:.2f}"
+        )
         all_time.append(generate_time)
         # print(generated_ids)
         generated_text = tokenizer.decode(
@@ -95,12 +98,15 @@ def greedy_generate(
             skip_special_tokens=True,
             clean_up_tokenization_spaces=True,
             spaces_between_special_tokens=False,
-            ).strip()
-    
+        ).strip()
+
     return generated_text, input_lengths, sum(all_time)
 
+
 @torch.no_grad()
-def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, max_gen_len=1000):
+def streaming_inference(
+    model, model_name, tokenizer, graphrag_data, log_file, max_gen_len=1000
+):
     if "llama" in model_name.lower():
         preamble = llama_preamble
         query = llama_query
@@ -109,7 +115,7 @@ def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, m
         query = mistral_query
     else:
         raise NotImplementedError
-    
+
     all_labels = []
     data = []
     all_time = []
@@ -121,9 +127,13 @@ def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, m
 
         sub_prompts = []
 
-        context_str_1 = "Graph Retrieval Part 1:\n" + "".join(["".join(kg_seqs) for kg_seqs in context[:4]])
-        context_str_2 = "Graph Retrieval Part 2:\n" + "".join(["".join(kg_seqs) for kg_seqs in context[4:]])
-        
+        context_str_1 = "Graph Retrieval Part 1:\n" + "".join(
+            ["".join(kg_seqs) for kg_seqs in context[:4]]
+        )
+        context_str_2 = "Graph Retrieval Part 2:\n" + "".join(
+            ["".join(kg_seqs) for kg_seqs in context[4:]]
+        )
+
         sub_prompts.append(preamble + context_str_1)
         query_ = query.format(question=question)
         sub_prompts.append(context_str_2 + query_)
@@ -131,9 +141,9 @@ def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, m
         print("context_str_1", len(context_str_1))
         print("context_str_2", len(context_str_2))
 
-
-        
-        generate, input_lengths, generate_time = greedy_generate(model, tokenizer, sub_prompts, max_gen_len)
+        generate, input_lengths, generate_time = greedy_generate(
+            model, tokenizer, sub_prompts, max_gen_len
+        )
 
         all_time.append(generate_time)
         label = checkanswer(generate, answer)
@@ -149,7 +159,9 @@ def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, m
         print_text(f"generate_time_{i}: {generate_time}\n", color="yellow")
         print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="yellow")
         print_text(f"input_lengths_{i}: {input_lengths}\n", color="yellow")
-        print_text(f"avg_input_lengths_{i}: {np.average(all_input_lengths)}\n", color="yellow")
+        print_text(
+            f"avg_input_lengths_{i}: {np.average(all_input_lengths)}\n", color="yellow"
+        )
 
         item["preamble"] = preamble
         item["query"] = query_
@@ -170,14 +182,14 @@ def streaming_inference(model, model_name, tokenizer, graphrag_data, log_file, m
         {
             "accuracy": get_accuracy(all_labels),
             "average_time": np.average(all_time[3:]),
-            "average_input_lengths":np.average(all_input_lengths),
+            "average_input_lengths": np.average(all_input_lengths),
             "sample_num": len(graphrag_data),
             "max_tokens": max_gen_len,
         }
     )
     print_text(f"{data[-1]}\n", color="yellow")
     save_to_json(file_path=log_file, data=data)
-    
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -199,11 +211,11 @@ if __name__ == "__main__":
         model_name_or_path,
         # for efficiency:
         # device_map="auto",
-        device_map={"":0},
+        device_map={"": 0},
         torch_dtype=torch.float16,
         # `attention_sinks`-specific arguments:
         attention_sink_size=args.start_size,
-        attention_sink_window_size=args.recent_size, # <- Low for the sake of faster generation
+        attention_sink_window_size=args.recent_size,  # <- Low for the sake of faster generation
         use_flash_attention_2=True,
     )
     model.eval()
@@ -219,9 +231,7 @@ if __name__ == "__main__":
 
     file_name = data_file.split("/")[-1]
     create_dir(f"./log/{args.start_size}_{args.recent_size}/{model_name}")
-    log_file = (
-        f"./log/{args.start_size}_{args.recent_size}/{model_name}/{file_name[:-5]}_{get_date_now()}.json"
-    )
+    log_file = f"./log/{args.start_size}_{args.recent_size}/{model_name}/{file_name[:-5]}_{get_date_now()}.json"
 
     data = read_json(file_path=data_file)
     print(f"load from {data_file}")

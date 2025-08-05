@@ -4,24 +4,25 @@ import os
 import re
 from typing import Literal
 
-from tqdm import tqdm
-
-from data.prompts import (
+from prompts import (
     alignment_prompt,
     prompt_extract_triplest_str,
     prompt_extract_triplest_str_wo_weici,
     prompt_template_str,
 )
+from tqdm import tqdm
+
+from data.dragonball import get_dragonball_info
 from data.rgb import get_rgb_info
 from utils import file_exist, read_json, save_to_json
-from utils.base import print_text
+from utils.base import print_text, read_json
 
 # from openai_extractor.gpt_extract_triplets import OpenAIExtractor
 home_dir = os.path.expanduser("~")
 from utils.llm_env import LLMEnv
 
 
-def get_triplets2(llm: LLMEnv, context):
+def extract_triplet(llm: LLMEnv, context):
     # prompt_template_strformat(context=context)
     return llm.complete(
         prompt=prompt_extract_triplest_str_wo_weici.format(context=context)
@@ -96,8 +97,8 @@ def llm_extract(llm: LLMEnv, context):
     retry = 3
     while retry > 0:
         try:
-            output = llm.get_triplets(context)
-            output = extract_json_str(output)
+            response = extract_triplet(llm, context=context)
+            output = extract_json_str(response)
             parsed_output = json.loads(output)
             # assert 'entities' in parsed_output and 'triplets' in parsed_output
             assert "triplets" in parsed_output
@@ -128,28 +129,53 @@ if __name__ == "__main__":
 
     parser.add_argument("--start", type=int, default=0)
     parser.add_argument("--end", type=int, default=-1)
+    parser.add_argument("--dataset", type=str, default="rgb_en")
+    parser.add_argument("--backend", type=str, default="openai")
 
     args = parser.parse_args()
-
     print(args)
 
-    from utils.base import read_yaml
-
-    config = read_yaml("../utils/config/config.yaml")
+    config = read_json(f"../utils/{args.backend}_config.json")
+    print(config)
 
     llm = LLMEnv(
-        backend="openai",
-        model="gpt-4o-mini",
-        api_key=config["model"]["OPENAI_API_KEY"],
-        base_url=config["model"]["OPENAI_BASE_URL"],
+        backend=args.backend,
+        model=config["model"],
+        api_key=config["api_key"],
+        base_url=config["base_url"],
     )
 
-    rgb_info = get_rgb_info("en_refine")
+    # llm.hello_world()
+
+    if "rgb_" in args.dataset:
+        data_info = get_rgb_info(f"{args.dataset[4:]}", chunk_size=2048)
+
+    elif "dragonball" == args.dataset:
+        data_info = get_dragonball_info("en", "Summary Question")
+        texts = data_info["texts"]
+        # Summary Question: 415 questions
+
+        # "questions": questions,
+        # "answers": answers,
+        # "languages": languages,
+        # "domains": domains,
+        # "question_types": question_types,
+        # "texts": texts,
+        # print(len(data_info["questions"]))
+        # print(len(texts), type(texts[0]))
+
+    else:
+        raise ValueError(f"Unknown dataset: {args.dataset}")
+
     questions, answers, texts = (
-        rgb_info["questions"],
-        rgb_info["answers"],
-        rgb_info["texts"],
+        data_info["questions"],
+        data_info["answers"],
+        data_info["texts"],
     )
+
+    print("number of questions:", len(questions))
+    print("number of answers:", len(answers))
+    print("number of texts:", len(texts))
 
     if args.end == -1:
         args.end = len(questions)
@@ -159,7 +185,7 @@ if __name__ == "__main__":
     texts = texts[args.start : args.end]
 
     # log_path = f'./tqa_2wiki_triplets{args.start}-{args.end}.json'
-    log_path = f"./rgb_refine_triplets{args.start}-{args.end}.json"
+    log_path = f"./{args.dataset}_triplets{args.start}-{args.end}.json"
 
     triplet_data = {}
     if file_exist(log_path):
@@ -173,23 +199,35 @@ if __name__ == "__main__":
         )
     ):
         if q in triplet_data:
-            print(q[:10], "is alrealy processed!")
+            print(f"<Q: {q[:15]}>", "is alrealy processed!")
             continue
 
-        assert isinstance(text, str)
-        output = llm_extract(llm, context=text)
+        if isinstance(text, str):
+            text = [text]
 
-        if output is None:
-            continue
+        curr_triplets = []
 
-        triplets = [
-            [
-                phrase.capitalize() if isinstance(phrase, str) else phrase
-                for phrase in triplet
+        for t in text:
+
+            output = llm_extract(llm, context=t)
+
+            if output is None:
+                continue
+
+            triplets = [
+                [
+                    phrase.capitalize() if isinstance(phrase, str) else phrase
+                    for phrase in triplet
+                ]
+                for triplet in output["triplets"]
             ]
-            for triplet in output["triplets"]
-        ]
+            print(f"text_len {len(t)}, extract {len(triplets)} triplets.")
 
-        print(f"doc_{i} extract {len(triplets)} triplets.")
-        triplet_data[q] = triplets
+            curr_triplets.extend(triplets)
+
+        print(f"doc_{i} extract {len(curr_triplets)} triplets.")
+        triplet_data[q] = curr_triplets
         save_to_json(log_path, triplet_data)
+
+
+# python extract_triplet.py --start 0 --end 5 --dataset rgb_en_int --backend deepseek

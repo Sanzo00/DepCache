@@ -124,7 +124,8 @@ if __name__ == "__main__":
         "ytick.labelsize": "11",
         "lines.linewidth": 1,
         "legend.fontsize": "11",
-        "figure.figsize": "4, 2.5",
+        "figure.figsize": "4, 1.5",
+        # "figure.figsize": "4, 2.5",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
@@ -133,12 +134,12 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 3,  # 图例列数
-        "anchor": (0.5, 1.2),  # 图例位置
-        "columnspacing": 1.2,  # 横向图例间距
+        "anchor": (0.49, 1.3),  # 图例位置
+        "columnspacing": 1,  # 横向图例间距
         "labelspacing": 1.5,  # 纵向图例间距
         "handletextpad": 0.3,  # 文字距离
         "handleheight": 1,  # 图例高度
-        "handlelength": 1.3,  # 图例宽度
+        "handlelength": 1.1,  # 图例宽度
         "bar_width": 0.25,
         "bar_line": 1.0,
         "colors": [
@@ -180,25 +181,25 @@ if __name__ == "__main__":
             # (rgb, multiho, dragonball)
             [0.47157646, 0.324470904, 0.427104242],  # vllm
             [0.482855357, 0.313131584, 0.445964485],  # sglang
-            [0.309233083, 0.127170060575008, 0.167320900238477],  # depcache
+            [0.309233083, 0.127170061, 0.1673209],  # depcache
         ],
         [  # mistral-7B
             # (rgb, multiho, dragonball)
             [0.601711064, 0.378142725, 0.523038394],  # vllm,
             [0.640027808, 0.38247802, 0.558383928],  # sglang,
-            [0.378061766, 0.13669709116220474, 0.1848571736078996],  # depcache,
+            [0.378061766, 0.136697091, 0.184857174],  # depcache,
         ],
         [  # qwen2.5-14B
             # (rgb, multiho, dragonball)
-            [0.8574293618349685, 0.58962635, 0.805872294],  # vllm,
-            [0.9201821223976686, 0.5653531551361084, 0.7979835867881775],  # sglang,
-            [0.5498363381808566, 0.19999658912420273, 0.26953700414070714],  # depcache,
+            [0.857429362, 0.58962635, 0.805872294],  # vllm,
+            [0.920182122, 0.565353155, 0.797983587],  # sglang,
+            [0.549836338, 0.199996589, 0.269537004],  # depcache,
         ],
         [  # Qwen2.5-32B
             # (rgb, multiho, dragonball)
             [1.344622231, 0.865864375, 1.172434415],  # vllm,
-            [1.370023769, 0.8449251040816307, 1.1913263499736786],  # sglang,
-            [0.7778626078182889, 0.285568085, 0.374764729],  # depcache,
+            [1.370023769, 0.844925104, 1.19132635],  # sglang,
+            [0.777862608, 0.285568085, 0.374764729],  # depcache,
         ],
     ]
 
@@ -237,5 +238,5 @@ if __name__ == "__main__":
             xticks,
             ytick,
             ylim,
-            figpath=f"./pdf/TTFT_{model}.pdf",
+            figpath=f"TTFT_{model}_revision.pdf",
         )

@@ -10,11 +10,19 @@ dragonball_summary = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summ
 dragonball_summarization = "/home/yangxb/DepCache/depattn/log_retireve/dragonball_Summarization_Question_refine_ent10_pruning30.json"
 
 rgb_en = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_refine_ent10_pruning30.json"
-rgb_fact = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_fact_refine_ent10_pruning30.json"
-rgb_int = "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_int_refine_ent10_pruning30.json"
+rgb_fact = (
+    "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_fact_refine_ent10_pruning30.json"
+)
+rgb_int = (
+    "/home/yangxb/DepCache/depattn/log_retireve/rgb_en_int_refine_ent10_pruning30.json"
+)
 
-multihop_ttft = "/home/yangxb/DepCache/experiment/TTFT/data/multihop_refine_ent10_pruning30.json"
-dragonball_ttft = "/home/yangxb/DepCache/experiment/TTFT/data/dragonball_refine_ent10_pruning30.json"
+multihop_ttft = (
+    "/home/yangxb/DepCache/experiment/TTFT/data/multihop_refine_ent10_pruning30.json"
+)
+dragonball_ttft = (
+    "/home/yangxb/DepCache/experiment/TTFT/data/dragonball_refine_ent10_pruning30.json"
+)
 rgb_ttft = "/home/yangxb/DepCache/experiment/TTFT/data/rgb_refine_ent10_pruning30.json"
 # model
 base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
@@ -30,12 +38,11 @@ def run_baseline(
     max_tokens=20,
     num=-1,
 ):
-    
+
     if isinstance(device, str):
         os.environ["CUDA_VISIBLE_DEVICES"] = ",".join(device.split())
     else:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(device)
-
 
     for input_file in input_files:
         command = (

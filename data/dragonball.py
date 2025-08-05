@@ -15,7 +15,7 @@ def get_dragonball_info(language=None, query_type=None):
     assert file_exist(corpus_path), f"{corpus_path} not exist!"
 
     # query_type {'Factual Question', 'Multi-hop Reasoning Question', 'Summary Question','Summarization Question',
-    #             'Irrelevant Unsolvable Question', 'Multi-document Information Integration Question', 
+    #             'Irrelevant Unsolvable Question', 'Multi-document Information Integration Question',
     #             'Multi-document Comparison Question', 'Multi-document Time Sequence Question'}
 
     questions = []
@@ -23,7 +23,7 @@ def get_dragonball_info(language=None, query_type=None):
     question_types = []
     languages = []
     domains = []
-    texts = [] 
+    texts = []
 
     data = read_jsonl(data_path)
     corpus = read_jsonl(corpus_path)
@@ -33,6 +33,39 @@ def get_dragonball_info(language=None, query_type=None):
 
     for ins in data:
         # contexts.append(ins["context"])
+
+        domain = ins["domain"]
+        language_ins = ins["language"]
+        query_type_ins = ins["query"]["query_type"]
+
+        # query_type_st.add(query["query_type"])
+        # if query["query_type"] not in ["Factual Question"]:
+        #     continue
+        # ground_truth = ins["ground_truth"]
+        # print(language, language_ins)
+        if language is not None and language != language_ins:
+            continue
+
+        # print(query_type, query_type_ins)
+        if query_type is not None and query_type != query_type_ins:
+            continue
+
+        question = ins["query"]["content"]
+        answer = ins["ground_truth"]["content"]
+
+        assert isinstance(question, str)
+        assert isinstance(answer, str)
+
+        questions.append(question)
+        answers.append(answer)
+        languages.append(language_ins)
+        domains.append(domain)
+        question_types.append(query_type_ins)
+
+    for chunk in corpus:
+        if language is not None and language != chunk["language"]:
+            continue
+        texts.append(chunk["content"])
 
         domain = ins["domain"]
         language_ins = ins["language"]
@@ -64,7 +97,7 @@ def get_dragonball_info(language=None, query_type=None):
         if language is not None and language != chunk["language"]:
             continue
         texts.append(chunk["content"])
-        
+
     data_info = {
         # "contexts": contexts,
         "questions": questions,
@@ -79,6 +112,9 @@ def get_dragonball_info(language=None, query_type=None):
 
 
 if __name__ == "__main__":
+
+    # Summary Question: 415 questions
+    # Summarization Question: 118 questions
 
     data_info = get_dragonball_info()
     print(f"questions: {len(data_info['questions'])}")

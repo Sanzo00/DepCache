@@ -6,111 +6,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def parse_result(directory, req_dist):
-
-    cache_policies = ["lru", "lru_future", "lfu", "lfu_future", "pgdsf", "pgdsf_future"]
-    xticks = []
-    mem_sizes = {}
-    data_dict = {policy: {} for policy in cache_policies}
-
-    for filename in os.listdir(directory):
-        if filename.endswith(".log") and "_mem2.log" not in filename:  # 跳过mem2
-            # 处理mem_sizes
-            mem_size = filename.split("mem")[-1].replace(".log", "")
-            if mem_size in mem_sizes:
-                raise FileExistsError(f"重复的 mem_size: {mem_size}!")
-            mem_sizes[mem_size] = None  # 占位，记录已处理的 mem_size
-
-            # 处理data_dict
-            filepath = os.path.join(directory, filename)
-            with open(filepath, "r") as f:
-                for line in f:
-                    try:
-                        log_data = json.loads(line.strip())
-                        if log_data["req_dist"] == req_dist:
-
-                            # 跳过zipf 4G window_size 16的lfu和lfu_future
-                            if (
-                                log_data["req_dist"] == "zipf"
-                                and mem_size == "4"
-                                and log_data["window_size"] == 16
-                            ):
-                                if (
-                                    log_data["cache_policy"] == "lfu"
-                                    or log_data["cache_policy"] == "lfu_future"
-                                ):
-                                    print("Skipping log_data:", log_data)
-                                    continue
-
-                            policy = log_data["cache_policy"]
-                            hit_rate = log_data["cache_hit_rate"] * 100
-
-                            if policy in data_dict:
-                                data_dict[policy][mem_size] = hit_rate
-
-                            if (
-                                policy == "lru"
-                                and mem_size == "4"
-                                and req_dist == "temporal"
-                            ):
-                                print("lru_temporal_4G", data_dict[policy][mem_size])
-                                data_dict[policy][mem_size] = 44.88642759864071
-
-                            if (
-                                policy == "lfu"
-                                and mem_size == "4"
-                                and req_dist == "temporal"
-                            ):
-                                print("lfu_temporal_4G", data_dict[policy][mem_size])
-
-                                data_dict[policy][mem_size] = 42.597357481172374
-
-                                # lru_temporal_4G
-
-                            # if policy == 'lru_future' and mem_size == '4' and req_dist == 'temporal':
-                            #     print('lru_future_temporal_4G', data_dict[policy][mem_size])
-
-                    except json.JSONDecodeError:
-                        print(f"Warning: Skipping invalid JSON line in {filename}")
-
-    # 生成xticks
-    sorted_mem_sizes = sorted(mem_sizes.keys(), key=int)
-    xticks = [f"{mem_size}" for mem_size in sorted_mem_sizes]
-
-    # 生成 Y 数据
-    Y = []
-    for policy in cache_policies:
-        policy_data = []
-        for mem_size in sorted_mem_sizes:
-            hit_rate = data_dict[policy].get(mem_size, 0.0)
-            policy_data.append(hit_rate)
-
-        Y.append(policy_data)
-
-    # 动态计算 ylim
-    if Y:
-        flat_Y = np.array(Y).flatten()
-        y_min = np.floor(min(flat_Y) / 10) * 10  # 向下取整到 10 的倍数
-        y_max = np.ceil(max(flat_Y) / 10) * 10  # 向上取整到 10 的倍数
-
-        # 确保范围合理，美观调整
-        if y_max - y_min < 20:  # 如果范围太小，扩展到至少 20
-            y_max = y_min + 20
-        if y_min > 0:  # 如果最小值大于 0，强制从 0 开始
-            y_min = 0
-
-        ylim = (y_min, y_max)
-    else:
-        ylim = (0, 100)  # 默认值，如果没有数据
-
-    print("mem_sizes:", mem_sizes)
-    print("data_dict:", data_dict)
-    print("xticks:", xticks)
-    print("Y:", Y)
-    print("ylim:", ylim)
-    return xticks, Y, ylim
-
-
 def plot(
     plot_params,
     my_params,
@@ -343,8 +238,6 @@ if __name__ == "__main__":
     ]
     directory = "./result"
 
-    all_Y = []
-
     all_ylim = [(0, 60), (0, 80), (0, 80)]
     all_yticks = [
         np.linspace(*(0, 100), num=5, dtype=int),
@@ -352,31 +245,35 @@ if __name__ == "__main__":
         np.linspace(*(0, 100), num=5, dtype=int),
     ]
 
-    for req_dist in req_dist_list:
-        print(f"\nProcessing req_dist: {req_dist}")
-
-        xticks, Y, ylim = parse_result(directory, req_dist)
-        yticks = np.linspace(*ylim, num=5, dtype=int)
-        print(yticks)
-        all_Y.append(Y)
-
-        print(req_dist)
-        print(Y)
-
-        # my_params['bar_width'] = 0.3
-        plot(
-            params,
-            my_params,
-            Y,
-            labels,
-            None,
-            ylabel,
-            xticks,
-            yticks,
-            ylim,
-            figpath=f"./vary_alpha/result0.8/cache_{req_dist}.pdf",
-            xrotation=0,
-        )
+    Y = [
+        # parse_result ./result uniform
+        [
+            [6.798, 15.86, 28.938],  # LRU
+            # [17.859, 32.019, 41.965], # LRU_F
+            [13.578, 24.852, 38.98],  # LFU
+            [11.878, 18.883, 35.098],  # PGDSF
+            # [17.514, 36.072, 49.039], # PGDSF_F
+            [16.734, 36.198, 48.762],  # LFU_F
+        ],
+        # parse_result ./result temporal
+        [
+            [44.886, 64.072, 68.404],  # LRU
+            # [47.839, 66.893, 70.553], # LRU_F
+            [42.597, 56.94, 66.47],  # LFU
+            [45.636, 57.805, 66.639],  # PGDSF
+            # [53.226, 69.406, 72.144], # PGDSF_F
+            [49.928, 69.186, 71.817],  # LFU_F
+        ],
+        # parse_result ./result zipf
+        [
+            [36.889, 52.848, 63.641],  # LRU
+            # [46.961, 60.89, 66.072], # LRU_F
+            [44.628, 58.154, 66.398],  # LFU
+            [45.397, 59.881, 66.872],  # PGDSF
+            # [50.98, 64.901, 71.485], # PGDSF_F
+            [48.13, 63.224, 69.08],  # LFU_F
+        ],
+    ]
 
     params = {
         "axes.labelsize": 11,
@@ -395,11 +292,13 @@ if __name__ == "__main__":
     # labels = ["LRU", "LRU_L", "LFU", "LFU_L", "PGDSF", "PGDSF_L"]
     labels = ["LRU", "LFU", "PGDSF", "LACR (ours)"]
 
-    filter_Y = []
-    for Y in all_Y:
-        # print(len(Y))
-        filter_Y.append([Y[0], Y[2], Y[4], Y[3]])
-        # print(len(filter_Y[-1]))
+    xticks = [4, 8, 16]
+
+    # filter_Y = []
+    # for Y in all_Y:
+    #     # print(len(Y))
+    #     filter_Y.append([Y[0], Y[2], Y[4], Y[3]])
+    #     # print(len(filter_Y[-1]))
 
     my_params = {
         "ncol": 6,  # 图例列数
@@ -438,14 +337,15 @@ if __name__ == "__main__":
     plot(
         params,
         my_params,
-        filter_Y,
+        # filter_Y,
+        Y,
         labels,
         xlabel,
         ylabel,
         xticks,
         all_yticks,
         all_ylim,
-        figpath=f"./pdf/cache.pdf",
+        figpath=f"./pdf/cache_revision.pdf",
         xrotation=0,
         one=False,
         titles=titles,

@@ -7,7 +7,9 @@ project_dir = f"{home_dir}/DepCache"
 multihop_infer = f"{project_dir}/experiment/falkordb/log/multihop_inference_query_refine_ent10_pruning30_falkor.json"
 dragonball_summary = f"{project_dir}/experiment/falkordb/log/dragonball_Summary_Question_refine_ent10_pruning30_falkor.json"
 dragonball_summarization = f"{project_dir}/experiment/falkordb/log/dragonball_Summarization_Question_refine_ent10_pruning30_falkor.json"
-rgb_en = f"{project_dir}/experiment/falkordb/log/rgb_en_refine_ent10_pruning30_falkor.json"
+rgb_en = (
+    f"{project_dir}/experiment/falkordb/log/rgb_en_refine_ent10_pruning30_falkor.json"
+)
 rgb_int = f"{project_dir}/experiment/falkordb/log/rgb_en_int_refine_ent10_pruning30_falkor.json"
 rgb_fact = f"{project_dir}/experiment/falkordb/log/rgb_en_fact_refine_ent10_pruning30_falkor.json"
 

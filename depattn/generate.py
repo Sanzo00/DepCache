@@ -31,6 +31,14 @@ from depattn.dep_prompt import DepPrompt, process_attention_mask
 from utils import read_json  # noqa
 from utils import checkanswer, checkanswer_rougel, get_accuracy, get_accuracy_rougel
 from utils.base import print_text
+from utils.prompt import (
+    llama_preamble,
+    llama_query,
+    mistral_preamble,
+    mistral_query,
+    qwen_preamble,
+    qwen_query,
+)
 
 # from depattn.dep_prompt import Node
 
@@ -98,7 +106,9 @@ def apply_pkv_rerotary_position_embeddings(
 
 
 def merge_and_rotary_past_key_values(
-    pkvs: List[DynamicCache], emb: LlamaRotaryEmbedding
+    pkvs: List[DynamicCache],
+    emb: LlamaRotaryEmbedding,
+    rerotary: bool = True,
 ) -> DynamicCache:
     cache = pkvs[0]
     for l_idx in range(0, len(cache)):
@@ -112,7 +122,8 @@ def merge_and_rotary_past_key_values(
             + [pkvs[b_idx].value_cache[l_idx] for b_idx in range(1, len(pkvs))],
             dim=-2,
         )
-    cache = apply_pkv_rotary_position_embeddings(pkv=cache, emb=emb)
+    if rerotary:
+        cache = apply_pkv_rotary_position_embeddings(pkv=cache, emb=emb)
     return cache
 
 
@@ -203,12 +214,15 @@ def depattn_generate(
     emb: LlamaRotaryEmbedding,
     tokenizer: PreTrainedTokenizer,
     mode: str,
+    rerotary: bool = True,
 ) -> str:
 
     if mode == "block":
         past_key_values, input_ids = make_depattn_block(item=item, model=model, emb=emb)
         past_key_values = merge_and_rotary_past_key_values(
-            pkvs=past_key_values, emb=emb
+            pkvs=past_key_values,
+            emb=emb,
+            rerotary=rerotary,
         )
         input_length = input_ids.size(-1)
 
@@ -224,7 +238,8 @@ def depattn_generate(
         generation_config=generation_config,
         past_key_values=past_key_values,
         use_cache=True,
-        eos_token_id=[tokenizer.eos_token_id],
+        # eos_token_id=[tokenizer.eos_token_id],
+        # eos_token_id=None,
         tokenizer=tokenizer,
     )
 
@@ -239,6 +254,7 @@ class Args:
     device: int
     mode: str
     max_tokens: int
+    rerotary: int
 
 
 def parse_args() -> Args:
@@ -246,6 +262,7 @@ def parse_args() -> Args:
     parser.add_argument("--model_name", type=str)
     parser.add_argument("--input_file", type=str)
     parser.add_argument("--device", type=int, default=0)
+    parser.add_argument("--rerotary", type=int, default=1)
     parser.add_argument("--log_file", type=str, default="")
     parser.add_argument("--mode", type=str, default="block_system")
     parser.add_argument(
@@ -287,6 +304,7 @@ def parse_args() -> Args:
         device=args.device,
         mode=args.mode,
         max_tokens=args.max_tokens,
+        rerotary=args.rerotary,
     )
 
 
@@ -297,10 +315,22 @@ def load_test_data(test_fp, tokenizer, max_length=8000):
     return dataset.dataset.raw_dataset
 
 
-def load_test_data_prompt(test_fp, tokenizer, max_length=8000):
+def load_test_data_prompt(model_name, test_fp, tokenizer, max_length=8000):
 
     print(test_fp)
     dataset = read_json(test_fp)
+
+    if "llama" in model_name.lower():
+        preamble = llama_preamble
+        query = llama_query
+    elif "mistral" in model_name.lower():
+        preamble = mistral_preamble
+        query = mistral_query
+    elif "qwen" in model_name.lower():
+        preamble = qwen_preamble
+        query = qwen_query
+    else:
+        raise NotImplementedError
 
     prompts = []
 
@@ -309,9 +339,15 @@ def load_test_data_prompt(test_fp, tokenizer, max_length=8000):
         context = data["context"]
         question = data["question"]
         answer = data["answer"]
-        preamble = data["preamble"]
-        query = data["query"]
-        prompt = data["prompt"]
+        # preamble = data["preamble"]
+        # query = data["query"]
+        # prompt = data["prompt"]
+
+        query_ = query.format(question=question)
+
+        context_str = "\n".join(["\n".join(kg_seqs) for kg_seqs in context])
+
+        prompt = preamble + context_str + query_
 
         # query_input_ids = tokenizer.encode(query, add_special_tokens=False)
         # sys_input_ids = tokenizer.encode(preamble, add_special_tokens=False)
@@ -327,7 +363,7 @@ def load_test_data_prompt(test_fp, tokenizer, max_length=8000):
         # exit(0)
 
         dep_prompt = DepPrompt(
-            tokenizer=tokenizer, system=preamble, context=context, query=query
+            tokenizer=tokenizer, system=preamble, context=context, query=query_
         )
 
         dep_prompt.id = id
@@ -360,8 +396,9 @@ def load_llm(model_name):
         emb = MistralRotaryEmbedding(
             dim=config.hidden_size // config.num_attention_heads,
             max_position_embeddings=config.max_position_embeddings,
-            base=config.rope_theta
+            base=config.rope_theta,
         ).to(device=model.device, dtype=torch.float32)
+
     elif "qwen" in model_name.lower():
         emb = Qwen2RotaryEmbedding(config=config).to(
             device=model.device, dtype=torch.float32
@@ -381,6 +418,7 @@ def load_llm(model_name):
 
 def main():
     args = parse_args()
+    print(args)
     set_seed(seed=42)
 
     model, emb, tokenizer = load_llm(args.model_name)
@@ -390,8 +428,8 @@ def main():
         temperature=0,
         repetition_penalty=1.0,
         num_beams=1,
-        eos_token_id=tokenizer.eos_token_id,
         max_new_tokens=args.max_tokens,
+        eos_token_id=tokenizer.eos_token_id,
         stop_strings=[
             "<|im_end|>",
             "<|eot_id|>",
@@ -399,11 +437,13 @@ def main():
             "<|endoftext|>",
             "</s>",
         ],
+        # eos_token_id=999999,
+        # stop_strings=None,
     )
 
     # dataset = read_json(args.input_file)
     # dataset = load_test_data(args.input_file, tokenizer)
-    dep_prompts = load_test_data_prompt(args.input_file, tokenizer)
+    dep_prompts = load_test_data_prompt(args.model_name, args.input_file, tokenizer)
 
     print("dataset", len(dep_prompts))
     print(dep_prompts[0].answer)
@@ -423,6 +463,7 @@ def main():
             emb=emb,
             tokenizer=tokenizer,
             mode=args.mode,
+            rerotary=args.rerotary,
         )
 
         label = checkanswer(generated, answer)
@@ -437,7 +478,7 @@ def main():
         log_item.append(
             {
                 "id": id,
-                "prompt": prompt,
+                "prompt": prompt if i % 50 == 0 else None,
                 "generate": generated,
                 "answer": answer,
                 "label": label,

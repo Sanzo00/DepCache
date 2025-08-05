@@ -105,7 +105,7 @@ if __name__ == "__main__":
     # rates = np.round(np.arange(0.3, 10.1, 0.3), 1).tolist()
 
     ######################    model:llama   dataset:rgb
-    rates = [0.3,  0.9, 1.5 , 2.1,  2.7,  3.3, 3.6,  4.5, 7.5, 14.1,  19.2]
+    rates = [0.3, 0.9, 1.5, 2.1, 2.7, 3.3, 3.6, 4.5, 7.5, 14.1, 19.2]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -120,7 +120,26 @@ if __name__ == "__main__":
             backend="sglang",
         )
 
-    rates = [0.3, 0.6, 0.9, 1.2,  1.8, 2.0, 2.1, 2.2, 2.4, 2.7, 3.3, 4.5, 5.4, 8.1, 8.4, 10.5, 11.1,  19.5]
+    rates = [
+        0.3,
+        0.6,
+        0.9,
+        1.2,
+        1.8,
+        2.0,
+        2.1,
+        2.2,
+        2.4,
+        2.7,
+        3.3,
+        4.5,
+        5.4,
+        8.1,
+        8.4,
+        10.5,
+        11.1,
+        19.5,
+    ]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -149,7 +168,6 @@ if __name__ == "__main__":
             ent=8,
             backend="vllm",
         )
-
 
     ######################    model:mistral   dataset:rgb
     rates = [0.3, 0.6, 0.9, 1.2, 1.8, 2.1, 2.4, 4.8, 9.6, 19.8]
@@ -197,9 +215,8 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
     ######################    model:qwen14b   dataset:rgb
-    rates =  [0.3, 0.9, 1.5, 2.1, 3.6, 14.1]
+    rates = [0.3, 0.9, 1.5, 2.1, 3.6, 14.1]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -244,9 +261,8 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
     ######################    model:qwen_32b   dataset:rgb
-    rates = [0.3,0.5, 0.7, 0.9, 1.1, 1.5, 2.7, 4.5]
+    rates = [0.3, 0.5, 0.7, 0.9, 1.1, 1.5, 2.7, 4.5]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -291,10 +307,8 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
-
     ######################    model:llama3   dataset:multihop
-    rates = [0.3,  1.8, 3.3,  5.4, 7.2, 9.9,  16.2]
+    rates = [0.3, 1.8, 3.3, 5.4, 7.2, 9.9, 16.2]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -339,9 +353,8 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
     ######################    model:mistral   dataset:multihop
-    rates = [0.3, 1.8,  3.3,  5.7,  7.2,  12.6, 18.3]
+    rates = [0.3, 1.8, 3.3, 5.7, 7.2, 12.6, 18.3]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -356,7 +369,7 @@ if __name__ == "__main__":
             backend="sglang",
         )
 
-    rates = [0.3, 1.5, 2.7, 3.0, 3.9,  6.3,  8.4,  18.9]
+    rates = [0.3, 1.5, 2.7, 3.0, 3.9, 6.3, 8.4, 18.9]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -385,7 +398,6 @@ if __name__ == "__main__":
             ent=8,
             backend="vllm",
         )
-
 
     ######################    model:qwen14b    dataset:multihop
     rates = [0.3, 1.8, 3.3, 5.4, 7.2, 7.8, 8.7]
@@ -433,9 +445,8 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
     ######################    model:qwen32b    dataset:multihop
-    rates = [0.3, 0.6, 1.2, 1.5, 1.8, 2.1, 2.4, 3.0, 5.0,  8.7]
+    rates = [0.3, 0.6, 1.2, 1.5, 1.8, 2.1, 2.4, 3.0, 5.0, 8.7]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -480,9 +491,6 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
-
-
     ######################    model:llama3    dataset:dragonball
     rates = [0.3, 1.8, 3.3, 4.2, 5.1, 5.4, 16.2]
     print(rates)
@@ -499,7 +507,7 @@ if __name__ == "__main__":
             backend="sglang",
         )
 
-    rates = [0.3, 0.9,1.5, 2.4, 2.8, 3.3, 4.2, 5.7, 6.0]
+    rates = [0.3, 0.9, 1.5, 2.4, 2.8, 3.3, 4.2, 5.7, 6.0]
     print(rates)
     for i in range(3):
         run_benchmark(
@@ -528,7 +536,6 @@ if __name__ == "__main__":
             ent=8,
             backend="vllm",
         )
-
 
     ######################    model:mistral    dataset:dragonball
     rates = [0.3, 2.0, 3.0, 3.3, 4.5, 5.0, 7.2, 7.5, 7.8, 8.1]
@@ -576,7 +583,6 @@ if __name__ == "__main__":
             backend="vllm",
         )
 
-
     ######################    model:qwen14b   dataset:dragonball
     rates = [0.3, 0.6, 1.2, 2.3, 2.8, 6.0, 7.8]
     print(rates)
@@ -622,7 +628,6 @@ if __name__ == "__main__":
             ent=8,
             backend="vllm",
         )
-
 
     ######################    model:qwen32b   dataset:dragonball
     rates = [0.3, 0.6, 1.2, 1.5, 1.8, 6.0, 8.7]

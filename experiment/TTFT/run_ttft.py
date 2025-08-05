@@ -6,13 +6,16 @@ project_dir = f"{home_dir}/DepCache"
 # dataset
 rgb = f"{project_dir}/experiment/TTFT/data/rgb_refine_ent10_pruning30.json"
 multihop = f"{project_dir}/experiment/TTFT/data/multihop_refine_ent10_pruning30.json"
-dragonball = f"{project_dir}/experiment/TTFT/data/dragonball_refine_ent10_pruning30.json"
+dragonball = (
+    f"{project_dir}/experiment/TTFT/data/dragonball_refine_ent10_pruning30.json"
+)
 
 # model
 base_llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
 base_mistral = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
 base_qwen_32b = "/home/hdd/model/Qwen2.5-32B-Instruct"
 base_qwen_14b = "/home/hdd/model/Qwen2.5-14B-Instruct"
+
 
 def run_baseline(
     model_name,
@@ -92,7 +95,6 @@ run_baseline(
     max_tokens=1,
     backend="sglang_depattn",
 )
-
 
 
 #################### qwen2.5-14b

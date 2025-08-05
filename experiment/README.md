@@ -27,10 +27,10 @@ python filter_triplets.py --input rgb_refine_triplets0-5.json --output ./triplet
 # insert the triplets file into the database
 cd ..
 cd database
-python insert_triples.py --input ../triplet/triplets/rgb_triplets.json  --db rgb_test --proc 1 
+python insert_triples.py --input ../triplet/triplets/rgb_triplets.json  --db rgb_test --proc 1
 
 # display database information
-python db-tool.py --dim 1024 --db rgb --info kg 
+python db-tool.py --dim 1024 --db rgb --info kg
 ```
 
 ## 🚀 Experiments

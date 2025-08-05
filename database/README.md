@@ -61,7 +61,8 @@ python db-tool.py --dim 1024 --db tqa  --create kg
 
 
 # Method 1: use nebulagraph api
-python insert_triples.py --data tqa --db tqa
+# python insert_triples.py --data tqa --db tqa
+python insert_triplets.py  --db rgb_fact --proc 1 --input ../triplet/rgb_fact/rgb_en_fact_triplets.json
 ```
 
 > Method 2: NebulaGraph importer

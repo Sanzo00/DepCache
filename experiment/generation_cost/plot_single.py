@@ -149,7 +149,7 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    labels = ["NoRAG", "VectorRAG","GraphRAG"]
+    labels = ["NoRAG", "VectorRAG", "GraphRAG"]
     xticks = ["RGB", "DragonBall", "MultiHop"]
     # xticks = ["RGB", "MultiHop", "DragonBall"]
     #   xlabels = ['(a)', '(b)']
@@ -178,7 +178,6 @@ if __name__ == "__main__":
         [0.22, 0.46, 0.45],  # vectorrag
         [0.38, 0.42, 0.23],  # graphrag
     ]
-
 
     ylim = (0, 0.5)
 
@@ -219,7 +218,6 @@ if __name__ == "__main__":
         [0.58, 1.61, 1.54],  # vectorrag
         [1.60, 1.65, 0.87],  # graphrag
     ]
-
 
     ylim = (0, 1.8)
     yticks = np.round(np.linspace(*ylim, num=5), 1)

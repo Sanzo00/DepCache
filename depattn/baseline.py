@@ -24,14 +24,14 @@ from third_party.sglang.python.sglang.srt.entrypoints.engine import Engine
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
 from utils import (
     checkanswer,
+    checkanswer_rougel,
     create_dir,
     file_exist,
     get_accuracy,
+    get_accuracy_rougel,
     get_date_now,
     read_json,
     save_to_json,
-    checkanswer_rougel,
-    get_accuracy_rougel,
 )
 
 # from data.rgb_info import get_rgb_questions_answer
@@ -228,7 +228,7 @@ def graphrag(
             all_prompt_tokens.append(prompt_tokens)
             all_cache_tokens.append(cache_tokens)
             all_cache_rate.append(cache_rate)
-        elif backend == "vllm" or backend == "huggingface":
+        elif backend in ["vllm", "huggingface", "ollama"]:
             generate = llm.complete(prompt=prompt)
         else:
             raise NotImplementedError
@@ -237,6 +237,12 @@ def graphrag(
 
         # answer = [answer]
         label = checkanswer(generate, answer)
+        # label = {
+        #         "Rouge-L-P": 0,
+        #         "Rouge-L-R": 0,
+        #         "Rouge-L-F": 0,
+        # }
+
         all_labels.append(label)
         accuracy = get_accuracy(all_labels)
 
@@ -245,7 +251,7 @@ def graphrag(
         print_text(f"question_{i}: {question}\n", color="blue")
         print_text(f"response_{i}: {generate}\n", color="green")
         print_text(f"answer_{i}: {answer}\n", color="green")
-        # print_text(f"label_{i}: {label}\n", color="red")
+        print_text(f"label_{i}: {label}\n", color="red")
         print_text(f"accuracy_{i}: {accuracy}\n", color="green")
         print_text(f"generate_time_{i}: {generate_time}\n", color="yellow")
         print_text(f"avg_generate_time_{i}: {np.average(all_time)}\n", color="yellow")
@@ -360,6 +366,14 @@ if __name__ == "__main__":
             model=args.model,
             max_tokens=args.max_tokens,
             device=args.device[0],
+        )
+    elif args.backend == "ollama":
+        llm = LLMEnv(
+            backend="ollama",
+            model=args.model,
+            base_url="http://localhost:11434",
+            max_tokens=args.max_tokens,
+            timeout=1000,
         )
     else:
         raise NotImplementedError

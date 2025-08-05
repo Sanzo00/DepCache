@@ -5,18 +5,18 @@ import time
 
 import numpy as np
 from tqdm import tqdm
+
 from utils import (
     checkanswer,
+    checkanswer_rougel,
     create_dir,
     file_exist,
     get_accuracy,
+    get_accuracy_rougel,
     get_date_now,
     read_json,
     save_to_json,
-    checkanswer_rougel,
-    get_accuracy_rougel,
 )
-
 from utils.base import print_text
 from utils.llm_env import LLMEnv
 from utils.prompt import (
@@ -29,6 +29,7 @@ from utils.prompt import (
 )
 
 sys.path.append(".")
+
 
 def graphrag(
     graphrag_data,
@@ -87,7 +88,9 @@ def graphrag(
             all_cache_tokens.append(cache_tokens)
             all_cache_rate.append(cache_rate)
         elif backend == "vllm" or backend == "huggingface":
-            generate, input_length, generate_len, time_generate = llm.complete(prompt=prompt, return_info=True)
+            generate, input_length, generate_len, time_generate = llm.complete(
+                prompt=prompt, return_info=True
+            )
         else:
             raise NotImplementedError
         generate_time += time.time()

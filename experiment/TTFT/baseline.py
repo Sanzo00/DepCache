@@ -1,18 +1,20 @@
 import argparse
 import sys
 import time
+
 import numpy as np
 from tqdm import tqdm
+
 from utils import (
     checkanswer,
+    checkanswer_rougel,
     create_dir,
     file_exist,
     get_accuracy,
+    get_accuracy_rougel,
     get_date_now,
     read_json,
     save_to_json,
-    checkanswer_rougel,
-    get_accuracy_rougel,
 )
 from utils.base import print_text
 from utils.llm_env import LLMEnv
@@ -26,6 +28,7 @@ from utils.prompt import (
 )
 
 sys.path.append(".")
+
 
 def graphrag(
     graphrag_data,
@@ -237,7 +240,6 @@ if __name__ == "__main__":
 
     assert file_exist(data_file), data_file
     data = read_json(file_path=data_file)
-
 
     print(f"load from {data_file}")
     num = min(args.num, len(data)) if args.num > 0 else len(data)

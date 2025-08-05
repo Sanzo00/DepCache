@@ -4,7 +4,9 @@ home_dir = os.path.expanduser("~")
 project_dir = f"{home_dir}/DepCache"
 
 # dataset
-rgb_ttft = f"{project_dir}/experiment/falkordb/dataset_ttft/rgb_refine_ent10_pruning30.json"
+rgb_ttft = (
+    f"{project_dir}/experiment/falkordb/dataset_ttft/rgb_refine_ent10_pruning30.json"
+)
 multihop_ttft = f"{project_dir}/experiment/falkordb/dataset_ttft/multihop_refine_ent10_pruning30.json"
 dragonball_ttft = f"{project_dir}/experiment/falkordb/dataset_ttft/dragonball_refine_ent10_pruning30.json"
 # model
@@ -38,6 +40,7 @@ def run_baseline(
         )
         print("Running:", command)
         os.system(command)
+
 
 run_baseline(
     model_name=base_llama3,

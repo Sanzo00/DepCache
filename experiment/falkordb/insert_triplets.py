@@ -1,9 +1,11 @@
-from typing import List, Tuple
-from utils import read_json
 import argparse
+from typing import List, Tuple
+
+from utils import read_json
 
 fmt = "\n=== {:30} ===\n"
 from falkor import Falkor
+
 
 def check_triplets(triplets: List[Tuple[str, str, str]]):
     print(f"Total number of triplets: {len(triplets)}")
@@ -21,11 +23,14 @@ def check_triplets(triplets: List[Tuple[str, str, str]]):
         else:
             count_format_error += 1
             print(f"Format error skipped: {triplet}")
-    
+
     print(f"Number of duplicate triplets: {count_repeat}")
     print(f"Number of format error triplets: {count_format_error}")
 
-def find_format_conflict_pairs(triplets: List[Tuple[str, str, str]]) -> List[Tuple[Tuple[str, str, str], Tuple[str, str, str]]]:
+
+def find_format_conflict_pairs(
+    triplets: List[Tuple[str, str, str]],
+) -> List[Tuple[Tuple[str, str, str], Tuple[str, str, str]]]:
 
     conflict_pairs = []
     seen_pairs = set()
@@ -56,11 +61,12 @@ def find_format_conflict_pairs(triplets: List[Tuple[str, str, str]]) -> List[Tup
         print(f"  Triplet 2: {t2}")
     return conflict_pairs
 
+
 def find_missing_triplets(
     original_triplets: List[Tuple[str, str, str]],
-    retrieved_triplets: List[Tuple[str, str, str]]
+    retrieved_triplets: List[Tuple[str, str, str]],
 ) -> List[Tuple[str, str, str]]:
-    
+
     # Original and retrieved triplet sets
     original_set = set(tuple(t) for t in original_triplets if len(t) == 3)
     retrieved_set = set(tuple(t) for t in retrieved_triplets if len(t) == 3)
@@ -88,27 +94,32 @@ def find_missing_triplets(
     print(f"Number of missing triplets: {len(missing)}")
     print(f"Examples of missing triplets: {list(missing)[:10]}")
 
+
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Triplet processing and insertion.")
-    parser.add_argument(
-        "--dataset", type=str, default="dragonball"
-    )
-    parser.add_argument(
-        "--db", type=str, default="test3"
-    )
+    parser.add_argument("--dataset", type=str, default="dragonball")
+    parser.add_argument("--db", type=str, default="test3")
     args = parser.parse_args()
 
     db = Falkor(args.db)
 
-    triplets_path = f"/home/yangxb/DepCache/experiment/falkordb/data/{args.dataset}_triplets.json"
+    triplets_path = (
+        f"/home/yangxb/DepCache/experiment/falkordb/data/{args.dataset}_triplets.json"
+    )
     triplets = read_json(triplets_path)
 
     # Check for duplicate or malformed triplets
     check_triplets(triplets)
 
-    user_input = input("Insert triplets into the graph? (Enter 'y' to confirm, anything else to skip): ").strip().lower()
-    if user_input == 'y':
+    user_input = (
+        input(
+            "Insert triplets into the graph? (Enter 'y' to confirm, anything else to skip): "
+        )
+        .strip()
+        .lower()
+    )
+    if user_input == "y":
         for triplet in triplets:
             if len(triplet) == 3:
                 db.upsert_triplet(triplet)

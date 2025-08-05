@@ -1,5 +1,6 @@
 # from utils.base import print_text
 import argparse
+import json
 
 from tqdm import tqdm
 
@@ -12,7 +13,7 @@ from experiment.falkordb.falkor import Falkor
 from utils import create_dir, file_exist, read_json, save_to_json  # noqa
 from utils.base import print_text
 from utils.pruning import Pruning
-import json
+
 
 def retrieve(
     question,
@@ -43,7 +44,7 @@ def retrieve(
         rel_map = db.get_rel_map(entities=[entity], depth=depth, limit=limit)
         # print('graph query', entity, '\n', rel_map, '\n')
         all_rel_map.update(rel_map)
-    
+
     # print_text(f"all_rel_map: {len(all_rel_map)}\n", color="blue")
     # print_text(f"all_rel_map: {all_rel_map}\n", color="blue")
 
@@ -78,6 +79,7 @@ def retrieve(
         knowledge_sequences = knowledge_sequences_pruning
 
     return knowledge_sequences
+
 
 def graphrag(
     query_type,
@@ -127,7 +129,6 @@ def graphrag(
     questions = questions[start:end]
     answers = answers[start:end]
 
-
     entities_db: EntitiesDB = EntitiesDB(
         db_name=f"{dataset}_entities",
         entities=graph_db.entities,
@@ -135,7 +136,7 @@ def graphrag(
         step=200,
         overwrite=False,
     )
-    
+
     prunner = Pruning(
         model="BAAI/bge-large-en-v1.5",
         device=device,

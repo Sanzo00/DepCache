@@ -1,13 +1,14 @@
 import os
 from typing import Any, Dict, List, Optional, Tuple
+
+import redis
+from falkordb import FalkorDB
 from llama_index.core import (
     StorageContext,
     load_index_from_storage,
 )
 from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
 from llama_index.graph_stores.falkordb import FalkorDBGraphStore
-import redis
-from falkordb import FalkorDB
 
 
 class Falkor:
@@ -27,9 +28,9 @@ class Falkor:
         self.space_name = space_name
         self.verbose = verbose
         self.store: FalkorDBGraphStore = None
-        
+
         db = FalkorDB(host=self.server_ip, port=self.server_port)
-        db.config_set("RESULTSET_SIZE", 100000) #设置查询结果大小
+        db.config_set("RESULTSET_SIZE", 100000)  # 设置查询结果大小
 
         self.graph = db.select_graph(space_name)
         self.info()
@@ -46,7 +47,9 @@ class Falkor:
 
     def init_falkor_store(self):
         graph_store = FalkorDBGraphStore(
-            "redis://localhost:6379", database=self.space_name, decode_responses=True, 
+            "redis://localhost:6379",
+            database=self.space_name,
+            decode_responses=True,
         )
         storage_context = StorageContext.from_defaults(graph_store=graph_store)
         return graph_store, storage_context
@@ -55,11 +58,15 @@ class Falkor:
         print(f"图空间名称: {self.space_name}")
 
         try:
-            entity_result = self.graph.ro_query("MATCH (n) RETURN count(n)", timeout=self.timeout)
+            entity_result = self.graph.ro_query(
+                "MATCH (n) RETURN count(n)", timeout=self.timeout
+            )
             entity_count = entity_result.result_set[0][0]
             print(f"图中有 {entity_count} 个节点")
 
-            edge_result = self.graph.ro_query("MATCH ()-[r]->() RETURN count(r)", timeout=self.timeout)
+            edge_result = self.graph.ro_query(
+                "MATCH ()-[r]->() RETURN count(r)", timeout=self.timeout
+            )
             edge_count = edge_result.result_set[0][0]
             print(f"图中有 {edge_count} 条边")
         except redis.exceptions.ResponseError as e:
@@ -69,7 +76,7 @@ class Falkor:
             else:
                 # 其他类型的错误继续抛出，便于排查
                 raise e
-        
+
     def upsert_triplet(self, triplet: Tuple[str, str, str]):
         self.store.upsert_triplet(*triplet)
 
@@ -105,7 +112,7 @@ class Falkor:
         results = data.result_set
         if not results:
             return rel_map
-        
+
         for record in results:
             nodes = record[0].nodes()
             edges = record[0].edges()
@@ -188,32 +195,36 @@ class Falkor:
         print(f"entities: {len(entities)}")
 
         return set(entities)
-    
+
     def get_triplets(self):
         triplets = []
-        
+
         # 直接查询所有三元组，不使用 SKIP 和 LIMIT
         query = "MATCH (s)-[r]->(t) RETURN s, type(r), t"
         result = self.graph.query(query, timeout=self.timeout)
-        
+
         for record in result.result_set:
-            subject = record[0].properties.get('id', str(record[0]))
+            subject = record[0].properties.get("id", str(record[0]))
             relationship = record[1]
-            target = record[2].properties.get('id', str(record[2]))
-            
+            target = record[2].properties.get("id", str(record[2]))
+
             triplets.append([subject, relationship, target])
-        
+
         if self.verbose:
             print(f"从图 {self.space_name} 中检索到 {len(triplets)} 个三元组")
-        
+
         return triplets
-    
+
 
 if __name__ == "__main__":
 
     space_name = "dragonball"
     db = Falkor(space_name)
-    rel_map = db.get_rel_map(["The admission records for y. evans","Medical orders for y. evans"], depth=2, limit=30)
+    rel_map = db.get_rel_map(
+        ["The admission records for y. evans", "Medical orders for y. evans"],
+        depth=2,
+        limit=30,
+    )
     print(f"len(rel_map): {len(rel_map)}")
     print(f"rel_map: {rel_map}")
 
@@ -229,4 +240,3 @@ if __name__ == "__main__":
     # space_name = "multihop"
     # db = Falkor(space_name)
     # db.delete_graph()
-    
