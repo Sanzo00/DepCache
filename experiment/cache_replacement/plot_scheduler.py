@@ -250,7 +250,7 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 6,  # 图例列数
-        "anchor": (-0.8, 1.37),  # 图例位置
+        "anchor": (-0.8, 1.35),  # 图例位置
         "columnspacing": 3.5,  # 横向图例间距
         "labelspacing": 1.5,  # 纵向图例间距
         "handletextpad": 0.5,  # 文字距离
