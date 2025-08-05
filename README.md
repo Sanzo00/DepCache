@@ -140,7 +140,7 @@ python depattn/run_generate.py
 
 ```bash
 # TTFT
-python experiment/TTFT/run_ttft.py                                   # DepCache
+python experiment/TTFT/run_ttft.py                          # DepCache
 python experiment/graphrag/falkordb/run_ttft.py             # FKGraphRAG
 python experiment/graphrag/msgraphrag/run_ttft.py           # MSGraphRAG
 
