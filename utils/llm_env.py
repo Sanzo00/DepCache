@@ -40,10 +40,12 @@ class EmbeddingEnv:
         model_name: str = "BAAI/bge-large-zh-v1.5",
         device: str = None,  # e.g., "cuda:0" / "cpu" / None(自动)
         normalize: bool = True,
+        batch_size=-1,
     ):
         self.model_name = model_name
         self.normalize = normalize
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.batch_size = batch_size
 
         print(f"Loading model {self.model_name} to {self.device} ...")
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
@@ -67,25 +69,29 @@ class EmbeddingEnv:
         single = isinstance(texts, str)
         texts = [texts] if single else texts
 
-        # Tokenize
-        encoded_input = self.tokenizer(
-            texts, padding=True, truncation=True, return_tensors="pt"
-        ).to(self.device)
+        all_embeddings = []
 
-        # 前缀处理（如果是检索任务，BGE 推荐加 prefix）
-        # 例：query -> "为这个句子生成用于检索相关文档的表示: "
-        #      passage -> "为这个段落生成用于检索相关文档的表示: "
-        # 可以在调用时自行加前缀，不在类里强制
+        batch_size = self.batch_size if self.batch_size > 0 else len(texts)
 
-        with torch.no_grad():
-            model_output = self.model(**encoded_input)
-            embeddings = model_output[0][:, 0]  # CLS pooling
+        for i in range(0, len(texts), batch_size):
+            batch_texts = texts[i : i + batch_size]
+            encoded_input = self.tokenizer(
+                batch_texts, padding=True, truncation=True, return_tensors="pt"
+            ).to(self.device)
 
-        if self.normalize:
-            embeddings = torch.nn.functional.normalize(embeddings, p=2, dim=1)
+            with torch.no_grad():
+                model_output = self.model(**encoded_input)
+                batch_embeddings = model_output[0][:, 0]  # CLS pooling
 
-        embs_np = embeddings.cpu().numpy()
-        return embs_np[0] if single else embs_np
+            if self.normalize:
+                batch_embeddings = torch.nn.functional.normalize(
+                    batch_embeddings, p=2, dim=1
+                )
+
+            all_embeddings.append(batch_embeddings.cpu())
+
+        all_embeddings = torch.cat(all_embeddings, dim=0).numpy()
+        return all_embeddings[0] if single else all_embeddings
 
     def get_embedding(self, text: str) -> np.ndarray:
         return self._encode(text)
