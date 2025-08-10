@@ -1,35 +1,16 @@
+import atexit
 import os
 import re
+import sys
 import time
 
 # from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-
-# from utils.openai_env import service_context
-from llama_index.core import (
-    KnowledgeGraphIndex,
-    StorageContext,
-    load_index_from_storage,
-)
-from llama_index.core.retrievers import KnowledgeGraphRAGRetriever
-
-# from utils.utils import create_dir
-from llama_index.core.schema import (  # BaseNode,; MetadataMode,; QueryBundle,
-    NodeWithScore,
-    TextNode,
-)
-
-# from llama_index.core.graph_stores.nebula import NebulaGraphStore
-from llama_index.legacy.graph_stores.nebulagraph import NebulaGraphStore
 from nebula3.Config import Config
-
-# from nebula3.common.ttypes import ErrorCode
-# from nebula3.gclient.net import Connection
-# from nebula3.gclient.net.SessionPool import SessionPool
-# from nebula3.Config import SessionPoolConfig
 from nebula3.gclient.net import ConnectionPool
+from tenacity import retry, stop_after_attempt, wait_random_exponential
 
 from database.FormatResp import print_resp
 
@@ -38,17 +19,17 @@ from database.FormatResp import print_resp
 from utils.base import file_exist, print_text
 from utils.llm_env import EmbeddingEnv
 
-# import sys
-# sys.path.append('.')
-# sys.path.append('..')
+QUOTE = '"'
+RETRY_TIMES = 3
+WAIT_MIN_SECONDS = 0.5
+WAIT_MAX_SECONDS = 10
 
-# from database.utils import *
+import logging
+
+logger = logging.getLogger(__name__)
 
 
-# from utils.extract_subgraph import filter_pr_rels
-# from utils.pruning import semantic_pruning, semantic_pruning_triplets
-
-fmt = "\n=== {:30} ===\n"
+from string import Template
 
 
 class NebulaClient:
@@ -63,47 +44,36 @@ class NebulaClient:
 
         self.session = self.connection_pool.get_session("root", "nebula")
 
-    def __del__(self):
-        if self.connection_pool:
-            self.connection_pool.close()
-        if self.session:
-            try:
-                self.session.release()
-            except Exception as e:
-                print(f"Unexpected error: {e}")
-
-    def create_space(self, space_name):
+    def create_space(self, db_name):
         self.session.execute(
-            f"CREATE SPACE IF NOT EXISTS {space_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);"
+            f"CREATE SPACE IF NOT EXISTS {db_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);"
         )
         time.sleep(10)
         self.session.execute(
-            f"USE {space_name}; CREATE TAG IF NOT EXISTS entity(name string);"
+            f"USE {db_name}; CREATE TAG IF NOT EXISTS entity(name string);"
         )
         self.session.execute(
-            f"USE {space_name}; CREATE EDGE IF NOT EXISTS relationship(relationship string);"
+            f"USE {db_name}; CREATE EDGE IF NOT EXISTS relationship(relationship string);"
         )
         self.session.execute(
-            f"USE {space_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));"
+            f"USE {db_name}; CREATE TAG INDEX IF NOT EXISTS entity_index ON entity(name(256));"
         )
         time.sleep(10)
 
-    def drop_space(self, space_name):
-        if not isinstance(space_name, list):
-            space_name = [space_name]
-        for space in space_name:
+    def drop_space(self, db_name):
+        if not isinstance(db_name, list):
+            db_name = [db_name]
+        for space in db_name:
             self.session.execute(f"drop space {space}")
 
-    def info(self, space_name):
-        result = self.session.execute(
-            f"use {space_name}; submit job stats; show stats;"
-        )
+    def info(self, db_name):
+        result = self.session.execute(f"use {db_name}; submit job stats; show stats;")
         print(result)
         print_resp(result)
 
-    def count_edges(self, space_name):
+    def count_edges(self, db_name):
         result = self.session.execute(
-            f"use {space_name}; MATCH (m)-[e]->(n) RETURN COUNT(*);"
+            f"use {db_name}; MATCH (m)-[e]->(n) RETURN COUNT(*);"
         )
         print_resp(result)
 
@@ -112,38 +82,38 @@ class NebulaClient:
         print_resp(result)
         return result
 
-    def get_all_space_name(self):
+    def get_all_db_name(self):
         # result = self.session.execute('SHOW SPACES LIKE rgb2;')
-        # print('all_space_name:', result)
+        # print('all_db_name:', result)
 
         result = self.session.execute("SHOW SPACES;")
         names = result.column_values(key="Name")
         # names = [x.get_value() for x in names]
-        print("all_space_name:", names)
+        print("all_db_name:", names)
         # assert isinstance(names, list)
         return names
 
-    def show_edges(self, space_name, limits):
+    def show_edges(self, db_name, limits):
         result = self.session.execute(
-            f"use {space_name}; MATCH ()-[e]->() RETURN e LIMIT {limits};"
+            f"use {db_name}; MATCH ()-[e]->() RETURN e LIMIT {limits};"
         )
         print_resp(result)
 
-    def clear(self, space_name):
-        query = f"CLEAR SPACE {space_name};"
+    def clear(self, db_name):
+        query = f"CLEAR SPACE {db_name};"
         self.session.execute(query)
 
-    def save_triplets(self, space_name, file_path=None):
+    def save_triplets(self, db_name, file_path=None):
         if not file_path:
-            file_path = space_name + "_triplets.json"
-        all_triples = self.get_triplets(space_name=space_name)
+            file_path = db_name + "_triplets.json"
+        all_triples = self.get_triplets(db_name=db_name)
         from utils.base import save_to_json
 
         save_to_json(file_path=file_path, data=all_triples)
 
-    def get_triplets(self, space_name):
+    def get_triplets(self, db_name):
         result = self.session.execute(
-            f"use {space_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;"
+            f"use {db_name}; MATCH (n1)-[e]->(n2) RETURN n1, e, n2;"
         )
 
         all_triples = []
@@ -174,7 +144,7 @@ class NebulaClient:
                 triplet = [head, relation, tail]
                 all_triples.append(triplet)
         else:
-            print(f"No triplets found {space_name}.")
+            print(f"No triplets found {db_name}.")
 
         all_triples = set(tuple(triplet) for triplet in all_triples)
         all_triples = [list(triplet) for triplet in all_triples]
@@ -182,19 +152,121 @@ class NebulaClient:
         return all_triples
 
 
+rel_query_sample_edge = Template(
+    """
+MATCH ()-[e:`$edge_type`]->()
+RETURN [src(e), dst(e)] AS sample_edge LIMIT 1
+"""
+)
+
+rel_query_edge_type = Template(
+    """
+MATCH (m)-[:`$edge_type`]->(n)
+  WHERE id(m) == $quote$src_id$quote AND id(n) == $quote$dst_id$quote
+RETURN "(:" + tags(m)[0] + ")-[:$edge_type]->(:" + tags(n)[0] + ")" AS rels
+"""
+)
+
+
+def hash_string_to_rank(string: str) -> int:
+    # get signed 64-bit hash value
+    signed_hash = hash(string)
+
+    # reduce the hash value to a 64-bit range
+    mask = (1 << 64) - 1
+    signed_hash &= mask
+
+    # convert the signed hash value to an unsigned 64-bit integer
+    if signed_hash & (1 << 63):
+        unsigned_hash = -((signed_hash ^ mask) + 1)
+    else:
+        unsigned_hash = signed_hash
+
+    return unsigned_hash
+
+
+def prepare_subjs_param(
+    subjs: Optional[List[str]], vid_type: str = "FIXED_STRING(256)"
+) -> Dict:
+    """Prepare parameters for query."""
+    if subjs is None:
+        return {}
+    from nebula3.common import ttypes
+
+    subjs_list = []
+    subjs_byte = ttypes.Value()
+
+    # filter non-digit string for INT64 vid type
+    if vid_type == "INT64":
+        subjs = [subj for subj in subjs if subj.isdigit()]
+        if len(subjs) == 0:
+            logger.warning(
+                f"KG is with INT64 vid type, but no digit string is provided."
+                f"Return empty subjs, and no query will be executed."
+                f"subjs: {subjs}"
+            )
+            return {}
+    for subj in subjs:
+        if not isinstance(subj, str):
+            raise TypeError(f"Subject should be str, but got {type(subj).__name__}.")
+        subj_byte = ttypes.Value()
+        if vid_type == "INT64":
+            assert subj.isdigit(), (
+                "Subject should be a digit string in current "
+                "graph store, where vid type is INT64."
+            )
+            subj_byte.set_iVal(int(subj))
+        else:
+            subj_byte.set_sVal(subj)
+        subjs_list.append(subj_byte)
+    subjs_nlist = ttypes.NList(values=subjs_list)
+    subjs_byte.set_lVal(subjs_nlist)
+    return {"subjs": subjs_byte}
+
+
+def escape_str(value: str) -> str:
+    """Escape String for NebulaGraph Query."""
+    patterns = {
+        '"': " ",
+    }
+    for pattern in patterns:
+        if pattern in value:
+            value = value.replace(pattern, patterns[pattern])
+    if value[0] == " " or value[-1] == " ":
+        value = value.strip()
+
+    return value
+
+
 class NebulaDB:
 
     def __init__(
         self,
-        space_name,
-        log_file="./database/nebula.log",
+        space_name: Optional[str] = None,
+        session_pool: Optional[Any] = None,
+        edge_types: Optional[List[str]] = ["relationship"],
+        rel_prop_names: Optional[List[str]] = ["relationship,"],
+        tags: Optional[List[str]] = ["entity"],
+        tag_prop_names: Optional[List[str]] = ["name,"],
+        include_vid: bool = True,
+        session_pool_kwargs: Optional[Dict[str, Any]] = {},
         server_ip="127.0.0.1",
         server_port="9669",
-        create=False,
-        verbose=False,
-    ):
-        #  verbose=False, retriever=False, llm_env=None):
-        self.log_file = log_file
+        **kwargs: Any,
+    ) -> None:
+        """Initialize NebulaGraph graph store.
+
+        Args:
+            session_pool: NebulaGraph session pool.
+            space_name: NebulaGraph space name.
+            edge_types: Edge types.
+            rel_prop_names: Relation property names corresponding to edge types.
+            tags: Tags.
+            tag_prop_names: Tag property names corresponding to tags.
+            session_pool_kwargs: Keyword arguments for NebulaGraph session pool.
+            **kwargs: Keyword arguments.
+        """
+
         self.server_ip = server_ip
         self.server_port = server_port
 
@@ -202,211 +274,517 @@ class NebulaDB:
         os.environ["NEBULA_PASSWORD"] = "nebula"  # default is "nebula"
         os.environ["NEBULA_ADDRESS"] = f"{self.server_ip}:{self.server_port}"
 
-        self.space_name = space_name
-        self.edge_types = ["relationship"]
-        self.rel_prop_names = ["relationship"]
-        self.tags = ["entity"]
-        self.client = NebulaClient()
-        self.verbose = verbose
-        self.store: NebulaGraphStore = None
-
-        # if self.space_name not in self.client.get_all_space_name():
-        #     names = self.client.get_all_space_name()
-        #     print(f'#{self.space_name}#')
-        #     print(names, type(names))
-        #     print(type(self.space_name))
-        #     for x in names:
-        #         print(x, type(x))
-        #     print('not in', self.space_name not in names)
-        #     print(self.space_name in names)
-        #     print(f"{self.space_name} not exist, now create it!")
-        #     # self.client.create_space(self.space_name)
+        self._space_name = space_name
+        # self.client = NebulaClient()
+        self.client = None
+        self.entities = None
 
         try:
-            self.store, self.storage_context = self.init_nebula_store()
-        except Exception:
-            print(
-                f"please use NebulaClient().create() to create space {self.space_name}!!!\n\n\n"
+            import nebula3  # noqa
+        except ImportError:
+            raise ImportError(
+                "Please install NebulaGraph Python client first: "
+                "`pip install nebula3-python`"
             )
-        self.graph_schema = self.store.get_schema(refresh=None)
+        assert space_name is not None, "space_name should be provided."
+        self._space_name = space_name
+        self._session_pool_kwargs = session_pool_kwargs
 
-        self.retriever = None
+        self._session_pool: Any = session_pool
+        if self._session_pool is None:
+            self.init_session_pool()
 
-        # self.triplet2id, self.triplet_embeddings = self.generate_embedding()
-        self.entities = self.get_all_entities()
+        self._vid_type = self._get_vid_type()
 
-    def __del__(self):
-        del self.client
-
-    def init_nebula_store(self):
-        nebula_store = NebulaGraphStore(
-            space_name=self.space_name,
-            edge_types=self.edge_types,
-            rel_prop_names=self.rel_prop_names,
-            tags=self.tags,
-        )
-        storage_context = StorageContext.from_defaults(graph_store=nebula_store)
-        return nebula_store, storage_context
-
-    def upsert_triplet(self, triplet: Tuple[str, str, str]):
-        self.store.upsert_triplet(*triplet)
-
-    def get_storage_context(self):
-        return self.storage_context
-
-    def get_space_name(self):
-        return self.space_name
-
-    def get_index(self):
-        return load_index_from_storage(self.storage_context)
-
-    def process_docs(
-        self,
-        documents,
-        triplets_per_chunk=10,
-        include_embeddings=True,
-        data_dir="./storage_graph",
-        extract_fn=None,
-        cache=True,
-    ):
-
-        # TODO: use rebel to extract the kg elements.
-
-        # filter documents
-        # filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
-        # print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
-        # documents = filter_documents
-
-        # if len(documents) == 0:
-        #     return
-
-        # kg_index = KnowledgeGraphIndex.from_documents(
-        #     documents,
-        #     storage_context=self.storage_context,
-        #     max_triplets_per_chunk=triplets_per_chunk,
-        #     space_name=self.space_name,
-        #     edge_types=self.edge_types,
-        #     rel_prop_names=self.rel_prop_names,
-        #     tags=self.tags,
-        #     include_embeddings=True,
-        #     show_progress=True,
-        # )
-        print(os.getcwd(), data_dir)
-        index_loaded = False
-        if cache:
-            try:
-                storage_context = StorageContext.from_defaults(
-                    persist_dir=data_dir, graph_store=self.store
-                )
-                kg_index = load_index_from_storage(
-                    storage_context=storage_context,
-                    # service_context=service_context,
-                    max_triplets_per_chunk=triplets_per_chunk,
-                    space_name=self.space_name,
-                    edge_types=self.edge_types,
-                    rel_prop_names=self.rel_prop_names,
-                    tags=self.tags,
-                    verbose=True,
-                    show_progress=True,
-                )
-                index_loaded = True
-                print(f"graph index load from {data_dir}.")
-                return kg_index
-            except Exception:
-                index_loaded = False
-
-        if not index_loaded:
-            kg_index = KnowledgeGraphIndex.from_documents(
-                documents,
-                storage_context=self.storage_context,
-                kg_triplet_extract_fn=extract_fn,
-                # service_context=service_context,
-                max_triplets_per_chunk=triplets_per_chunk,
-                space_name=self.space_name,
-                edge_types=self.edge_types,
-                rel_prop_names=self.rel_prop_names,
-                tags=self.tags,
-                include_embeddings=True,
-                show_progress=True,
+        self._tags = tags or ["entity"]
+        self._edge_types = edge_types or ["rel"]
+        self._rel_prop_names = rel_prop_names or ["predicate,"]
+        if len(self._edge_types) != len(self._rel_prop_names):
+            raise ValueError(
+                "edge_types and rel_prop_names to define relation and relation name"
+                "should be provided, yet with same length."
             )
-        if cache:
-            kg_index.storage_context.persist(persist_dir=data_dir)
-            print(f"kg index store to {data_dir}.")
-        # for doc in documents:
-        #     append_log(self.log_file, doc.id_)
-        return kg_index
+        if len(self._edge_types) == 0:
+            raise ValueError("Length of `edge_types` should be greater than 0.")
 
-    def get_rel_map(self, entities, depth=2, limit=30):
-        rel_map: Optional[Dict] = self.store.get_rel_map(
-            entities, depth=depth, limit=limit
+        if tag_prop_names is None or len(self._tags) != len(tag_prop_names):
+            raise ValueError(
+                "tag_prop_names to define tag and tag property name should be "
+                "provided, yet with same length."
+            )
+
+        if len(self._tags) == 0:
+            raise ValueError("Length of `tags` should be greater than 0.")
+
+        # for building query
+        self._edge_dot_rel = [
+            f"`{edge_type}`.`{rel_prop_name}`"
+            for edge_type, rel_prop_name in zip(self._edge_types, self._rel_prop_names)
+        ]
+
+        self._edge_prop_map = {}
+        for edge_type, rel_prop_name in zip(self._edge_types, self._rel_prop_names):
+            self._edge_prop_map[edge_type] = [
+                prop.strip() for prop in rel_prop_name.split(",")
+            ]
+
+        # cypher string like: map{`follow`: "degree", `serve`: "start_year,end_year"}
+        self._edge_prop_map_cypher_string = (
+            "map{"
+            + ", ".join(
+                [
+                    f"`{edge_type}`: \"{','.join(rel_prop_names)}\""
+                    for edge_type, rel_prop_names in self._edge_prop_map.items()
+                ]
+            )
+            + "}"
         )
+
+        # build tag_prop_names map
+        self._tag_prop_names_map = {}
+        for tag, prop_names in zip(self._tags, tag_prop_names or []):
+            if prop_names is not None:
+                self._tag_prop_names_map[tag] = f"`{tag}`.`{prop_names}`"
+        self._tag_prop_names: List[str] = list(
+            {
+                prop_name.strip()
+                for prop_names in tag_prop_names or []
+                if prop_names is not None
+                for prop_name in prop_names.split(",")
+            }
+        )
+
+        self._include_vid = include_vid
+
+    def init_session_pool(self) -> Any:
+        """Return NebulaGraph session pool."""
+        from nebula3.Config import SessionPoolConfig
+        from nebula3.gclient.net.SessionPool import SessionPool
+
+        # ensure "NEBULA_USER", "NEBULA_PASSWORD", "NEBULA_ADDRESS" are set
+        # in environment variables
+        if not all(
+            key in os.environ
+            for key in ["NEBULA_USER", "NEBULA_PASSWORD", "NEBULA_ADDRESS"]
+        ):
+            raise ValueError(
+                "NEBULA_USER, NEBULA_PASSWORD, NEBULA_ADDRESS should be set in "
+                "environment variables when NebulaGraph Session Pool is not "
+                "directly passed."
+            )
+        graphd_host, graphd_port = os.environ["NEBULA_ADDRESS"].split(":")
+        session_pool = SessionPool(
+            os.environ["NEBULA_USER"],
+            os.environ["NEBULA_PASSWORD"],
+            self._space_name,
+            [(graphd_host, int(graphd_port))],
+        )
+
+        seesion_pool_config = SessionPoolConfig()
+        session_pool.init(seesion_pool_config)
+        self._session_pool = session_pool
+
+        # print('self._session_pool', self._session_pool)
+        return self._session_pool
+
+    def _get_vid_type(self) -> str:
+        """Get vid type."""
+        return (
+            self.execute(f"DESCRIBE SPACE {self._space_name}")
+            .column_values("Vid Type")[0]
+            .cast()
+        )
+
+    @retry(
+        wait=wait_random_exponential(min=WAIT_MIN_SECONDS, max=WAIT_MAX_SECONDS),
+        stop=stop_after_attempt(RETRY_TIMES),
+    )
+    def execute(self, query: str, param_map: Optional[Dict[str, Any]] = {}) -> Any:
+        """Execute query.
+
+        Args:
+            query: Query.
+            param_map: Parameter map.
+
+        Returns:
+            Query result.
+        """
+        from nebula3.Exception import IOErrorException
+        from nebula3.fbthrift.transport.TTransport import TTransportException
+
+        # Clean the query string by removing triple backticks
+        query = query.replace("```", "").strip()
+
+        try:
+            result = self._session_pool.execute_parameter(query, param_map)
+            if result is None:
+                raise ValueError(f"Query failed. Query: {query}, Param: {param_map}")
+            if not result.is_succeeded():
+                raise ValueError(
+                    f"Query failed. Query: {query}, Param: {param_map}"
+                    f"Error message: {result.error_msg()}"
+                )
+            return result
+        except (TTransportException, IOErrorException, RuntimeError) as e:
+            logger.error(
+                f"Connection issue, try to recreate session pool. Query: {query}, "
+                f"Param: {param_map}"
+                f"Error: {e}"
+            )
+            self.init_session_pool()
+            logger.info(
+                f"Session pool recreated. Query: {query}, Param: {param_map}"
+                f"This was due to error: {e}, and now retrying."
+            )
+            raise
+
+        except ValueError as e:
+            # query failed on db side
+            logger.error(
+                f"Query failed. Query: {query}, Param: {param_map}"
+                f"Error message: {e}"
+            )
+            raise
+        except Exception as e:
+            # other exceptions
+            logger.error(
+                f"Query failed. Query: {query}, Param: {param_map}"
+                f"Error message: {e}"
+            )
+            raise
+
+    # def __del__(self):
+    #     del self.client
+
+    def upsert_triplet(self, subj: str, rel: str, obj: str) -> None:
+        """Add triplet."""
+        # Note, to enable leveraging existing knowledge graph,
+        # the (triplet -- property graph) mapping
+        #   makes (n:1) edge_type.prop_name --> triplet.rel
+        # thus we have to assume rel to be the first edge_type.prop_name
+        # here in upsert_triplet().
+        # This applies to the type of entity(tags) with subject and object, too,
+        # thus we have to assume subj to be the first entity.tag_name
+
+        # lower case subj, rel, obj
+        subj = escape_str(subj)
+        rel = escape_str(rel)
+        obj = escape_str(obj)
+        if self._vid_type == "INT64":
+            assert all(
+                [subj.isdigit(), obj.isdigit()]
+            ), "Subject and object should be digit strings in current graph store."
+            subj_field = subj
+            obj_field = obj
+        else:
+            subj_field = f"{QUOTE}{subj}{QUOTE}"
+            obj_field = f"{QUOTE}{obj}{QUOTE}"
+        edge_field = f"{subj_field}->{obj_field}"
+
+        edge_type = self._edge_types[0]
+        rel_prop_name = self._rel_prop_names[0]
+        entity_type = self._tags[0]
+        rel_hash = hash_string_to_rank(rel)
+        dml_query = (
+            f"INSERT VERTEX `{entity_type}`(name) "
+            f"  VALUES {subj_field}:({QUOTE}{subj}{QUOTE});"
+            f"INSERT VERTEX `{entity_type}`(name) "
+            f"  VALUES {obj_field}:({QUOTE}{obj}{QUOTE});"
+            f"INSERT EDGE `{edge_type}`(`{rel_prop_name}`) "
+            f"  VALUES "
+            f"{edge_field}"
+            f"@{rel_hash}:({QUOTE}{rel}{QUOTE});"
+        )
+        logger.debug(f"upsert_triplet()\nDML query: {dml_query}")
+        result = self.execute(dml_query)
+        assert (
+            result and result.is_succeeded()
+        ), f"Failed to upsert triplet: {subj} {rel} {obj}, query: {dml_query}"
+
+    def get_schema(self, refresh: bool = False) -> str:
+        """Get the schema of the NebulaGraph store."""
+        if self.schema and not refresh:
+            return self.schema
+        self.refresh_schema()
+        logger.debug(f"get_schema()\nschema: {self.schema}")
+        return self.schema
+
+    def delete(self, subj: str, rel: str, obj: str) -> None:
+        """Delete triplet.
+        1. Similar to upsert_triplet(),
+           we have to assume rel to be the first edge_type.prop_name.
+        2. After edge being deleted, we need to check if the subj or
+           obj are isolated vertices,
+           if so, delete them, too.
+        """
+        # lower case subj, rel, obj
+        subj = escape_str(subj)
+        rel = escape_str(rel)
+        obj = escape_str(obj)
+
+        if self._vid_type == "INT64":
+            assert all(
+                [subj.isdigit(), obj.isdigit()]
+            ), "Subject and object should be digit strings in current graph store."
+            subj_field = subj
+            obj_field = obj
+        else:
+            subj_field = f"{QUOTE}{subj}{QUOTE}"
+            obj_field = f"{QUOTE}{obj}{QUOTE}"
+        edge_field = f"{subj_field}->{obj_field}"
+
+        # DELETE EDGE serve "player100" -> "team204"@7696463696635583936;
+        edge_type = self._edge_types[0]
+        # rel_prop_name = self._rel_prop_names[0]
+        rel_hash = hash_string_to_rank(rel)
+        dml_query = f"DELETE EDGE `{edge_type}`" f"  {edge_field}@{rel_hash};"
+        logger.debug(f"delete()\nDML query: {dml_query}")
+        result = self.execute(dml_query)
+        assert (
+            result and result.is_succeeded()
+        ), f"Failed to delete triplet: {subj} {rel} {obj}, query: {dml_query}"
+        # Get isolated vertices to be deleted
+        # MATCH (s) WHERE id(s) IN ["player700"] AND NOT (s)-[]-()
+        # RETURN id(s) AS isolated
+        query = (
+            f"MATCH (s) "
+            f"  WHERE id(s) IN [{subj_field}, {obj_field}] "
+            f"  AND NOT (s)-[]-() "
+            f"RETURN id(s) AS isolated"
+        )
+        result = self.execute(query)
+        isolated = result.column_values("isolated")
+        if not isolated:
+            return
+        # DELETE VERTEX "player700" or DELETE VERTEX 700
+        quote_field = QUOTE if self._vid_type != "INT64" else ""
+        vertex_ids = ",".join(
+            [f"{quote_field}{v.cast()}{quote_field}" for v in isolated]
+        )
+        dml_query = f"DELETE VERTEX {vertex_ids};"
+
+        result = self.execute(dml_query)
+        assert (
+            result and result.is_succeeded()
+        ), f"Failed to delete isolated vertices: {isolated}, query: {dml_query}"
+
+    def refresh_schema(self) -> None:
+        """
+        Refreshes the NebulaGraph Store Schema.
+        """
+        tags_schema, edge_types_schema, relationships = [], [], []
+        for tag in self.execute("SHOW TAGS").column_values("Name"):
+            tag_name = tag.cast()
+            tag_schema = {"tag": tag_name, "properties": []}
+            r = self.execute(f"DESCRIBE TAG `{tag_name}`")
+            props, types, comments = (
+                r.column_values("Field"),
+                r.column_values("Type"),
+                r.column_values("Comment"),
+            )
+            for i in range(r.row_size()):
+                # back compatible with old version of nebula-python
+                property_defination = (
+                    (props[i].cast(), types[i].cast())
+                    if comments[i].is_empty()
+                    else (props[i].cast(), types[i].cast(), comments[i].cast())
+                )
+                tag_schema["properties"].append(property_defination)
+            tags_schema.append(tag_schema)
+        for edge_type in self.execute("SHOW EDGES").column_values("Name"):
+            edge_type_name = edge_type.cast()
+            edge_schema = {"edge": edge_type_name, "properties": []}
+            r = self.execute(f"DESCRIBE EDGE `{edge_type_name}`")
+            props, types, comments = (
+                r.column_values("Field"),
+                r.column_values("Type"),
+                r.column_values("Comment"),
+            )
+            for i in range(r.row_size()):
+                # back compatible with old version of nebula-python
+                property_defination = (
+                    (props[i].cast(), types[i].cast())
+                    if comments[i].is_empty()
+                    else (props[i].cast(), types[i].cast(), comments[i].cast())
+                )
+                edge_schema["properties"].append(property_defination)
+            edge_types_schema.append(edge_schema)
+
+            # build relationships types
+            sample_edge = self.execute(
+                rel_query_sample_edge.substitute(edge_type=edge_type_name)
+            ).column_values("sample_edge")
+            if len(sample_edge) == 0:
+                continue
+            src_id, dst_id = sample_edge[0].cast()
+            r = self.execute(
+                rel_query_edge_type.substitute(
+                    edge_type=edge_type_name,
+                    src_id=src_id,
+                    dst_id=dst_id,
+                    quote="" if self._vid_type == "INT64" else QUOTE,
+                )
+            ).column_values("rels")
+            if len(r) > 0:
+                relationships.append(r[0].cast())
+
+        self.schema = (
+            f"Node properties: {tags_schema}\n"
+            f"Edge properties: {edge_types_schema}\n"
+            f"Relationships: {relationships}\n"
+        )
+
+    def query(self, query: str, param_map: Optional[Dict[str, Any]] = {}) -> Any:
+        result = self.execute(query, param_map)
+        columns = result.keys()
+        d: Dict[str, list] = {}
+        for col_num in range(result.col_size()):
+            col_name = columns[col_num]
+            col_list = result.column_values(col_name)
+            d[col_name] = [x.cast() for x in col_list]
+        return d
+
+    def get_db_name(self):
+        return self._space_name
+
+    def get_flat_rel_map(
+        self, subjs: Optional[List[str]] = None, depth: int = 2, limit: int = 30
+    ) -> Dict[str, List[List[str]]]:
+        """Get flat rel map."""
+        # The flat means for multi-hop relation path, we could get
+        # knowledge like: subj -rel-> obj -rel-> obj <-rel- obj.
+        # This type of knowledge is useful for some tasks.
+        # +---------------------+---------------------------------------------...-----+
+        # | subj                | flattened_rels                              ...     |
+        # +---------------------+---------------------------------------------...-----+
+        # | "{name:Tony Parker}"| "{name: Tony Parker}-[follow:{degree:95}]-> ...ili}"|
+        # | "{name:Tony Parker}"| "{name: Tony Parker}-[follow:{degree:95}]-> ...r}"  |
+        # ...
+        rel_map: Dict[Any, List[Any]] = {}
+        if subjs is None or len(subjs) == 0:
+            # unlike simple graph_store, we don't do get_all here
+            return rel_map
+
+        # WITH map{`true`: "-[", `false`: "<-["} AS arrow_l,
+        #      map{`true`: "]->", `false`: "]-"} AS arrow_r,
+        #      map{`follow`: "degree", `serve`: "start_year,end_year"} AS edge_type_map
+        # MATCH p=(start)-[e:follow|serve*..2]-()
+        #     WHERE id(start) IN ["player100", "player101"]
+        #   WITH start, id(start) AS vid, nodes(p) AS nodes, e AS rels,
+        #     length(p) AS rel_count, arrow_l, arrow_r, edge_type_map
+        #   WITH
+        #     REDUCE(s = vid + '{', key IN [key_ in ["name"]
+        #       WHERE properties(start)[key_] IS NOT NULL]  | s + key + ': ' +
+        #         COALESCE(TOSTRING(properties(start)[key]), 'null') + ', ')
+        #         + '}'
+        #       AS subj,
+        #     [item in [i IN RANGE(0, rel_count - 1) | [nodes[i], nodes[i + 1],
+        #         rels[i], typeid(rels[i]) > 0, type(rels[i]) ]] | [
+        #      arrow_l[tostring(item[3])] +
+        #          item[4] + ':' +
+        #          REDUCE(s = '{', key IN SPLIT(edge_type_map[item[4]], ',') |
+        #            s + key + ': ' + COALESCE(TOSTRING(properties(item[2])[key]),
+        #            'null') + ', ') + '}'
+        #           +
+        #      arrow_r[tostring(item[3])],
+        #      REDUCE(s = id(item[1]) + '{', key IN [key_ in ["name"]
+        #           WHERE properties(item[1])[key_] IS NOT NULL]  | s + key + ': ' +
+        #           COALESCE(TOSTRING(properties(item[1])[key]), 'null') + ', ') + '}'
+        #      ]
+        #   ] AS rels
+        #   WITH
+        #       REPLACE(subj, ', }', '}') AS subj,
+        #       REDUCE(acc = collect(NULL), l in rels | acc + l) AS flattened_rels
+        #   RETURN
+        #     subj,
+        #     REPLACE(REDUCE(acc = subj,l in flattened_rels|acc + ' ' + l),
+        #       ', }', '}')
+        #       AS flattened_rels
+        #   LIMIT 30
+
+        # Based on self._include_vid
+        # {name: Tim Duncan} or player100{name: Tim Duncan} for entity
+        s_prefix = "vid + '{'" if self._include_vid else "'{'"
+        s1 = "id(item[1]) + '{'" if self._include_vid else "'{'"
+
+        query = (
+            f"WITH map{{`true`: '-[', `false`: '<-['}} AS arrow_l,"
+            f"     map{{`true`: ']->', `false`: ']-'}} AS arrow_r,"
+            f"     {self._edge_prop_map_cypher_string} AS edge_type_map "
+            f"MATCH p=(start)-[e:`{'`|`'.join(self._edge_types)}`*..{depth}]-() "
+            f"  WHERE id(start) IN $subjs "
+            f"WITH start, id(start) AS vid, nodes(p) AS nodes, e AS rels,"
+            f"  length(p) AS rel_count, arrow_l, arrow_r, edge_type_map "
+            f"WITH "
+            f"  REDUCE(s = {s_prefix}, key IN [key_ in {self._tag_prop_names!s} "
+            f"    WHERE properties(start)[key_] IS NOT NULL]  | s + key + ': ' + "
+            f"      COALESCE(TOSTRING(properties(start)[key]), 'null') + ', ')"
+            f"      + '}}'"
+            f"    AS subj,"
+            f"  [item in [i IN RANGE(0, rel_count - 1)|[nodes[i], nodes[i + 1],"
+            f"      rels[i], typeid(rels[i]) > 0, type(rels[i]) ]] | ["
+            f"    arrow_l[tostring(item[3])] +"
+            f"      item[4] + ':' +"
+            f"      REDUCE(s = '{{', key IN SPLIT(edge_type_map[item[4]], ',') | "
+            f"        s + key + ': ' + COALESCE(TOSTRING(properties(item[2])[key]),"
+            f"        'null') + ', ') + '}}'"
+            f"      +"
+            f"    arrow_r[tostring(item[3])],"
+            f"    REDUCE(s = {s1}, key IN [key_ in "
+            f"        {self._tag_prop_names!s} WHERE properties(item[1])[key_] "
+            f"        IS NOT NULL]  | s + key + ': ' + "
+            f"        COALESCE(TOSTRING(properties(item[1])[key]), 'null') + ', ')"
+            f"        + '}}'"
+            f"    ]"
+            f"  ] AS rels "
+            f"WITH "
+            f"  REPLACE(subj, ', }}', '}}') AS subj,"
+            f"  REDUCE(acc = collect(NULL), l in rels | acc + l) AS flattened_rels "
+            f"RETURN "
+            f"  subj,"
+            f"  REPLACE(REDUCE(acc = subj, l in flattened_rels | acc + ' ' + l), "
+            f"    ', }}', '}}') "
+            f"    AS flattened_rels"
+            f"  LIMIT {limit}"
+        )
+        subjs_param = prepare_subjs_param(subjs, self._vid_type)
+        logger.debug(f"get_flat_rel_map()\nsubjs_param: {subjs},\nquery: {query}")
+        if subjs_param == {}:
+            # This happens when subjs is None after prepare_subjs_param()
+            # Probably because vid type is INT64, but no digit string is provided.
+            return rel_map
+        result = self.execute(query, subjs_param)
+        if result is None:
+            return rel_map
+
+        # get raw data
+        subjs_ = result.column_values("subj") or []
+        rels_ = result.column_values("flattened_rels") or []
+
+        for subj, rel in zip(subjs_, rels_):
+            subj_ = subj.cast()
+            rel_ = rel.cast()
+            if subj_ not in rel_map:
+                rel_map[subj_] = []
+            rel_map[subj_].append(rel_)
         return rel_map
 
-    def set_retriever(self, llm_env, limit=30):
-        self.retriever = KnowledgeGraphRAGRetriever(
-            storage_context=self.storage_context,
-            graph_traversal_depth=2,
-            retriever_mode="keyword",
-            verbose=False,
-            entity_extract_template=llm_env.keyword_extract_prompt_template,
-            synonym_expand_template=llm_env.synonym_expand_prompt_template,
-            # clean_kg_sequences_fn=self.clean_kg_sequences,
-            max_knowledge_sequence=limit,
-        )
+    def get_rel_map(
+        self, subjs: Optional[List[str]] = None, depth: int = 2, limit: int = 30
+    ) -> Dict[str, List[List[str]]]:
+        """Get rel map."""
+        # We put rels in a long list for depth>= 1, this is different from
+        # SimpleGraphStore.get_rel_map() though.
+        # But this makes more sense for multi-hop relation path.
 
-    def get_entities(self, query_str: str) -> List[str]:
-        """Get entities from query string."""
-        return self.retriever._get_entities(query_str)
+        if subjs is not None:
+            subjs = [
+                escape_str(subj) for subj in subjs if isinstance(subj, str) and subj
+            ]
+            if len(subjs) == 0:
+                return {}
 
-    def _get_knowledge_sequence(
-        self, entities: List[str]
-    ) -> Tuple[List[str], Optional[Dict[Any, Any]]]:
-        return self.retriever._get_knowledge_sequence(entities)
-
-    def build_nodes(
-        self, knowledge_sequence: List[str], rel_map: Optional[Dict[Any, Any]] = None
-    ) -> List[NodeWithScore]:
-        if len(knowledge_sequence) == 0:
-            print_text(
-                "> No knowledge sequence extracted from entities.\n", color="red"
-            )
-            return []
-
-        # _new_line_char = ", "
-        _new_line_char = "\n"
-        context_string = (
-            # f"The following are knowledge sequence in max depth"
-            # f" {self._graph_traversal_depth} "
-            # f"in the form of directed graph like:\n"
-            # f"`subject -[predicate]->, object, <-[predicate_next_hop]-,"
-            # f" object_next_hop ...`"
-            # f" extracted based on key entities as subject:\n"
-            # f"{_new_line_char.join(knowledge_sequence)}"
-            f"{_new_line_char.join(knowledge_sequence)}"
-        )
-
-        if self.verbose:
-            print_text(f"Graph RAG context:\n{context_string}\n", color="blue")
-
-        rel_node_info = {
-            "kg_rel_map": rel_map,
-            "kg_rel_text": knowledge_sequence,
-        }
-        metadata_keys = ["kg_rel_map", "kg_rel_text"]
-
-        if self.graph_schema != "":
-            rel_node_info["kg_schema"] = {"schema": self.graph_schema}
-            metadata_keys.append("kg_schema")
-        node = NodeWithScore(
-            node=TextNode(
-                text=context_string,
-                score=1.0,
-                metadata=rel_node_info,
-                excluded_embed_metadata_keys=metadata_keys,
-                excluded_llm_metadata_keys=metadata_keys,
-            )
-        )
-        return [node]
+        return self.get_flat_rel_map(subjs, depth, limit)
 
     def get_knowledge_sequence(self, rel_map):
         knowledge_sequence = []
@@ -460,28 +838,28 @@ class NebulaDB:
         return clean_rel_map
 
     def drop(self):
-        self.client.drop_space(self.space_name)
+        self.client.drop_space(self._space_name)
 
     def info(self):
-        self.client.info(self.space_name)
+        self.client.info(self._space_name)
 
     def count_edges(self):
-        self.client.count_edges(self.space_name)
+        self.client.count_edges(self._space_name)
 
     def show_edges(self, limits=10):
-        self.client.show_edges(self.space_name, limits)
+        self.client.show_edges(self._space_name, limits)
 
     def clear(self):
-        self.client.clear(self.space_name)
+        self.client.clear(self._space_name)
 
     def show_space(self):
         return self.client.show_space()
 
     def get_triplets(self):
-        return self.client.get_triplets(self.space_name)
+        return self.client.get_triplets(self._space_name)
 
     def save_triplets(self, file_path=None):
-        self.client.save_triplets(self.space_name, file_path)
+        self.client.save_triplets(self._space_name, file_path)
 
     def get_all_entities(self):
         from utils import file_exist, read_json, save_to_json
@@ -489,14 +867,14 @@ class NebulaDB:
         # base_dir = os.path.expanduser("~")
         # triplet_dir = os.path.join(base_dir, "DepCache/database/triplets")
         triplet_dir = "/home/yuanh/DepCache/database/triplets"
-        entities_file = os.path.join(triplet_dir, f"{self.space_name}_entities.json")
+        entities_file = os.path.join(triplet_dir, f"{self._space_name}_entities.json")
 
         if file_exist(entities_file):
             print(f"load entities from {entities_file}")
             entities = read_json(entities_file)
         else:
             triplets_file = os.path.join(
-                triplet_dir, f"{self.space_name}_triplets.json"
+                triplet_dir, f"{self._space_name}_triplets.json"
             )
 
             if file_exist(triplets_file):
@@ -516,7 +894,9 @@ class NebulaDB:
         return set(entities)
 
     def generate_entity_embedding(self):
-        file_path = f"/home/hdd/dataset/rag-data/{self.space_name}-entity-embedding.npz"
+        file_path = (
+            f"/home/hdd/dataset/rag-data/{self._space_name}-entity-embedding.npz"
+        )
 
         if file_exist(file_path):
             print(f"load embedding from {file_path}")
@@ -528,7 +908,7 @@ class NebulaDB:
         from utils import read_json
 
         entities_file = (
-            f"/home/yujy/rag-cache/data/triplets/{self.space_name}_entities.json"
+            f"/home/yujy/rag-cache/data/triplets/{self._space_name}_entities.json"
         )
         all_entities = read_json(entities_file)
         all_entities = sorted(list(all_entities))
@@ -561,7 +941,7 @@ class NebulaDB:
 
     def generate_embedding(self):
         file_path = (
-            f"/home/hdd/dataset/rag-data/{self.space_name}-triplet-embedding.npz"
+            f"/home/hdd/dataset/rag-data/{self._space_name}-triplet-embedding.npz"
         )
 
         if file_exist(file_path):
@@ -610,11 +990,7 @@ class NebulaDB:
 
     def load_triplets_embedding(self, file_path):
 
-        self.client.save_triplets(self.space_name, file_path)
-
-    def execute(self, query):
-        result = self.store.execute(query)
-        return result
+        self.client.save_triplets(self._space_name, file_path)
 
     def two_hop_parse_triplets(self, query):
         # 定义正则表达式模式
@@ -705,77 +1081,20 @@ class NebulaDB:
         return triplets, rel_to_entities
 
 
-# def generate_entity_embedding(space_name):
-#     file_path = f'/home/hdd/dataset/rag-data/{space_name}-entity-embedding.npz'
-#     if file_exist(file_path):
-#         print(f"load embedding from {file_path}")
-#         loaded_data = np.load(file_path, allow_pickle=True)
-#         entity2id = loaded_data['entity2id'].item()
-#         entity_embeddings = loaded_data['triplet_embeddings']
-#         print(f"load {len(entity_embeddings)} embeddings")
-#         print(type(entity_embeddings))
-#         assert False
-
-#         # all_embeddings_np = np.array(all_embeddings, dtype=float)
-#         np.savez(file_path,
-#                  entity2id=entity2id,
-#                  entity_embeddings=entity_embeddings)
-
-#         return entity2id, entity_embeddings
-
-#     from utils import read_json
-#     entities_file = f'/home/yuanh/DepCache/data/triplets/{space_name}_entities.json'
-#     all_entities = read_json(entities_file)
-
-#     entity2id = {entity: id for id, entity in enumerate(all_entities)}
-
-#     embed_model = EmbeddingEnv(embed_name="BAAI/bge-small-en-v1.5",
-#                                embed_batch_size=10)
-#     all_embeddings = []
-
-#     step = 700
-#     n_triplets = len(all_entities)
-#     for start in range(0, n_triplets, step):
-#         input_texts = all_entities[start:min(start + step, n_triplets)]
-#         embeddings = embed_model.get_embeddings(input_texts)
-#         all_embeddings += embeddings
-
-#     all_embeddings_np = np.array(all_embeddings, dtype=float)
-#     np.savez(file_path,
-#              entity2id=entity2id,
-#              triplet_embeddings=all_embeddings_np)
-
-#     print(
-#         f'entities embeddings ({all_embeddings_np.shape}) saved to {file_path}'
-#     )
-#     return entity2id, all_embeddings_np
-
 if __name__ == "__main__":
 
-    # space_name = 'wikidata5m2'
-    # generate_entity_embedding(space_name)
-    # exit(0)
-
-    space_name = "rgb"
-    space_name = "wikidata5m2"
+    db_name = "rgb_int"
     client = NebulaClient()
     client.show_space()
-    client.info(space_name)
-    # client.count_edges(space_name)
-    # client.show_edges(space_name, 5)
-    db = NebulaDB(space_name)
-    # db.generate_entity_embedding()
+    client.info(db_name)
 
-    ############################# test graph query
-    # time_cost = -time.time()
-    # rel_map = db.get_rel_map(['Elon Musk'], depth=1, limit=300)
-    # time_cost += time.time()
-    # print(f"graph query {time_cost:.3f}")
-    # clean_rel_map = db.clean_rel_map(rel_map)
-    # knowledge_sequence = db.get_knowledge_sequence(clean_rel_map)
-    # for i, kg in enumerate(knowledge_sequence):
-    #     print(i, kg)
-    #############################
+    db_name = "rgb_int"
+    db = NebulaDB(space_name=db_name)
+    rel_map = db.get_rel_map(["Zhang yimou"], depth=1, limit=30)
+    clean_rel_map = db.clean_rel_map(rel_map)
+    knowledge_sequence = db.get_knowledge_sequence(clean_rel_map)
+    for i, kg in enumerate(knowledge_sequence):
+        print(i, kg)
 
     # print(rel_map)
     # # create space
