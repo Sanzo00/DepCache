@@ -7,8 +7,6 @@ from typing import Any, Dict, List, Literal, Optional, Union
 import numpy as np
 import torch
 import yaml
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.embeddings.openai import OpenAIEmbedding
 from llama_index.llms.ollama import Ollama
 from openai import OpenAI
 from pydantic import BaseModel, Field
@@ -16,6 +14,7 @@ from pydantic import BaseModel, Field
 # from llama_index.llms.openai import OpenAI
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoConfig,
+    AutoModel,
     AutoModelForCausalLM,
     AutoTokenizer,
     GenerationConfig,
@@ -36,67 +35,75 @@ EMBEDD_DIMS = {
 
 
 class EmbeddingEnv:
-    # "/home/hdd/model/bge-large-en-v1.5"
     def __init__(
-        self, embed_name="BAAI/bge-large-en-v1.5", embed_batch_size=20, device="cuda:0"
+        self,
+        model_name: str = "BAAI/bge-large-zh-v1.5",
+        device: str = None,  # e.g., "cuda:0" / "cpu" / None(自动)
+        normalize: bool = True,
+        batch_size=-1,
     ):
-        self.embed_name = embed_name
-        self.embed_batch_size = embed_batch_size
+        self.model_name = model_name
+        self.normalize = normalize
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.batch_size = batch_size
 
-        assert embed_name in EMBEDD_DIMS
-        self.dim = EMBEDD_DIMS[embed_name]
+        print(f"Loading model {self.model_name} to {self.device} ...")
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.model = AutoModel.from_pretrained(model_name)
+        self.model.to(self.device)
+        self.model.eval()
 
-        if "BAAI" in embed_name:
-            print(f"use huggingface embedding {embed_name}")
-            self.embed_model = HuggingFaceEmbedding(
-                model_name=embed_name, embed_batch_size=embed_batch_size, device=device
-            )
-        else:
-            print(f"use openai embedding {embed_name}")
-            self.embed_model = OpenAIEmbedding(
-                model=embed_name, embed_batch_size=embed_batch_size
-            )
+        with torch.no_grad():
+            dummy_input = self.tokenizer("test", return_tensors="pt").to(self.device)
+            dummy_output = self.model(**dummy_input)[0][:, 0]
+        self.dim = dummy_output.shape[-1]
 
-        print_text(
-            f"EmbeddingEnv: embed_name {embed_name}, embed_batch_size {self.embed_batch_size}, dim {self.dim}\n",
-            color="red",
+        print(
+            f"EmbeddingEnv init -> model={self.model_name}, dim={self.dim}, device={self.device}"
         )
 
     def __str__(self):
-        return f"{self.embed_name} {self.embed_batch_size}"
+        return f"{self.model_name} ({self.dim}d)"
 
-    def get_embedding(self, query_str):
-        embedding = self.embed_model._get_text_embedding(query_str)
-        return embedding
+    def _encode(self, texts):
+        single = isinstance(texts, str)
+        texts = [texts] if single else texts
 
-    def get_embeddings(self, query_str_list):
-        embeddings = self.embed_model._get_text_embeddings(query_str_list)
-        return embeddings
+        all_embeddings = []
 
-    def calculate_similarity(self, query1, query2):
-        # Cosine similarity
-        embedding1 = self.embed_model.get_embedding(query1)
-        embedding2 = self.embed_model.get_embedding(query2)
-        dot_product = np.dot(embedding1, embedding2)
-        norm1 = np.linalg.norm(embedding1)
-        norm2 = np.linalg.norm(embedding2)
-        similarity = round(dot_product / (norm1 * norm2), 6)
-        return similarity
+        batch_size = self.batch_size if self.batch_size > 0 else len(texts)
 
-    # def parallel_generate_embedding(self,
-    #                                 entities,
-    #                                 step,
-    #                                 devices=["cuda:0", "cuda:2"]):
-    #     nproc = len(devices)
-    #     job_len = len(entities) // nproc
-    #     jobs = [
-    #         entities[i:i + job_len] for i in range(0, len(entities), job_len)
-    #     ]
+        for i in range(0, len(texts), batch_size):
+            batch_texts = texts[i : i + batch_size]
+            encoded_input = self.tokenizer(
+                batch_texts, padding=True, truncation=True, return_tensors="pt"
+            ).to(self.device)
 
-    #     # multi processing
-    #     for i, job in enumerate(range(jobs)):
-    #         save_path = './embedding_{i}.json'
-    #         process_one_job(job, step, save_path)
+            with torch.no_grad():
+                model_output = self.model(**encoded_input)
+                batch_embeddings = model_output[0][:, 0]  # CLS pooling
+
+            if self.normalize:
+                batch_embeddings = torch.nn.functional.normalize(
+                    batch_embeddings, p=2, dim=1
+                )
+
+            all_embeddings.append(batch_embeddings.cpu())
+
+        all_embeddings = torch.cat(all_embeddings, dim=0).numpy()
+        return all_embeddings[0] if single else all_embeddings
+
+    def get_embedding(self, text: str) -> np.ndarray:
+        return self._encode(text)
+
+    def get_embeddings(self, texts: list) -> np.ndarray:
+        return self._encode(texts)
+
+    def calculate_similarity(self, text1: str, text2: str) -> float:
+        e1 = self.get_embedding(text1)
+        e2 = self.get_embedding(text2)
+        sim = np.dot(e1, e2)
+        return round(float(sim), 6)
 
 
 class EmbedCache:
@@ -139,147 +146,6 @@ class EmbedCache:
         time_cost += time.time()
         if self.verbose:
             print(f"EmbedCache insert embedding cost {time_cost:.3f}s.")
-
-
-class ReuseCache:
-
-    def __init__(self, block_size=16, similary_threshold=0.8, verbose=False):
-        self.store_reuse_meta = {}
-        self.kg_seqs = {}
-        self.questions = {}
-        self.similary_question_cache = EmbedCache(verbose=True)
-        self.id_token_offset_to_kgseq = {}
-        self.similary_threshold = similary_threshold
-        self.verbose = verbose
-        self.debug_overlap_info = {}
-        self.block_size = block_size
-
-    def update_reuse_blocks(self, id, reuse_kg_seq_blocks):
-        if reuse_kg_seq_blocks is None:
-            return
-
-        if self.verbose:
-            print_text(f"reuse_kg_seq_blocks {reuse_kg_seq_blocks}\n", color="red")
-
-        reuse_meta = {}
-        for token_hash, token_pos, token_len, blocks in reuse_kg_seq_blocks:
-            token_offset = (token_pos, token_len)
-            kg_seq = self.id_token_offset_to_kgseq[id][token_offset]
-            reuse_meta[kg_seq] = (token_hash, token_offset, blocks)
-        self.store_reuse_meta[id] = reuse_meta
-
-    def get_blocks_to_copy_with_offset(self, question, id, kg_seqs):
-        embedding = self.similary_question_cache.get_embedding(question)
-        ids, distances = self.similary_question_cache.search(embedding, limit=1)
-        self.similary_question_cache.insert(id=id, query_embedding=embedding)
-
-        if len(ids) == 0 or len(distances) == 0:
-            return None
-
-        # print_text(f"ids: {ids}, distances: {distances}\n", color='red')
-        similary_id, similary_distance = ids[0], distances[0]
-
-        simiary_question_kg_seqs = self.kg_seqs[similary_id]
-        overlap_kg_seqs = set(kg_seqs) & set(simiary_question_kg_seqs)
-        # diff_kg_seqs = set(kg_seqs) - set(simiary_question_kg_seqs)
-        overlap_rate = len(overlap_kg_seqs) / len(kg_seqs)
-        # assert len(overlap_kg_seqs) + len(diff_kg_seqs) == len(kg_seqs)
-
-        self.debug_overlap_info[id] = (similary_id, similary_distance, overlap_rate)
-
-        if self.verbose:
-            print_text(f"current question: {question}\n", color="red")
-            print_text(
-                f"similarly question: {self.questions[similary_id]}, similarity {similary_distance:.3f}\n",
-                color="red",
-            )
-            print_text(
-                f"overlap_kg_seqs: {len(overlap_kg_seqs)}, {overlap_rate:.2%}\n",
-                color="red",
-            )
-
-        # if overlap_rate >= 0.8:
-        if overlap_rate < self.similary_threshold:
-            return None
-
-        # new_kg_seqs_order = list(overlap_kg_seqs) + list(diff_kg_seqs)
-
-        # reuse_blocks = []
-        curr = 0
-        block_copy_info = []
-        for kg_seq in overlap_kg_seqs:
-            token_hash, token_offset, blocks = self.store_reuse_meta[similary_id][
-                kg_seq
-            ]
-            token_pos, token_len = token_offset
-            check_token_num = 0
-            for block in blocks:
-                num_tokens = block.num_hashed_tokens
-                block_copy_info.append([curr, curr + num_tokens, block])
-                curr += num_tokens
-                check_token_num += num_tokens
-            assert check_token_num == token_len
-        reuse_token_num = curr
-
-        # delete lass unfilled block
-        exceeded_token_num = reuse_token_num % self.block_size
-        if self.verbose:
-            print_text(
-                f"reuse_token_num {reuse_token_num} execeed_token_num {exceeded_token_num}",
-                color="red",
-            )
-
-        while exceeded_token_num > 0 and len(block_copy_info) > 0:
-            start, end, block = block_copy_info.pop()
-            # logger.info("pop block %s start %s end %s", block, start, end)
-            last_block_num = end - start
-            if last_block_num <= exceeded_token_num:
-                exceeded_token_num -= last_block_num
-            else:
-                block_copy_info.append([start, end - exceeded_token_num, block])
-                exceeded_token_num = 0
-        reuse_token_num -= reuse_token_num % self.block_size
-
-        blocks_to_copy_with_offset = []
-        for start, end, src_block in block_copy_info:
-            src_block_num = src_block.block_number
-            token_len = end - start
-
-            start_block_num = start // self.block_size
-            start_offset = start % self.block_size
-            write_len = min(self.block_size - start_offset, token_len)
-
-            blocks_to_copy_with_offset.append(
-                (src_block_num, start_block_num, 0, start_offset, write_len)
-            )
-
-            if write_len < token_len:
-                last_write_len = token_len - write_len
-                end_block_num = end // self.block_size
-                ###### for check
-                end_offset = end % self.block_size
-                assert end_block_num != start_block_num
-                assert last_write_len == end_offset
-                ######
-                blocks_to_copy_with_offset.append(
-                    (src_block_num, end_block_num, write_len, 0, last_write_len)
-                )
-
-        if self.verbose:
-            print_text(
-                f"reuse: blocks_to_copy_with_offset {blocks_to_copy_with_offset}",
-                color="red",
-            )
-        return blocks_to_copy_with_offset
-
-    def update_info(self, id, kg_seqs, question, kg_seq_token_offset):
-        self.kg_seqs[id] = kg_seqs
-        self.questions[id] = question
-
-        token_offset_to_kgseq = {}
-        for kg_seq, token_offset in zip(kg_seqs, kg_seq_token_offset):
-            token_offset_to_kgseq[tuple(token_offset)] = kg_seq
-        self.id_token_offset_to_kgseq[id] = token_offset_to_kgseq
 
 
 class BaseLLMEnv(ABC):
@@ -695,40 +561,6 @@ class SGLangEnv(BaseLLMEnv):
             return response
 
 
-def truncation(model, preamble, context, query, reserve=20):
-
-    if "llama" in model.lower():
-        model = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
-    elif "mistral" in model.lower():
-        model = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
-    else:
-        raise ValueError(f"Unknown model: {model}")
-
-    config = AutoConfig.from_pretrained(pretrained_model_name_or_path=model)
-
-    tokenizer = AutoTokenizer.from_pretrained(pretrained_model_name_or_path=model)
-
-    all_token_num = len(tokenizer.encode(preamble + context + query))
-
-    max_tokens = config.max_position_embeddings
-
-    print(f"{model}, max_tokens {max_tokens}")
-
-    if all_token_num + reserve < max_tokens:
-        # print("enought buget!")
-        return context
-
-    context_tokens = tokenizer.encode(context)
-
-    truncated_num = all_token_num + reserve - max_tokens
-
-    print("has truncated_num", truncated_num)
-
-    context = tokenizer.decode(context_tokens[:-truncated_num])
-
-    return context
-
-
 class LLMEnv:
 
     def __init__(
@@ -737,6 +569,7 @@ class LLMEnv:
             "openai", "deepseek", "ollama", "huggingface", "vllm", "sglang"
         ] = "ollama",
         model="llama3.1:8b",
+        embed_model_name="BAAI/bge-large-en-v1.5",
         # openai
         api_key: Optional[str] = None,
         base_url: Optional[str] = None,
@@ -764,6 +597,8 @@ class LLMEnv:
         self.backend = backend
         self.model_name = model
         self.max_tokens = max_tokens
+
+        self.embed_model = EmbeddingEnv(model_name=embed_model_name)
 
         if backend == "ollama":
             self.llm = OllamaEnv(

@@ -1,17 +1,6 @@
 import time
 from typing import List  # Optional, Dict,
 
-from llama_index.core import (  # SimpleDirectoryReader,; Document,
-    StorageContext,
-    VectorStoreIndex,
-    load_index_from_storage,
-)
-from llama_index.core.retrievers import (  # KnowledgeGraphRAGRetriever,
-    VectorIndexRetriever,
-)
-from llama_index.core.schema import NodeWithScore, QueryBundle
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
-from llama_index.vector_stores.milvus import MilvusVectorStore
 from pymilvus import (  # utility,; FieldSchema,; CollectionSchema,; MilvusClient,; Connections,
     Collection,
     DataType,
@@ -34,160 +23,61 @@ class myMilvus(Milvus):
         ret = self.list_collections()
         print(f"=== all collections name: {ret}")
 
-    def show_collections_stats(self, collection_name):
-        ret = self.get_collection_stats(collection_name)
-        print(f"=== stat of {collection_name}: {ret}")
+    def show_collections_stats(self, db_name):
+        ret = self.get_collection_stats(db_name)
+        print(f"=== stat of {db_name}: {ret}")
 
-    def show_collections_schema(self, collection_name):
-        ret = self.describe_collection(collection_name)
-        print(f"=== schema of {collection_name}: {ret}")
+    def show_collections_schema(self, db_name):
+        ret = self.describe_collection(db_name)
+        print(f"=== schema of {db_name}: {ret}")
 
-    # def drop(self, collection_name):
-    #     ret = self.drop_collection(collection_name)
-    #     print(f'=== clear collection {collection_name}: {ret}')
+    # def drop(self, db_name):
+    #     ret = self.drop_collection(db_name)
+    #     print(f'=== clear collection {db_name}: {ret}')
 
-    # def exist(self, collection_name):
-    #     return self.has_collection(collection_name)
+    # def exist(self, db_name):
+    #     return self.has_collection(db_name)
 
-    def get_vector_count(self, collection_name):
-        ret = self.get_collection_stats(collection_name)
+    #     def clear(self, db_name):
+    #         self.client.drop_collection(db_name)
+    #         print(fmt.format(f'clear collection {db_name}'))
+
+    def get_vector_count(self, db_name):
+        ret = self.get_collection_stats(db_name)
         return ret["row_count"]
-
-
-# class MilvusClientTool:
-
-#     def __init__(
-#         self,
-#         server_ip='127.0.0.1',
-#         server_port='19530',
-#     ):
-#         self.client = Milvus(server_ip, server_port)
-
-#     def show_all_collections(self):
-#         print(fmt.format('all collections name'))
-#         ret = self.client.list_collections()
-#         print(ret)
-
-#     def show_collections_stats(self):
-#         print(fmt.format(f'stat of {self.collection_name}'))
-#         ret = self.client.get_collection_stats(self.collection_name)
-#         print(ret)
-
-#     def show_collections_schema(self):
-#         ret = self.client.describe_collection(self.collection_name)
-#         print(ret)
-#         print(fmt.format(f'schema of {self.collection_name}'))
-
-#     def clear(self, collection_name):
-#         self.client.drop_collection(collection_name)
-#         print(fmt.format(f'clear collection {collection_name}'))
 
 
 class MilvusDB:
 
     def __init__(
         self,
-        collection_name,
-        dim,
+        db_name,
+        embed_model=None,
         overwrite=False,
-        similarity_top_k=2,
         server_ip="127.0.0.1",
         server_port="19530",
-        log_file="./database/milvus.log",
-        store=False,
-        verbose=False,
         metric="COSINE",
-        retriever=False,
+        verbose=False,
     ):
-        self.collection_name = collection_name
-        self.dim = dim
+        self.db_name = db_name
         self.overwrite = overwrite
         self.server_ip = server_ip
         self.server_port = server_port
-        self.log_file = log_file
-
-        # self.client = Milvus(server_ip, server_port)
         self.client = myMilvus(server_ip, server_port)
-        # self.client = MilvusClient()
 
-        self.store = None
-        self.storage_context = None
         self.db = None
         self.verbose = verbose
         self.metric = metric
 
-        self.index = None
-        self.retriever = None
-
-        self.embed_model = HuggingFaceEmbedding(
-            model_name="BAAI/bge-large-en-v1.5", embed_batch_size=20, device="cuda:2"
+        self.embed_model = EmbeddingEnv(
+            model_name="BAAI/bge-large-en-v1.5", batch_size=20
         )
 
         connections.connect("default", host="localhost", port=server_port)
 
-        if store:
-            self.init_store()
-
-        if retriever:
-            index = self.get_vector_index()
-            self.retriever = VectorIndexRetriever(
-                index=index, similarity_top_k=similarity_top_k
-            )
-
-    def get_storage_context(self):
-        return self.storage_context
-
-    def init_store(self):
-        self.store = MilvusVectorStore(
-            dim=self.dim, collection_name=self.collection_name, overwrite=self.overwrite
-        )
-        self.storage_context = StorageContext.from_defaults(vector_store=self.store)
-
-    def get_vector_index(self):
-        if not self.index:
-            self.index = VectorStoreIndex.from_vector_store(
-                vector_store=self.store, embed_model=self.embed_model
-            )
-        return self.index
-
-    # def show_all_collections(self):
-    #     print(fmt.format('all collections name'))
-    #     ret = self.client.list_collections()
-    #     print(ret)
-    #     return ret
-
-    # def collection_exist(self):
-    #     return self.client.has_collection(self.collection_name)
-
-    # def get_vector_count(self):
-    #     ret = self.client.get_collection_stats(self.collection_name)
-    #     return ret['row_count']
-
-    # def show_collections_stats(self):
-    #     self.client.show_
-    #     print(fmt.format(f'stat of {self.collection_name}'))
-    #     ret = self.client.get_collection_stats(self.collection_name)
-    #     # ret = self.client.num_entities(self.collection_name)
-    #     print(ret)
-    #     return ret
-
-    # def show_collections_schema(self):
-    #     print(fmt.format(f'schema of {self.collection_name}'))
-    #     ret = self.client.describe_collection(self.collection_name)
-    #     print(ret)
-    #     return ret
-
-    # def clear(self):
-    #     print(fmt.format(f'clear collection {self.collection_name}'))
-    #     ret = self.client.drop_collection(self.collection_name)
-    #     return ret
-
-    # def insert(self, embedding):
-    #     self.client.insert(self.collection_name, embedding)
-
     def insert(self, entities):
         time_s = time.time()
-        # self.client.insert(self.collection_name, entities)
+        # self.client.insert(self.db_name, entities)
         self.db.insert(entities)
         time_e = time.time()
         if self.verbose:
@@ -197,7 +87,7 @@ class MilvusDB:
 
     def load(self):
         if not self.db:
-            self.db = Collection(self.collection_name)
+            self.db = Collection(self.db_name)
             self.db.load()
 
     def search(self, embedding, limit=3):
@@ -235,8 +125,8 @@ class MilvusDB:
 
         # connections.connect("default", host="localhost", port="19530")
 
-        if self.overwrite and self.collection_name in self.client.list_collections():
-            self.client.drop_collection(self.collection_name)
+        if self.overwrite and self.db_name in self.client.list_collections():
+            self.client.drop_collection(self.db_name)
 
         # fields = [
         #     FieldSchema(name="pk", dtype=DataType.INT64, is_primary=True, auto_id=False),
@@ -250,14 +140,14 @@ class MilvusDB:
                 {
                     "name": "vec",
                     "type": DataType.FLOAT_VECTOR,
-                    "params": {"dim": self.dim},
+                    "params": {"dim": self.embed_model.dim},
                 },
             ],
             "auto_id": False,
         }
 
         self.client.create_collection(
-            self.collection_name,
+            self.db_name,
             fields,
             consistency_level=consistency_level,
             # Strong, Bounded, Eventually, Session
@@ -272,81 +162,17 @@ class MilvusDB:
 
         # schema = CollectionSchema(fields, "customize schema")
 
-        # self.db = Collection(self.collection_name, schema)
+        # self.db = Collection(self.db_name, schema)
 
-        self.client.create_index(self.collection_name, "vec", index)
+        self.client.create_index(self.db_name, "vec", index)
 
         # print(Connections().list_connections)
 
-        # print('has', self.client.has_collection(self.collection_name))
+        # print('has', self.client.has_collection(self.db_name))
 
-        # self.db = Collection(self.collection_name, consistency_level=consistency_level)
-        self.db = Collection(self.collection_name)
+        # self.db = Collection(self.db_name, consistency_level=consistency_level)
+        self.db = Collection(self.db_name)
         self.db.load()
-
-    def process_docs(self, documents, data_dir="./storage_vector", cache=True):
-        # TODO: use bge to generate vector
-
-        # filter documents
-        # filter_documents = [doc for doc in documents if not is_file_processed(self.log_file, doc.id_)]
-        # print(f'filter {len(documents) - len(filter_documents)} documents, last {len(filter_documents)} documents.')
-        # documents = filter_documents
-
-        # if len(documents) == 0:
-        #     return
-
-        # vec_index = VectorStoreIndex.from_documents(
-        #     documents,
-        #     storage_context=self.storage_context,
-        #     show_progress=True
-        # )
-
-        # for doc in documents:
-        #     append_log(self.log_file, doc.id_)
-
-        # return vec_index
-        index_loaded = False
-        if cache:
-            try:
-                storage_context = StorageContext.from_defaults(
-                    persist_dir=data_dir, vector_store=self.store
-                )
-                vector_index = load_index_from_storage(
-                    storage_context=storage_context,
-                    # service_context=service_context,
-                    show_progress=True,
-                )
-                index_loaded = True
-                print(f"vector index load from {data_dir}.")
-                return vector_index
-            except Exception:
-                index_loaded = False
-
-        if not index_loaded:
-            vector_index = VectorStoreIndex.from_documents(
-                documents=documents,
-                # service_context=service_context,
-                show_progress=True,
-                storage_context=self.storage_context,
-            )
-
-        if cache:
-            vector_index.storage_context.persist(persist_dir=data_dir)
-            print(f"vector index store to {data_dir}.")
-        return vector_index
-
-    def set_retriever(self, retriever):
-        self.retriever = retriever
-
-    def retrieve_nodes(self, query, embedding) -> List[NodeWithScore]:
-        assert self.retriever, "please use set_retriever() to init retriever!"
-
-        query_bundle = QueryBundle(query_str=query, embedding=embedding)
-        # print(query_bundle.query_str)
-        # query_bundle.query_str = query
-        # query_bundle.embedding = embedding
-        nodes = self.retriever._retrieve(query_bundle=query_bundle)
-        return nodes
 
 
 def test_db(db_name):
@@ -376,30 +202,6 @@ def test_db(db_name):
     vector_db.show_collections_stats()
 
 
-def test_retrieve_nodes(db_name):
-    from utils.llm_env import OllamaEnv
-
-    OllamaEnv(llm_model_name="llama2:7b", timeout=200)
-
-    vector_db = MilvusDB(db_name, 1024, overwrite=False, store=True)
-    vector_db.show_collections_stats()
-
-    question = "Tell me about Lebron James?"
-
-    embed_model = EmbeddingEnv(embed_name="BAAI/bge-large-en-v1.5")
-    embedding = embed_model.get_text_embedding(question)
-
-    # vector_index = vector_db.get_vector_index()
-    # vector_retriever = VectorIndexRetriever(index=vector_index)
-    # vector_db.set_retriever(vector_retriever)
-
-    nodes = vector_db.retrieve_nodes(question, embedding)
-
-    print(f"nodes:\n{nodes}")
-    for node in nodes:
-        print_text(f"{node.text}\n", color="yellow")
-
-
 def create_datebase(db_name, dim=1024):
     vector_db = MilvusDB(db_name, dim, overwrite=True, store=True)
     vector_db.show_collections_stats()
@@ -421,13 +223,13 @@ if __name__ == "__main__":
     vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
     client = myMilvus()
 
-    client.show_collections_stats(collection_name=db_name)  # dict {'row_count': 150600}
-    count = client.get_vector_count(collection_name=db_name)
+    client.show_collections_stats(db_name=db_name)  # dict {'row_count': 150600}
+    count = client.get_vector_count(db_name=db_name)
     print(f"=== vector count: {count}")
 
     client.show_all_collections()  # list
 
-    exist = client.has_collection(collection_name=db_name)
+    exist = client.has_collection(db_name=db_name)
     print(f"{db_name} exist {exist}")
 
     # test_retrieve_nodes(db_name)
