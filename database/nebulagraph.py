@@ -44,6 +44,16 @@ class NebulaClient:
 
         self.session = self.connection_pool.get_session("root", "nebula")
 
+        atexit.register(self._atexit_close)
+
+    def _atexit_close(self):
+        # 退出阶段就别做网络 I/O 了
+        if hasattr(sys, "is_finalizing") and sys.is_finalizing():
+            return
+
+        self.session.release()
+        self.connection_pool.close()
+
     def create_space(self, db_name):
         self.session.execute(
             f"CREATE SPACE IF NOT EXISTS {db_name}(vid_type=FIXED_STRING(256), partition_num=1, replica_factor=1);"
@@ -278,6 +288,8 @@ class NebulaDB:
         # self.client = NebulaClient()
         self.client = None
         self.entities = None
+
+        atexit.register(self._atexit_close)
 
         try:
             import nebula3  # noqa
@@ -836,6 +848,14 @@ class NebulaDB:
             clean_seq = [self.clean_sequence(seq) for seq in sequences]
             clean_rel_map[clean_ent] = clean_seq
         return clean_rel_map
+
+    def _atexit_close(self):
+        """进程退出前的兜底关闭，不做网络 I/O 以避免 NoneType 错误。"""
+        # 解释器正在 finalizing 时，不再做任何 I/O
+        if hasattr(sys, "is_finalizing") and sys.is_finalizing():
+            return
+
+        self._session_pool.close()
 
     def drop(self):
         self.client.drop_space(self._space_name)
