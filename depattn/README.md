@@ -6,9 +6,9 @@
 ```bash
 cd rag-cache/depattn
 
-ln -s /home/hdd2/dataset/block-attn/datahub datahub
-ln -s /home/hdd2/dataset/block-attn/cache cache
-ln -s /home/hdd2/dataset/block-attn/model model
+ln -s /home/hdd2/dataset/depattn/datahub datahub
+ln -s /home/hdd2/dataset/depattn/cache cache
+ln -s /home/hdd2/dataset/depattn/model model
 ```
 
 2. prepare training data
