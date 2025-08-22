@@ -68,3 +68,6 @@ config.yaml
 
 # Backup files
 *copy.*
+
+# trash cde
+other/

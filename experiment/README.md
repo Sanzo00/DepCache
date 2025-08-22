@@ -1,4 +1,5 @@
-## 📁 Datasets
+
+# 📁 Datasets
 
 All datasets we used:
 
@@ -13,95 +14,103 @@ we demonstrate the dataset construction process using RGB:
 
 ```bash
 # craete a database
-cd DepCache/database
-python db-tool.py --dim 1024 --db rgb  --create kg
+python database/db-tool.py --dim 1024 --db rgb  --create kg
 
 # extract triplets
-cd ..
 cd triplet
-python extract_triplet.py --start 0 --end 5 --dataset rgb_en_int --backend deepseek &
-
-# remove special characters from the triples and generate the triplets file
-python filter_triplets.py --input rgb_refine_triplets0-5.json --output ./triplets/rgb_triplets.json
+python extract_triplet.py --start 0 --end 100 --dataset rgb --backend gpt-4o
+python filter_triplets.py --input rgb_triplets0-100.json --output triplet/triplets/rgb_triplets.json
 
 # insert the triplets file into the database
-cd ..
-cd database
-python insert_triples.py --input ../triplet/triplets/rgb_triplets.json  --db rgb_test --proc 1
+python database/insert_triples.py --input triplet/triplets/rgb_triplets.json  --db rgb --proc 1
 
 # display database information
 python db-tool.py --dim 1024 --db rgb --info kg
 ```
 
-## 🚀 Experiments
+# 🚀 Experiments
 
-Before proceeding with the experiments, you need to generate retrieval datas for following experiments. Once the data is ready, make sure to replace the data path in the script below with your own.
 
-```bash
-cd depattn
-python run_graphrag.py
-```
-
-# vLLM, SGLang and DepCache TTFT experiments
+> Generate retrieval data
 
 ```bash
-python ./TTFT/run_ttft.py
+python depattn/run_graphrag.py
 ```
 
-#  Throughput experiments
+
+> Visualize attention matrices and redundant attention
 
 ```bash
-python ./TTFT/run_throughput.py
+python experiment/attention/attention.py
 ```
 
-# Accuracy of different attention experiments
+
+> GraphRAG retrieval patterns
+
+```bash
+python experiment/hot_retrieve/retrieve_entities.py --dataset rgb
+```
+
+
+
+> TTFT comparison
+
+```bash
+python experiment/TTFT/run_ttft.py
+```
+
+> Throughput comparison
+
+```bash
+python experiment/Throughput/run_throughput.py
+```
+
+
+> Cache hit rate comparison
+
+```bash
+python experiment/cache_replacement/cache_exp.py
+```
+
+> Accuracy comparison of attention mechanisms
 
 ```bash
 # SelfAttn accuracy
-python /home/yangxb/DepCache/depattn/run_baseline.py
+python depattn/run_baseline.py
 
 # DepAttn accuracy
-python /home/yangxb/DepCache/depattn/run_generate.py
+python depattn/run_generate.py
 ```
 
 
-#  DepCache and GraphRAG baselines experiments
+>  Comparison with GraphRAG baselines
 
 ```bash
-# DepCache TTFT
-python ./TTFT/run_ttft.py
+# TTFT
+python experiment/TTFT/run_ttft.py                          # DepCache
+python experiment/graphrag/falkordb/run_ttft.py             # FKGraphRAG
+python experiment/graphrag/msgraphrag/run_ttft.py           # MSGraphRAG
 
-# FKRraphRAG TTFT
-python ./falkordb/run_ttft.py
-
-# DepCache accuracy
-python /home/yangxb/DepCache/depattn/run_generate.py
-
-# FKRraphRAG accuracy
-python ./falkordb/run_acc.py
+# Accuracy
+python depattn/run_generate.py                              # DepCache
+python experiment/graphrag/falkordb/run_acc.py              # FKGraphRAG
+python experiment/graphrag/msgraphrag/run_acc.py            # MSGraphRAG
 ```
 
 
-# DepCache and sparse attention baselines experiments
+>  Comparison with Sparse Attention Methods
+
 
 ```bash
-# DepCache TTFT
-python ./TTFT/run_ttft.py
+# TTFT
+python experiment/TTFT/run_ttft.py                          # DepCache
+python experiment/sparse_attn/streaming-llm/run_ttft.py     # StreamingLLM
+bash experiment/sparse_attn/pqcache/run_llama_ttft.sh       # PQCache (LLaMA)
+bash experiment/sparse_attn/pqcache/run_mistral_ttft.sh     # PQCache (Mistral)
 
-# StreamingLLM TTFT
-python ./sparse_attn/streaming-llm/run_ttft.py
-
-# PQCache TTFT
-bash run_llama_ttft.sh
-bash run_mistral_ttft.sh
-
-# DepCache accuracy
-python /home/yangxb/DepCache/depattn/run_generate.py
-
-# StreamingLLM accuracy
-python ./sparse_attn/streaming-llm/run_acc.py
-
-# PQCache accuracy
-bash run_llama_acc.sh
-bash run_mistral_acc.sh
+# Accuracy
+python depattn/run_generate.py                              # DepCache
+python experiment/sparse_attn/streaming-llm/run_acc.py      # StreamingLLM
+bash experiment/sparse_attn/pqcache/run_llama_acc.sh        # PQCache (LLaMA)
+bash experiment/sparse_attn/pqcache/run_mistral_acc.sh      # PQCache (Mistral)
 ```

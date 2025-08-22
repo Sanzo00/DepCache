@@ -252,3 +252,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# how to run:
+# python -m sglang.launch_server --model-path /home/hdd/model/Meta-Llama-3-8B-Instruct
+# python prefix_profiler.py
