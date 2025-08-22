@@ -174,7 +174,7 @@ bash experiment/sparse_attn/pqcache/run_mistral_acc.sh      # PQCache (Mistral)
 
 > Code Formatting with Pre-Commit
 
-```
+```bash
 # Enter the project root directory
 cd DepCache
 
