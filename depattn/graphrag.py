@@ -103,8 +103,9 @@ def graphrag(
     #     log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
     # else:
     #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
+    from utils import get_date_now
 
-    log_file = f"./log/{dataset}_{query_type}_ent{ent_num}_pruning{pruning}.json"
+    log_file = f"./log/{dataset}_{query_type}_ent{ent_num}_pruning{pruning}_{get_date_now()}.json"
 
     # log_file += f"{start}-{end}"
 
@@ -160,6 +161,9 @@ def graphrag(
     #     questions, answers = questions[:num], answers[:num]
     questions = questions[start:end]
     answers = answers[start:end]
+
+    if graph_db.entities == None:
+        graph_db.entities = graph_db.get_all_entities()
 
     entities_db: EntitiesDB = EntitiesDB(
         db_name=f"{db}_entities",

@@ -17,7 +17,7 @@ class EntitiesDB:
         device="cuda:0",
         verbose=False,
     ):
-        self.embed_model = EmbeddingEnv(embed_name=embed_name, device=device)
+        self.embed_model = EmbeddingEnv(model_name=embed_name, device=device)
 
         self.entities = sorted(list(entities))
         self.db_name = db_name
