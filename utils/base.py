@@ -3,6 +3,7 @@ import json
 import os
 import random
 import re
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import evaluate
@@ -68,6 +69,23 @@ def print_text(text: str, color: Optional[str] = None, end: str = "") -> None:
         text = f"\033[1;3m{text}\033[0m"
 
     print(text, end=end)
+
+
+def get_project_dir():
+    if os.environ.get("DEPCACHE_BASE_DIR"):
+        depcache_dir = os.environ.get("DEPCACHE_BASE_DIR")
+    else:
+        home_dir = os.path.expanduser("~")
+        depcache_dir = os.path.join(home_dir, "DepCache")
+
+    return depcache_dir
+
+
+def get_config():
+    project_dir = get_project_dir()
+    config_path = Path(project_dir) / "config" / "config.yaml"
+    config = read_yaml(config_path)
+    return config
 
 
 def get_date_now():

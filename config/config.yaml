@@ -1,7 +1,7 @@
 model:
   OPENAI_API_KEY: ""
   OPENAI_BASE_URL: "https://api.openai.com/v1/"
-  DEEPSEEK_API_KEY: "sk-ad3d91f97be142a1b642f9bd1649344a"
+  DEEPSEEK_API_KEY: ""
   DEEPSEEK_BASE_URL: "https://api.deepseek.com/v1/"
-  llama-3.1-8b-instruct: "/home/hdd/model/Meta-Llama-3-8B-Instruct"
-  mistral-7b-instruct: "/home/hdd/model/Mistral-7B-Instruct-v0.3"
+  llama3_8b_inst: "/home/hdd/model/Meta-Llama-3-8B-Instruct"
+  mistral_7b_inst: "/home/hdd/model/Mistral-7B-Instruct-v0.3"

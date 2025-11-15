@@ -6,6 +6,8 @@ from .base import (
     create_dir,
     get_accuracy,
     get_accuracy_rougel,
+    get_config,
+    get_project_dir,
     print_text,
     read_json,
     read_jsonl,
