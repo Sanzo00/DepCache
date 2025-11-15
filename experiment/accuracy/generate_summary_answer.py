@@ -9,7 +9,7 @@ from utils.prompt import mistral_preamble, mistral_query
 
 def convert_dragonball_dataset_from_ccy(
     input_path="/home/chency/NeutronRAG/neutronrag/results/response/dragonball/graphrag/2hop_30limit_2024-11-28_08-29-59.json",
-    output_path="/home/lipz/rag-cache/depattn/cache/ragas/mistral_dragonball.json",
+    output_path="/home/lipz/DepCache/depattn/cache/ragas/mistral_dragonball.json",
 ):
     # 读取数据
     with open(input_path, "r") as file:

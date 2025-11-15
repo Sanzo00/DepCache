@@ -152,13 +152,13 @@ if __name__ == "__main__":
 
     path_num = args.path_num
 
-    # input_file = "/home/yuanh/rag-cache/depattn/cache/rgb_ent10_pruning30.json"
-    # output_file = f"/home/yuanh/rag-cache/depattn/cache/rgb_path{path}.json"
+    # input_file = "/home/yuanh/DepCache/depattn/cache/rgb_ent10_pruning30.json"
+    # output_file = f"/home/yuanh/DepCache/depattn/cache/rgb_path{path}.json"
     # process_data(input_file, output_file, 100)
 
     input_file = (
-        "/home/yuanh/rag-cache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
+        "/home/yuanh/DepCache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
     )
 
-    output_file = f"/home/yuanh/rag-cache/depattn/cache/rgb_refine_path{path_num}_num{args.data_num}.json"
+    output_file = f"/home/yuanh/DepCache/depattn/cache/rgb_refine_path{path_num}_num{args.data_num}.json"
     process_data(input_file, output_file, path_num, args.data_num)

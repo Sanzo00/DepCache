@@ -1,4 +1,4 @@
-PROJECT_DIR="$HOME/rag-cache/depattn"
+PROJECT_DIR="$HOME/DepCache/depattn"
 
 DS_CONFIG="${PROJECT_DIR}/config/deepspeed_stage3.json"
 

@@ -130,9 +130,9 @@ def generate_rgb_question(llm, num=5):
     )
 
     # generate similary retrieve dataset
-    retrieve_input_path = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30.json"
+    retrieve_input_path = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30.json"
     retrieve_output_path = (
-        f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_similary.json"
+        f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_similary.json"
     )
     generate_retrieve_with_similar_question(
         retrieve_input_path, retrieve_output_path, output_path
@@ -149,10 +149,10 @@ def generate_multihop_question(llm, num=5):
 
     # generate similary retrieve dataset
     retrieve_input_path = (
-        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30.json"
+        f"{home_dir}/DepCache/depattn/cache/multihop_ent10_pruning30.json"
     )
     retrieve_output_path = (
-        f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_similary.json"
+        f"{home_dir}/DepCache/depattn/cache/multihop_ent10_pruning30_similary.json"
     )
     generate_retrieve_with_similar_question(
         retrieve_input_path, retrieve_output_path, output_path

@@ -17,7 +17,7 @@ class EntitiesDB:
         device="cuda:0",
         verbose=False,
     ):
-        self.embed_model = EmbeddingEnv(embed_name=embed_name, device=device)
+        self.embed_model = EmbeddingEnv(model_name=embed_name, device=device)
 
         self.entities = sorted(list(entities))
         self.db_name = db_name
@@ -59,26 +59,6 @@ class EntitiesDB:
 
         self.db.load()
 
-    # def generate_embedding_and_insert(self):
-    #     print(
-    #         f'start generate emebedding for {self.db_name} and insert to database...'
-    #     )
-    #     step = 150
-    #     # time.sleep(0.5)
-    #     n_entities = len(self.entities)
-    #     for i in tqdm(range(0, n_entities, step),
-    #                   f'insert vector to {self.db_name}'):
-    #         start_idx = i
-    #         end_idx = min(n_entities, i + step)
-    #         # print(start_idx, end_idx)
-    #         # print(start_idx, end_idx)
-    #         embeddings = self.get_embedding(self.entities[start_idx:end_idx])
-    #         ids = list(range(start_idx, end_idx))
-    #         self.insert(ids, embeddings)
-    #         assert len(ids) == len(embeddings)
-    #         # print(ids)
-    #         # if i % (step *  10) == 0:
-    #         #     print(f'{get_date_now()} insert {len(ids)} vectors')
     def generate_embedding_and_insert(self, step=150, start_num=0):
         print(f"start generate emebedding for {self.db_name} and insert to database...")
         # time.sleep(0.5)

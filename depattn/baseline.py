@@ -12,9 +12,6 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     GenerationConfig,
     PreTrainedTokenizer,
 )
-
-# from transformers.cache_utils import DynamicCache
-# from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
 )
@@ -33,10 +30,6 @@ from utils import (
     read_json,
     save_to_json,
 )
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
 from utils.base import print_text
 
 # from sklearn.model_selection import train_test_split
@@ -49,8 +42,6 @@ from utils.prompt import (
     qwen_preamble,
     qwen_query,
 )
-
-sys.path.append(".")
 
 
 def llm_generate(
@@ -330,7 +321,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--backend",
         type=str,
-        default=None,
+        default="huggingface",
         help="Select the inference backend.",
     )
 
@@ -415,13 +406,3 @@ if __name__ == "__main__":
 # python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang --max_tokens 20 --num 10
 # sglang后端运行指令(多卡)
 # python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang --max_tokens 20 --num 10
-
-# sglang_depattn后端运行指令(单卡)
-# python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 2 --backend sglang_depattn --max_tokens 20 --num 10
-# sglang_depattn后端运行指令(多卡)
-# python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend sglang_depattn --max_tokens 20 --num 10
-
-# vllm后端运行指令(单卡)
-# CUDA_VISIBLE_DEVICES=1 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 --backend vllm --max_tokens 20 --num 10
-# vllm后端运行指令(多卡)
-# CUDA_VISIBLE_DEVICES=1,2 python baseline.py --model /home/hdd/model/Qwen2.5-32B-Instruct --input_file ./cache/rgb_ent10_pruning30.json --device 1 2 --backend vllm --max_tokens 20 --num 10

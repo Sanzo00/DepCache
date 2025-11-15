@@ -3,7 +3,7 @@ import os
 from utils import create_dir
 
 home_dir = os.path.expanduser("~")
-project_dir = f"{home_dir}/rag-cache"
+project_dir = f"{home_dir}/DepCache"
 
 
 data_path = {
@@ -19,13 +19,13 @@ data_path = {
     "multihop_llama3_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_llama3.json",
     "multihop_mistral_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_mistral.json",
     "multihop_qwen_sim": f"{project_dir}/depattn/cache/multihop_ent10_pruning30_similary_qwen.json",
-    "rgb_path300_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num200.json",
-    "rgb_path300_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num50.json",
-    "rgb_path200_num50": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path200_num50.json",
-    "rgb_path250_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num500.json",
-    "rgb_path300_num500": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num500.json",
-    "rgb_path300_num1000": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path300_num1000.json",
-    "rgb_path250_num200": "/home/yuanh/rag-cache/depattn/cache/rgb_refine_path250_num200.json",
+    "rgb_path300_num200": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num200.json",
+    "rgb_path300_num50": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num50.json",
+    "rgb_path200_num50": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path200_num50.json",
+    "rgb_path250_num500": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path250_num500.json",
+    "rgb_path300_num500": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num500.json",
+    "rgb_path300_num1000": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path300_num1000.json",
+    "rgb_path250_num200": "/home/yuanh/DepCache/depattn/cache/rgb_refine_path250_num200.json",
 }
 
 

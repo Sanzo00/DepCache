@@ -479,7 +479,7 @@ def test(model, tokenizer):
 def main():
     args = parse_arguments()
     tokenizer, model, preambel, query = init_tokenizer_model(args.model, args.device)
-    args.input_file = "/home/yuanh/rag-cache/depattn/cache/rgb_ent10_pruning30.json"
+    args.input_file = "/home/yuanh/DepCache/depattn/cache/rgb_ent10_pruning30.json"
     data = read_json(args.input_file)
 
     random.seed(2000)

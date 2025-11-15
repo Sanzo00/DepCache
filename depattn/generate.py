@@ -18,7 +18,6 @@ from transformers import (
 from transformers.cache_utils import DynamicCache
 from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import (
-    LlamaConfig,
     LlamaForCausalLM,
     LlamaRotaryEmbedding,
 )
@@ -57,7 +56,7 @@ def apply_rotary_pos_emb(k, cos, sin, position_ids, unsqueeze_dim=1):
     return k_embed.to(dtype=torch.bfloat16)
 
 
-def apply_pkv_rotary_position_embeddings(
+def apply_pkv_rotary_pos_emb(
     pkv: DynamicCache, emb: LlamaRotaryEmbedding
 ) -> DynamicCache:
     device = pkv.key_cache[0].device
@@ -81,7 +80,7 @@ def apply_pkv_rotary_position_embeddings(
     return pkv
 
 
-def apply_pkv_rerotary_position_embeddings(
+def apply_pkv_rerotary_pos_emb(
     pkv: DynamicCache, emb: LlamaRotaryEmbedding
 ) -> DynamicCache:
     device = pkv.key_cache[0].device
@@ -105,7 +104,7 @@ def apply_pkv_rerotary_position_embeddings(
     return pkv
 
 
-def merge_and_rotary_past_key_values(
+def merge_rotary_pkv(
     pkvs: List[DynamicCache],
     emb: LlamaRotaryEmbedding,
     rerotary: bool = True,
@@ -123,7 +122,7 @@ def merge_and_rotary_past_key_values(
             dim=-2,
         )
     if rerotary:
-        cache = apply_pkv_rotary_position_embeddings(pkv=cache, emb=emb)
+        cache = apply_pkv_rotary_pos_emb(pkv=cache, emb=emb)
     return cache
 
 
@@ -162,7 +161,7 @@ def make_depattn_block(
         if isinstance(past_key_values, Tuple):
             past_key_values = DynamicCache.from_legacy_cache(past_key_values)
 
-        pkv = apply_pkv_rerotary_position_embeddings(pkv=past_key_values, emb=emb)
+        pkv = apply_pkv_rerotary_pos_emb(pkv=past_key_values, emb=emb)
         caches.append(pkv)
 
     query_input_ids = torch.tensor(
@@ -219,7 +218,7 @@ def depattn_generate(
 
     if mode == "block":
         past_key_values, input_ids = make_depattn_block(item=item, model=model, emb=emb)
-        past_key_values = merge_and_rotary_past_key_values(
+        past_key_values = merge_rotary_pkv(
             pkvs=past_key_values,
             emb=emb,
             rerotary=rerotary,

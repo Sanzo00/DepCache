@@ -6,28 +6,26 @@ home_dir = os.path.expanduser("~")
 
 print(f"{home_dir=}")
 
-assert file_exist(f"{home_dir}/rag-cache/depattn/cache")
+assert file_exist(f"{home_dir}/DepCache/depattn/cache")
 
 # dataset
 multihop_llama3 = (
-    f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_llama3.json"
+    f"{home_dir}/DepCache/depattn/cache/multihop_ent10_pruning30_llama3.json"
 )
 multihop_mistral = (
-    f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_mistral.json"
+    f"{home_dir}/DepCache/depattn/cache/multihop_ent10_pruning30_mistral.json"
 )
-multihop_qwen = f"{home_dir}/rag-cache/depattn/cache/multihop_ent10_pruning30_qwen.json"
-rgb_llama3 = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_llama3.json"
-rgb_mistral = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_mistral.json"
-rgb_qwen = f"{home_dir}/rag-cache/depattn/cache/rgb_ent10_pruning30_qwen.json"
-dragonball_llama3 = f"{home_dir}/rag-cache/depattn/cache/dragonball_llama3.json"
-dragonball_mistral = f"{home_dir}/rag-cache/depattn/cache/dragonball_mistral.json"
-dragonball_qwen = f"{home_dir}/rag-cache/depattn/cache/dragonball_qwen.json"
+multihop_qwen = f"{home_dir}/DepCache/depattn/cache/multihop_ent10_pruning30_qwen.json"
+rgb_llama3 = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_llama3.json"
+rgb_mistral = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_mistral.json"
+rgb_qwen = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_qwen.json"
+dragonball_llama3 = f"{home_dir}/DepCache/depattn/cache/dragonball_llama3.json"
+dragonball_mistral = f"{home_dir}/DepCache/depattn/cache/dragonball_mistral.json"
+dragonball_qwen = f"{home_dir}/DepCache/depattn/cache/dragonball_qwen.json"
 
-rgb_refine = (
-    "/home/yuanh/rag-cache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
-)
+rgb_refine = "/home/yuanh/DepCache/depattn/cache/rgb_refine_ent100_pruning500.json0-300"
 multihop_refine = (
-    "/home/yuanh/rag-cache/depattn/cache/multihop_refine_ent100_pruning1000.json0-300"
+    "/home/yuanh/DepCache/depattn/cache/multihop_refine_ent100_pruning1000.json0-300"
 )
 
 # model

@@ -2,6 +2,7 @@ import argparse
 import os
 import time
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 import numpy as np
@@ -24,6 +25,7 @@ from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
 
 import third_party.sglang.python.sglang as sgl
 from third_party.sglang.python.sglang.srt.server_args import ServerArgs
+from utils import get_config, get_project_dir
 from utils.base import print_text, read_yaml
 
 EMBEDD_DIMS = {
@@ -692,9 +694,25 @@ class LLMEnv:
 
 if __name__ == "__main__":
 
-    config = read_yaml("../config/config.yaml")
-    print(config)
-    print(yaml.dump(config, sort_keys=False, allow_unicode=True))
+    config = get_config()
+
+    openai = LLMEnv(
+        backend="openai",
+        model="gpt-4o-mini",
+        api_key=config["model"]["OPENAI_API_KEY"],
+        base_url=config["model"]["OPENAI_BASE_URL"],
+    )
+    print_text(f"{openai.complete('hello, who are you?')}\n", color="red")
+
+    deepseek = LLMEnv(
+        backend="deepseek",
+        model="deepseek-chat",
+        api_key=config["model"]["DEEPSEEK_API_KEY"],
+        base_url=config["model"]["DEEPSEEK_BASE_URL"],
+    )
+    print_text(f"{deepseek.complete('hello, who are you?')}\n", color="red")
+
+    exit(0)
 
     ollama = LLMEnv(
         backend="ollama",
@@ -736,19 +754,3 @@ if __name__ == "__main__":
         gpu_id=1,
     )
     print_text(f"{sglang.complete('hello, who are you?')}\n", color="red")
-
-    openai = LLMEnv(
-        backend="openai",
-        model="gpt-4o-mini",
-        api_key=config["model"]["OPENAI_API_KEY"],
-        base_url=config["model"]["OPENAI_BASE_URL"],
-    )
-    print_text(f"{openai.complete('hello, who are you?')}\n", color="red")
-
-    deepseek = LLMEnv(
-        backend="deepseek",
-        model="deepseek-chat",
-        api_key=config["model"]["DEEPSEEK_API_KEY"],
-        base_url=config["model"]["DEEPSEEK_BASE_URL"],
-    )
-    print_text(f"{deepseek.complete('hello, who are you?')}\n", color="red")

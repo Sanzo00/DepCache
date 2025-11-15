@@ -3,25 +3,15 @@ import json
 import os
 import random
 import re
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import evaluate
 import numpy as np
 import yaml
 
-# from ignite.metrics import RougeL
-# rouge = evaluate.load("rouge")
 
-# from ignite.distributed import idist
-# idist.finalize()
-
-# from ignite.distributed import initialize, finalize
-# # initialize.finalize()
-# finalize()
-# initialize(backend="gloo", rank=0, world_size=1)
-
-
-def read_yaml(file_path: str = "../config/config.yaml") -> Dict:
+def read_yaml(file_path: str) -> Dict:
     with open(file_path, "r") as f:
         return yaml.safe_load(f)
 
@@ -68,6 +58,23 @@ def print_text(text: str, color: Optional[str] = None, end: str = "") -> None:
         text = f"\033[1;3m{text}\033[0m"
 
     print(text, end=end)
+
+
+def get_project_dir():
+    if os.environ.get("DEPCACHE_BASE_DIR"):
+        depcache_dir = os.environ.get("DEPCACHE_BASE_DIR")
+    else:
+        home_dir = os.path.expanduser("~")
+        depcache_dir = os.path.join(home_dir, "DepCache")
+
+    return depcache_dir
+
+
+def get_config():
+    project_dir = get_project_dir()
+    config_path = Path(project_dir) / "config" / "config.yaml"
+    config = read_yaml(config_path)
+    return config
 
 
 def get_date_now():
@@ -313,28 +320,6 @@ def checkanswer_rougel(prediction, ground_truth):
     return score
 
 
-# def checkanswer_rougel2(prediction, ground_truth):
-
-#     # print('call rougel')
-#     # m = RougeL(multiref="best")
-#     # print("m", m)
-
-#     score = rouge.compute(predictions=[prediction], references=[ground_truth])
-
-
-#     # candidate = prediction.split()
-#     # print(f"{candidate=}")
-#     # references = [ground_truth.split()]
-#     # print(f"{references=}")
-
-#     # m.update(([candidate], [references]))
-#     # print("call score")
-#     # score = m.compute()
-#     print(f"{score=}")
-
-#     return score
-
-
 def get_accuracy_rougel(labels):
 
     precision = np.array([x["Rouge-L-P"] for x in labels])
@@ -384,7 +369,4 @@ if __name__ == "__main__":
     # [0.5, 0.0]
 
     score = checkanswer_rougel(predict, answer)
-    print(score)
-
-    score = checkanswer_rougel2(predict, answer)
     print(score)

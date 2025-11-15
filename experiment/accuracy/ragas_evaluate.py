@@ -30,6 +30,7 @@ from utils import (
     create_dir,
     file_exist,
     get_accuracy,
+    get_config,
     get_date_now,
     read_json,
     save_to_json,
@@ -129,23 +130,21 @@ class Ragas_evaluator:
             json.dump(filtered_data, file, indent=4)
 
 
-def set_llm_env(model_name):
-    if "gpt" in model_name.lower():
-        config_path = "/home/yuanh/rag-cache/depattn/openai_config.json"
-    elif "deepseek" in model_name.lower():
-        config_path = "/home/yuanh/rag-cache/depattn/deepseek_config.json"
-    else:
-        config_path = "/home/yuanh/rag-cache/depattn/ollama_config.json"
+def set_llm_env(backend):
+    config = get_config()
 
-    assert file_exist(config_path)
-    with open(config_path, "r", encoding="utf-8") as f:
-        config = json.load(f)
+    if "gpt" in backend.lower():
+        api_key = config["model"]["OPENAI_API_KEY"]
+        base_url = config["model"]["OPENAI_BASE_URL"]
+        model = "gpt-4o-mini"
+    elif "deepseek" in backend.lower():
+        api_key = config["model"]["DEEPSEEK_API_KEY"]
+        base_url = config["model"]["DEEPSEEK_BASE_URL"]
+        model = "deepseek-chat"
 
-    print_text(f"llm config: {config}\n", color="yellow")
-
-    os.environ["OPENAI_API_KEY"] = config["api_key"]
-    os.environ["OPENAI_API_BASE"] = config["base_url"]
-    os.environ["LLM_MODEL"] = config["model"]
+    os.environ["OPENAI_API_KEY"] = api_key
+    os.environ["OPENAI_API_BASE"] = base_url
+    os.environ["LLM_MODEL"] = model
 
 
 if __name__ == "__main__":
@@ -164,12 +163,12 @@ if __name__ == "__main__":
 
     set_llm_env(args.llm)
 
-    # rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
-    # rag-cache/depattn/cache/ragas/dragonball_dep.json
+    # DepCache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
+    # DepCache/depattn/cache/ragas/dragonball_dep.json
 
     evaluator = Ragas_evaluator(llm=args.llm, mode=args.mode)
     # dragonball_basline = (
-    #     "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
+    #     "DepCache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
     # )
     # dragonball_dep = "./dragonball_dep.json"
     # evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")
