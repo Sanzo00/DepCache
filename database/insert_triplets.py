@@ -7,27 +7,6 @@ import time
 from database.nebulagraph import NebulaDB
 from utils.base import read_json
 
-# import os
-# import sys
-# from utils.utils import create_dir
-# home_dir = os.path.expanduser('~')
-
-# if log:
-#     log_dir = os.path.join(home_dir, 'rag-cache/experiment/exp1-motivation/log')
-#     create_dir(log_dir)
-#     log_file = os.path.join(log_dir, f'insert-{len(triplets)}-triplets-pid{pid}.log')
-
-# create_dir('./log')
-# savedStdout = sys.stdout  #保存标准输出流
-# file = open(log_filename, 'w')
-# sys.stdout = file  #标准输出重定向至文件
-
-# if args.log_path:
-#     file.close()
-#     sys.stdout = savedStdout  #标准输出重定向至文件
-
-# from tqdm import tqdm
-
 
 def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
     start_time = time.time()

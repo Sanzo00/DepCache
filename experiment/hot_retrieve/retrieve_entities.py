@@ -258,7 +258,7 @@ def llm_extract_entities(questions, graph_env: GraphLLMEnv):
 
 def embedding_match_entities(questions, dataset, limit=5):
     all_entities = get_entities(
-        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+        f"/home/yuanh/DepCache/data/triplets/{args.dataset}_triplets.json"
     )
     all_entities = sorted(list(all_entities))
     entities_db: EntitiesDB = EntitiesDB(
@@ -432,7 +432,7 @@ if __name__ == "__main__":
         raise NotImplementedError
 
     all_entities = get_entities(
-        f"/home/yuanh/rag-cache/data/triplets/{args.dataset}_triplets.json"
+        f"/home/yuanh/DepCache/data/triplets/{args.dataset}_triplets.json"
     )
 
     # entity_llm_model = 'llama3.2:3b'

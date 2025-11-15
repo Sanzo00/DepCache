@@ -264,7 +264,7 @@ run_model_generate(
 ########################################################
 
 
-# model_name = "/home/yuanh/rag-cache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
+# model_name = "/home/yuanh/DepCache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
 # run_model_generate(
 #     model_name,
 #     "generate",
@@ -291,7 +291,7 @@ run_model_generate(
 #     500,
 # )
 
-# model_name = "/home/yuanh/rag-cache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
+# model_name = "/home/yuanh/DepCache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
 # run_model_generate(
 #     model_name,
 #     "generate",

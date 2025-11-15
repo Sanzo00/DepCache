@@ -163,12 +163,12 @@ if __name__ == "__main__":
 
     set_llm_env(args.llm)
 
-    # rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
-    # rag-cache/depattn/cache/ragas/dragonball_dep.json
+    # DepCache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json
+    # DepCache/depattn/cache/ragas/dragonball_dep.json
 
     evaluator = Ragas_evaluator(llm=args.llm, mode=args.mode)
     # dragonball_basline = (
-    #     "rag-cache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
+    #     "DepCache/depattn/cache/ragas/dragonball_baseline_2025-02-28_09-57-11.json"
     # )
     # dragonball_dep = "./dragonball_dep.json"
     # evaluator.evaluate(file_path=dragonball_dep, output_path="./output.json")

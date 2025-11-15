@@ -264,12 +264,12 @@ if __name__ == "__main__":
         docs = get_rgb_docs(data_file)
     elif args.data == "bio":
         data_file = os.path.join(
-            home_dir, "rag-cache/data/wiki-bio/wikipedia-biography-dataset"
+            home_dir, "DepCache/data/wiki-bio/wikipedia-biography-dataset"
         )
         docs = get_wiki_bio(data_file)
     elif args.data in ["arxiv", "usgovreport"]:
         data_file = os.path.join(
-            home_dir, f"rag-cache/data/summary_data/{args.data}.json"
+            home_dir, f"DepCache/data/summary_data/{args.data}.json"
         )
         docs = get_summary_docs(data_file)
     elif args.data == "crag_task1":
@@ -291,10 +291,10 @@ if __name__ == "__main__":
     print(f"docs: {len(docs)}, nodes: {len(nodes)}")
 
     save_kg_txt_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.txt"
+        home_dir, f"DepCache/data/triplets/{args.data}_{args.extract}{suffix}.txt"
     )
     save_kg_json_path = os.path.join(
-        home_dir, f"rag-cache/data/triplets/{args.data}_{args.extract}{suffix}.json"
+        home_dir, f"DepCache/data/triplets/{args.data}_{args.extract}{suffix}.json"
     )
 
     print(

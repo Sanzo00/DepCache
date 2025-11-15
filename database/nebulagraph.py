@@ -913,52 +913,6 @@ class NebulaDB:
 
         return set(entities)
 
-    def generate_entity_embedding(self):
-        file_path = (
-            f"/home/hdd/dataset/rag-data/{self._space_name}-entity-embedding.npz"
-        )
-
-        if file_exist(file_path):
-            print(f"load embedding from {file_path}")
-            loaded_data = np.load(file_path, allow_pickle=True)
-            entity2id = loaded_data["entity2id"].item()
-            entity_embeddings = loaded_data["entity_embeddings"]
-            return entity2id, entity_embeddings
-
-        from utils import read_json
-
-        entities_file = (
-            f"/home/yujy/rag-cache/data/triplets/{self._space_name}_entities.json"
-        )
-        all_entities = read_json(entities_file)
-        all_entities = sorted(list(all_entities))
-        entity2id = {entity: id for id, entity in enumerate(all_entities)}
-
-        embed_model = EmbeddingEnv(
-            embed_name="BAAI/bge-small-en-v1.5", embed_batch_size=10
-        )
-        all_embeddings = []
-
-        step = 400
-        n_triplets = len(all_entities)
-        for start in range(0, n_triplets, step):
-            input_texts = all_entities[start : min(start + step, n_triplets)]
-            embeddings = embed_model.get_embeddings(input_texts)
-            all_embeddings += embeddings
-
-            if start % 1000000 == 0:
-                print(f"save {len(all_embeddings)} embeddings")
-                all_embeddings_np = np.array(all_embeddings, dtype=float)
-                np.savez(
-                    file_path, entity2id=entity2id, triplet_embeddings=all_embeddings_np
-                )
-
-        all_embeddings_np = np.array(all_embeddings, dtype=float)
-        np.savez(file_path, entity2id=entity2id, triplet_embeddings=all_embeddings_np)
-
-        print(f"entities embeddings ({all_embeddings_np.shape}) saved to {file_path}")
-        return entity2id, all_embeddings_np
-
     def generate_embedding(self):
         file_path = (
             f"/home/hdd/dataset/rag-data/{self._space_name}-triplet-embedding.npz"

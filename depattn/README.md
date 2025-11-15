@@ -4,7 +4,7 @@
 1. 首先，把hdd2中数据目录，链接到depattn目录下
 
 ```bash
-cd rag-cache/depattn
+cd DepCache/depattn
 
 ln -s /home/hdd2/dataset/depattn/datahub datahub
 ln -s /home/hdd2/dataset/depattn/cache cache
