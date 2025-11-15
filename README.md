@@ -52,6 +52,25 @@ pip install -e "python[all]" --find-links https://flashinfer.ai/whl/cu124/torch2
 ```
 
 
+
+# 🗄️ Database
+
+We use [Milvus](https://github.com/milvus-io/milvus) as the default vector database and [NebulaGraph](https://github.com/vesoft-inc/nebula) as the default graph database.
+
+
+Use the following commands to install and configure the databases:
+
+```bash
+# install and configure Milvus
+bash setup/milvus-install.sh
+
+# install and configure NebulaGraph
+bash setup/nebula-install.sh
+```
+
+
+
+
 # 📁 Datasets
 
 All datasets we used:
