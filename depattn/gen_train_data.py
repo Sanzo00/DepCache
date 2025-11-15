@@ -3,7 +3,6 @@ import argparse
 # import logging
 import random  # noqa
 
-from chatgpt import ChatGPT
 from sklearn.model_selection import train_test_split
 from tqdm import tqdm
 
@@ -17,10 +16,12 @@ from utils import (
     create_dir,
     file_exist,
     get_accuracy,
+    get_config,
     read_json,
     save_to_json,
 )
 from utils.base import print_text
+from utils.llm_env import LLMEnv
 
 # import sys
 # sys.path.append('.')
@@ -128,7 +129,14 @@ def graphrag(
     proccessed_question = set([item["question"] for item in data])
     print(f"already process {len(proccessed_question)} question")
 
-    gpt = ChatGPT()
+    config = get_config()
+
+    gpt = LLMEnv(
+        backend="openai",
+        model="gpt-4o-mini",
+        api_key=config["model"]["OPENAI_API_KEY"],
+        base_url=config["model"]["OPENAI_BASE_URL"],
+    )
     # print_text(f'answer_{i}: {answer}\n', color='blue')
     # print_text(f'label_{i}: {label}\n', color='blue')
     # print_text(f'accuracy_{i}: {get_accuracy(all_labels)}\n', color='blue')
@@ -157,7 +165,7 @@ def graphrag(
         retry = 3
         while retry:
             try:
-                generate = gpt.chat(prompt)
+                generate = gpt.complete(prompt)
                 if generate is None:
                     raise ValueError("Generated output is None")
                 break

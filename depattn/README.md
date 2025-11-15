@@ -64,10 +64,18 @@ Config Descriptions:
 
 ## Inference
 
-1. Use `generate.py` to obtain the generated results according to the `Dependency-Attention` method.
+1. use `baseline.py`
+
+    ```bash
+    python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./cache/rgb_ent10_pruning30_llama3_0-300.json --device 0
+
+    python baseline.py --model /home/hdd/model/Mistral-7B-Instruct-v0.3 --input_file ./cache/rgb_ent10_pruning30_llama3_0-300.json --device 1
+    ```
+
+2. Use `generate.py` to obtain the generated results according to the `Dependency Attention` method.
 
 ```bash
-python generate.py --model_name ./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67 --input_file ./cache/rgb_ent10_limit30_Mistral-7B-Instruct-v0.3_gpt300.json_0-300 --device 0
+python generate.py --model_name ./model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67 --input_file ./cache/rgb_ent10_pruning30_llama3_0-300.json --device 0
 
 --model_name: Path to the fine-tuned model
 --input_file: Test dataset

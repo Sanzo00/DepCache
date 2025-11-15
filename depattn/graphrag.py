@@ -9,10 +9,7 @@ from data.rgb import get_rgb_info
 from data.tqa import get_tqa_info
 from database.entitiesdb import EntitiesDB
 from database.nebulagraph import NebulaDB
-
-# from utils import get_accuracy, checkanswer
-# from sklearn.model_selection import train_test_split
-from utils import create_dir, file_exist, read_json, save_to_json  # noqa
+from utils import create_dir, file_exist, get_date_now, read_json, save_to_json  # noqa
 from utils.base import print_text
 from utils.pruning import Pruning
 
@@ -96,21 +93,8 @@ def graphrag(
     end=-1,
     device=0,
 ):
-    # from utils.llm_env import OllamaEnv
-    # create_dir(f'./cache/{dataset}')
-    # assert end <= num
-    # if pruning > 0:
-    #     log_file = f'./cache/{dataset}_ent{ent_num}_pruning{pruning}.json'
-    # else:
-    #     log_file = f'./cache/{dataset}_ent{ent_num}_limit{limit}.json'
-    from utils import get_date_now
 
     log_file = f"./log/{dataset}_{query_type}_ent{ent_num}_pruning{pruning}_{get_date_now()}.json"
-
-    # log_file += f"{start}-{end}"
-
-    # if shuffle:
-    #     log_file += '_shuffle'
 
     save_log_file = log_file
 
@@ -129,9 +113,6 @@ def graphrag(
     elif dataset == "tqa":
         tqa_info = get_tqa_info()
         questions, answers = tqa_info["questions"], tqa_info["answers"]
-    # elif dataset == "dep":
-    #     from data.tqa_2wiki_info import get_tqa_2wiki_train_instances
-    #     questions, answers, _ = get_tqa_2wiki_train_instances()
     elif dataset == "multihop":
         multihop_info = get_multihop_info(q_type=query_type)
         questions, answers = multihop_info["questions"], multihop_info["answers"]

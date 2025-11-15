@@ -321,7 +321,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--backend",
         type=str,
-        default=None,
+        default="huggingface",
         help="Select the inference backend.",
     )
 

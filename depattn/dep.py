@@ -14,17 +14,14 @@ from transformers import AutoTokenizer, PreTrainedTokenizer  # noqa
 # from utils import read_json
 from depattn.dep_prompt import DepPrompt
 from depattn.trie import Trie
-from utils import get_date_now
-
-# from utils.base import print_text
-# import networkx as nx
+from utils import get_date_now, read_json
 
 
 @dataclass
 class DataArgs:
     train_fp: str
     eval_fp: str
-    train_method: Literal["sft", "block", "dep", "dep_prompt", "dep_prompt_new"]
+    train_method: Literal["dep", "dep_prompt", "dep_prompt_new"]
     train_prompt: bool = field(default=False)
     max_length: int = field(default=8 * 1024)
 
@@ -35,7 +32,7 @@ class ModelArgs:
     model_log_name: str
 
 
-class DepPromptAttentionRawDataset:
+class DepAttnRawDataset:
 
     def __init__(self, fp: str, tokenizer: PreTrainedTokenizer, max_length: int):
         self.fp = fp
@@ -137,8 +134,6 @@ class DepPromptAttentionRawDataset:
         print("load_dataset time", get_date_now())
         self.raw_dataset.clear()
 
-        from utils import read_json
-
         data = read_json(self.fp)
 
         cpu_count = max(multiprocessing.cpu_count() - 3, 1)
@@ -156,9 +151,9 @@ class DepPromptAttentionRawDataset:
         )
 
 
-class DepPromptAttentionDataset(Dataset):
+class DepAttnDataset(Dataset):
 
-    def __init__(self, dataset: DepPromptAttentionRawDataset, train_prompt: bool):
+    def __init__(self, dataset: DepAttnRawDataset, train_prompt: bool):
         super().__init__()
         self.dataset = dataset
         self.gc_counter = 0
@@ -191,21 +186,17 @@ class DepPromptAttentionDataset(Dataset):
 
 def get_dataset(
     fp: str, tokenizer: PreTrainedTokenizer, max_length: int, train_prompt: bool
-) -> DepPromptAttentionDataset:
-    dataset = DepPromptAttentionRawDataset(
-        fp=fp, tokenizer=tokenizer, max_length=max_length
-    )
+) -> DepAttnDataset:
+    dataset = DepAttnRawDataset(fp=fp, tokenizer=tokenizer, max_length=max_length)
     dataset.load_dataset()
-    return DepPromptAttentionDataset(dataset=dataset, train_prompt=train_prompt)
+    return DepAttnDataset(dataset=dataset, train_prompt=train_prompt)
 
 
 if __name__ == "__main__":
 
     model_name = [
         "/home/hdd/model/Meta-Llama-3-8B-Instruct",
-        "/home/hdd/model/Llama3.1-8B-Instruct-hf",
         "/home/hdd/model/Mistral-7B-Instruct-v0.3",
-        "/home/hdd/model/Qwen2.5-7B-Instruct",
     ]
 
     for model in model_name:

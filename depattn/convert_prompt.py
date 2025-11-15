@@ -11,17 +11,6 @@ from utils.prompt import (
 )
 
 if __name__ == "__main__":
-    # # 输入和输出 JSON 文件路径
-    # output_json_path_mistral = "./cache/Mistral-7B-Instruct-v0.3/tqa_ent10_pruning6000_gpt.json_0-6000_known"
-    # output_json_path_qwen = "./cache/Qwen2.5-7B-Instruct/tqa_ent10_pruning6000_gpt.json_0-6000_known"
-
-    # # Mistral 模板
-    # replace_template("mistral", tqa_known_path, output_json_path_mistral)
-    # print("Mistral 模板替换完成。")
-
-    # # Qwen 模板
-    # replace_template("qwen", tqa_known_path, output_json_path_qwen)
-    # print("Qwen 模板替换完成。")
 
     parser = argparse.ArgumentParser()
 

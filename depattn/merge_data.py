@@ -1,18 +1,11 @@
 from utils import checkanswer, get_accuracy, read_json, save_to_json
 
 input_json = [
-    # './cache/dep_ent10_pruning30.json0-100',
-    # './cache/dep_ent10_pruning30.json100-3333',
-    # './cache/dep_ent10_pruning30.json3333-6666',
-    # './cache/dep_ent10_pruning30.json6666-10000',
-    "./cache/gpt/dep_ent10_pruning30_gpt.json_0-1000",
-    "./cache/gpt/dep_ent10_pruning30_gpt.json_1000-2000",
-    "./cache/gpt/dep_ent10_pruning30_gpt.json_2000-3000",
+    "./cache/dep_ent10_pruning30_gpt.json_0-5000",
+    "./cache/dep_ent10_pruning30_gpt.json_5000-10000",
 ]
 
-# output_json = './cache/dep_ent10_pruning30.json0-10000'
-# output_json = './cache/gpt/dep_ent10_pruning30_gpt.json0-10000'
-output_json = "./cache/gpt/tqa_dep_ent10_pruning30_gpt.json0-40000_known"
+output_json = "./cache/dep_ent10_pruning30_gpt.json0-10000"
 
 all_data = []
 all_questions = set()
