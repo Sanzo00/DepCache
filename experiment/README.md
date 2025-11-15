@@ -34,7 +34,7 @@ python db-tool.py --dim 1024 --db rgb --info kg
 > Generate retrieval data
 
 ```bash
-python depattn/run_graphrag.py
+Running: python graphrag.py --dataset rgb --db rgb --query_type "en" --device 1 --ent 10 --pruning 30
 ```
 
 
