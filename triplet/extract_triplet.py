@@ -14,11 +14,10 @@ from tqdm import tqdm
 
 from data.dragonball import get_dragonball_info
 from data.rgb import get_rgb_info
-from utils import file_exist, read_json, save_to_json
+from utils import file_exist, get_config, read_json, save_to_json
 from utils.base import print_text, read_json
 
 # from openai_extractor.gpt_extract_triplets import OpenAIExtractor
-home_dir = os.path.expanduser("~")
 from utils.llm_env import LLMEnv
 
 
@@ -135,16 +134,15 @@ if __name__ == "__main__":
     args = parser.parse_args()
     print(args)
 
-    config = read_json(f"../utils/{args.backend}_config.json")
+    config = get_config()
     print(config)
 
     llm = LLMEnv(
         backend=args.backend,
-        model=config["model"],
-        api_key=config["api_key"],
-        base_url=config["base_url"],
+        model="gpt-4o-mini",
+        api_key=config["model"]["OPENAI_API_KEY"],
+        base_url=config["model"]["OPENAI_BASE_URL"],
     )
-
     # llm.hello_world()
 
     if "rgb_" in args.dataset:
@@ -154,7 +152,6 @@ if __name__ == "__main__":
         data_info = get_dragonball_info("en", "Summary Question")
         texts = data_info["texts"]
         # Summary Question: 415 questions
-
         # "questions": questions,
         # "answers": answers,
         # "languages": languages,

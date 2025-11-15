@@ -1,15 +1,3 @@
-# import argparse
-# import json
-# import os
-# from utils import file_exist
-# from llama_index.core import Document
-# from data.paths import RGB_DATAPATH, TQA_TRAIN_DATAPATH, TQA_TEST_DATAPATH # noqa
-# import random
-# import numpy as np
-# from transformers import AutoTokenizer, PreTrainedTokenizer, PreTrainedModel, AutoModel
-# import torch
-
-
 def escape_str(value: str) -> str:
     if not value or len(value) == 0:
         return value
