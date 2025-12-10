@@ -40,7 +40,7 @@ def retrieve(
 
     all_rel_map = {}
     for entity in entities:
-        rel_map = db.get_rel_map(entities=[entity], depth=depth, limit=limit)
+        rel_map = db.get_rel_map(subjs=[entity], depth=depth, limit=limit)
         # print('graph query', entity, '\n', rel_map, '\n')
         all_rel_map.update(rel_map)
     clean_rel_map = db.clean_rel_map(all_rel_map)

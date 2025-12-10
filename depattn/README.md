@@ -12,6 +12,8 @@ ln -s /home/hdd2/dataset/depattn/model model
 
 2. prepare training data
 
+    We use the [TQA dataset](https://github.com/Sanzo00/DepCache/blob/main/data/tqa.py) as the training data for fine-tuning.
+
 - extract the triplets follw the instruction in [`triplet/README.md`](https://github.com/Sanzo00/DepCache/blob/main/triplet/README.md)
 
 - insert the triplet into the database follow the instruction in the [`database/README.md`](https://github.com/Sanzo00/DepCache/blob/main/database/README.md)

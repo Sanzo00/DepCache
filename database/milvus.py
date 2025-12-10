@@ -31,16 +31,12 @@ class myMilvus(Milvus):
         ret = self.describe_collection(db_name)
         print(f"=== schema of {db_name}: {ret}")
 
-    # def drop(self, db_name):
-    #     ret = self.drop_collection(db_name)
-    #     print(f'=== clear collection {db_name}: {ret}')
+    def drop(self, db_name):
+        ret = self.drop_collection(db_name)
+        print(f"=== clear collection {db_name}: {ret}")
 
     # def exist(self, db_name):
     #     return self.has_collection(db_name)
-
-    #     def clear(self, db_name):
-    #         self.client.drop_collection(db_name)
-    #         print(fmt.format(f'clear collection {db_name}'))
 
     def get_vector_count(self, db_name):
         ret = self.get_collection_stats(db_name)
@@ -52,7 +48,7 @@ class MilvusDB:
     def __init__(
         self,
         db_name,
-        embed_model=None,
+        model_name="BAAI/bge-large-en-v1.5",
         overwrite=False,
         server_ip="127.0.0.1",
         server_port="19530",
@@ -69,9 +65,7 @@ class MilvusDB:
         self.verbose = verbose
         self.metric = metric
 
-        self.embed_model = EmbeddingEnv(
-            model_name="BAAI/bge-large-en-v1.5", batch_size=20
-        )
+        self.embed_model = EmbeddingEnv(model_name=model_name, batch_size=20)
 
         connections.connect("default", host="localhost", port=server_port)
 
@@ -202,25 +196,20 @@ def test_db(db_name):
     vector_db.show_collections_stats()
 
 
-def create_datebase(db_name, dim=1024):
-    vector_db = MilvusDB(db_name, dim, overwrite=True, store=True)
-    vector_db.show_collections_stats()
-    vector_db.show_all_collections()
-
-
 if __name__ == "__main__":
 
     # test_db('cache')
 
     db_name = "test"
     db_name = "rgb_entities"
+    db_name = "rgb"
 
     dim = 1024
 
     # create vector database
     # create_datebase(db_name='crag_small')
 
-    vector_db = MilvusDB(db_name, dim, overwrite=False, store=True)
+    vector_db = MilvusDB(db_name=db_name, overwrite=False)
     client = myMilvus()
 
     client.show_collections_stats(db_name=db_name)  # dict {'row_count': 150600}
@@ -228,8 +217,3 @@ if __name__ == "__main__":
     print(f"=== vector count: {count}")
 
     client.show_all_collections()  # list
-
-    exist = client.has_collection(db_name=db_name)
-    print(f"{db_name} exist {exist}")
-
-    # test_retrieve_nodes(db_name)

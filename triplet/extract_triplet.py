@@ -4,16 +4,14 @@ import os
 import re
 from typing import Literal
 
-from prompts import (
-    alignment_prompt,
-    prompt_extract_triplest_str,
-    prompt_extract_triplest_str_wo_weici,
-    prompt_template_str,
-)
 from tqdm import tqdm
 
 from data.dragonball import get_dragonball_info
 from data.rgb import get_rgb_info
+from triplet.prompts import (
+    alignment_prompt,
+    prompt_extract_triplest_str,
+)
 from utils import file_exist, get_config, read_json, save_to_json
 from utils.base import print_text, read_json
 
@@ -23,9 +21,7 @@ from utils.llm_env import LLMEnv
 
 def extract_triplet(llm: LLMEnv, context):
     # prompt_template_strformat(context=context)
-    return llm.complete(
-        prompt=prompt_extract_triplest_str_wo_weici.format(context=context)
-    )
+    return llm.complete(prompt=prompt_extract_triplest_str.format(context=context))
 
 
 def align_entity_relation(self, context):
@@ -137,11 +133,22 @@ if __name__ == "__main__":
     config = get_config()
     print(config)
 
+    if args.backend == "openai":
+        model_name = "gpt-4o-mini"
+        api_key = config["model"]["OPENAI_API_KEY"]
+        base_url = config["model"]["OPENAI_BASE_URL"]
+    elif args.backend == "deepseek":
+        model_name = "deepseek-chat"
+        api_key = config["model"]["DEEPSEEK_API_KEY"]
+        base_url = config["model"]["DEEPSEEK_BASE_URL"]
+    else:
+        raise ValueError(f"Unsupported backend: {args.backend}")
+
     llm = LLMEnv(
         backend=args.backend,
-        model="gpt-4o-mini",
-        api_key=config["model"]["OPENAI_API_KEY"],
-        base_url=config["model"]["OPENAI_BASE_URL"],
+        model=model_name,
+        api_key=api_key,
+        base_url=base_url,
     )
     # llm.hello_world()
 
