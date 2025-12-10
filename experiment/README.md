@@ -48,6 +48,8 @@ python graphrag.py --dataset rgb --db rgb --query_type "en" --device 1 --ent 10 
 1. SelfAttn accuracy
 
     ```bash
+    cd depattn
+
     python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file ./log/rgb_en_ent10_pruning30.json --backend huggingface  --device 1 --num -1 --max_tokens 20
 
     python baseline.py --model /home/hdd/model/Mistral-7B-Instruct-v0.3 --input_file ./log/rgb_en_ent10_pruning30.json --backend huggingface  --device 2 --num -1 --max_tokens 20
@@ -61,6 +63,8 @@ python graphrag.py --dataset rgb --db rgb --query_type "en" --device 1 --ent 10 
 
 
     ```bash
+    cd depattn
+
     python generate.py --model_name your_llama_ft_model_path  --input_file ./log/rgb_en_ent10_pruning30.json  --device 0 --max_tokens 20
 
     python generate.py --model_name your_llama_ft_model_path  --input_file ./log/rgb_en_ent10_pruning30.json --device 1 --max_tokens 20
@@ -72,7 +76,14 @@ python graphrag.py --dataset rgb --db rgb --query_type "en" --device 1 --ent 10 
 > TTFT comparison
 
 ```bash
-python experiment/TTFT/run_ttft.py
+cd experiment/TTFT
+
+python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend vllm  --device 0 --num -1 --max_tokens 1
+
+
+python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend sglang  --device 1 --num -1 --max_tokens 1
+
+python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend sglang_depattn  --device 2 --num -1 --max_tokens 1
 ```
 
 > Throughput comparison
@@ -101,38 +112,4 @@ python experiment/hot_retrieve/retrieve_entities.py --dataset rgb
 
 ```bash
 python experiment/cache_replacement/cache_exp.py
-```
-
-
-
->  Comparison with GraphRAG baselines
-
-```bash
-# TTFT
-python experiment/TTFT/run_ttft.py                          # DepCache
-python experiment/graphrag/falkordb/run_ttft.py             # FKGraphRAG
-python experiment/graphrag/msgraphrag/run_ttft.py           # MSGraphRAG
-
-# Accuracy
-python depattn/run_generate.py                              # DepCache
-python experiment/graphrag/falkordb/run_acc.py              # FKGraphRAG
-python experiment/graphrag/msgraphrag/run_acc.py            # MSGraphRAG
-```
-
-
->  Comparison with Sparse Attention Methods
-
-
-```bash
-# TTFT
-python experiment/TTFT/run_ttft.py                          # DepCache
-python experiment/sparse_attn/streaming-llm/run_ttft.py     # StreamingLLM
-bash experiment/sparse_attn/pqcache/run_llama_ttft.sh       # PQCache (LLaMA)
-bash experiment/sparse_attn/pqcache/run_mistral_ttft.sh     # PQCache (Mistral)
-
-# Accuracy
-python depattn/run_generate.py                              # DepCache
-python experiment/sparse_attn/streaming-llm/run_acc.py      # StreamingLLM
-bash experiment/sparse_attn/pqcache/run_llama_acc.sh        # PQCache (LLaMA)
-bash experiment/sparse_attn/pqcache/run_mistral_acc.sh      # PQCache (Mistral)
 ```
