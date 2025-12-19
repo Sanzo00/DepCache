@@ -80,7 +80,6 @@ cd experiment/TTFT
 
 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend vllm  --device 0 --num -1 --max_tokens 1
 
-
 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend sglang  --device 1 --num -1 --max_tokens 1
 
 python baseline.py --model /home/hdd/model/Meta-Llama-3-8B-Instruct --input_file rgb_en_ent10_pruning30.json --backend sglang_depattn  --device 2 --num -1 --max_tokens 1
