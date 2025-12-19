@@ -35,6 +35,14 @@ python db-tool.py --db rgb --info kg
 
 # 🚀 Experiments
 
+
+```bash
+# Before running the performance experiments of **DepCache**, please apply the following patch to `sglang`.
+cd third_party/sglang
+git apply ../../experiment/depattn.patch
+```
+
+
 > Generate retrieval data
 
 ```bash

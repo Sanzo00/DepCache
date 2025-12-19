@@ -1,0 +1,3148 @@
+diff --git python/sglang/srt/entrypoints/engine.py python/sglang/srt/entrypoints/engine.py
+index 0fa84199..f3e45e91 100644
+--- python/sglang/srt/entrypoints/engine.py
++++ python/sglang/srt/entrypoints/engine.py
+@@ -69,6 +69,8 @@ from sglang.version import __version__
+ logger = logging.getLogger(__name__)
+ asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+
++from sglang.srt.openai_api.protocol import DepCacheInfo
++
+
+ class Engine:
+     """
+@@ -129,6 +131,7 @@ class Engine:
+         custom_logit_processor: Optional[Union[List[str], str]] = None,
+         return_hidden_states: bool = False,
+         stream: bool = False,
++        depcache_info: DepCacheInfo = None,
+     ) -> Union[Dict, Iterator[Dict]]:
+         """
+         The arguments of this function is the same as `sglang/srt/managers/io_struct.py::GenerateReqInput`.
+@@ -153,6 +156,8 @@ class Engine:
+             return_hidden_states=return_hidden_states,
+             stream=stream,
+         )
++        # for depattn request
++        obj.depcache_info = depcache_info
+         loop = asyncio.get_event_loop()
+         generator = self.tokenizer_manager.generate_request(obj, None)
+
+@@ -188,6 +193,7 @@ class Engine:
+         lora_path: Optional[List[Optional[str]]] = None,
+         custom_logit_processor: Optional[Union[List[str], str]] = None,
+         stream: bool = False,
++        depcache_info: DepCacheInfo = None,
+     ) -> Union[Dict, AsyncIterator[Dict]]:
+         """
+         The arguments of this function is the same as `sglang/srt/managers/io_struct.py::GenerateReqInput`.
+@@ -205,6 +211,7 @@ class Engine:
+             lora_path=lora_path,
+             stream=stream,
+             custom_logit_processor=custom_logit_processor,
++            depcache_info=depcache_info,
+         )
+         generator = self.tokenizer_manager.generate_request(obj, None)
+
+diff --git python/sglang/srt/layers/attention/flashinfer_backend.py python/sglang/srt/layers/attention/flashinfer_backend.py
+index 791cbeec..41de0981 100644
+--- python/sglang/srt/layers/attention/flashinfer_backend.py
++++ python/sglang/srt/layers/attention/flashinfer_backend.py
+@@ -140,6 +140,8 @@ class FlashInferAttnBackend(AttentionBackend):
+                 for _ in range(self.num_wrappers)
+             ]
+
++        self.model_device = model_runner.device
++
+         self.prefill_wrapper_ragged = BatchPrefillWithRaggedKVCacheWrapper(
+             self.workspace_buffer, "NHD"
+         )
+@@ -234,6 +236,35 @@ class FlashInferAttnBackend(AttentionBackend):
+                 use_ragged = True
+                 extend_no_prefix = not any(forward_batch.extend_prefix_lens_cpu)
+
++            custom_mask = None
++            # print(f"{forward_batch.kv_attention_mask=}")
++            if forward_batch.kv_attention_mask is not None:
++                new_token_lens = forward_batch.seq_lens - prefix_lens
++                # print(f"{forward_batch.seq_lens=}")
++                # print(f"{prefix_lens=}")
++                # print(f"{new_token_lens=}")
++                custom_mask_arr = []
++                for mask, token_len, seq_len in zip(
++                    forward_batch.kv_attention_mask,
++                    new_token_lens,
++                    forward_batch.seq_lens,
++                ):
++                    if mask is None:
++                        # print(f"{token_len=} {seq_len=}")
++                        tril_mask = torch.tril(
++                            torch.ones(
++                                (token_len, seq_len),
++                                dtype=bool,
++                            ),
++                            diagonal=seq_len - token_len,
++                        )
++                        custom_mask_arr.append(tril_mask.flatten())
++                    else:
++                        custom_mask_arr.append(mask[-token_len:, :].flatten())
++                # todo sglang backend illegal memory access (rgb data[12:])
++                custom_mask = torch.cat(custom_mask_arr, dim=0).to(self.model_device)
++                custom_mask = None
++
+             self.indices_updater_prefill.update(
+                 forward_batch.req_pool_indices,
+                 forward_batch.seq_lens,
+@@ -243,6 +274,7 @@ class FlashInferAttnBackend(AttentionBackend):
+                 use_ragged=use_ragged,
+                 encoder_lens=forward_batch.encoder_lens,
+                 spec_info=None,
++                custom_mask=custom_mask,
+             )
+             self.forward_metadata = PrefillMetadata(
+                 self.prefill_wrappers_paged, use_ragged, extend_no_prefix
+@@ -715,6 +747,7 @@ class FlashInferIndicesUpdaterPrefill:
+         use_ragged: bool,
+         encoder_lens: Optional[torch.Tensor],
+         spec_info: Optional[Union[EagleDraftInput, EagleVerifyInput]],
++        custom_mask: Optional[torch.Tensor] = None,  # for depattn
+     ):
+         # Keep the signature for type checking. It will be assigned during runtime.
+         raise NotImplementedError()
+@@ -729,6 +762,7 @@ class FlashInferIndicesUpdaterPrefill:
+         use_ragged: bool,
+         encoder_lens: Optional[torch.Tensor],
+         spec_info: Optional[Union[EagleDraftInput, EagleVerifyInput]],
++        custom_mask: Optional[torch.Tensor] = None,  # for depattn
+     ):
+         if use_ragged:
+             paged_kernel_lens = prefix_lens
+@@ -750,6 +784,7 @@ class FlashInferIndicesUpdaterPrefill:
+             self.qo_indptr[0],
+             use_ragged,
+             spec_info,
++            custom_mask,  # for depattn
+         )
+
+     def update_sliding_window(
+@@ -845,6 +880,7 @@ class FlashInferIndicesUpdaterPrefill:
+         qo_indptr: torch.Tensor,
+         use_ragged: bool,
+         spec_info: Optional[Union[EagleDraftInput, EagleVerifyInput]],
++        custom_mask: Optional[torch.Tensor] = None,  # for depattn
+     ):
+         bs = len(seq_lens)
+         if spec_info is None:
+@@ -868,7 +904,6 @@ class FlashInferIndicesUpdaterPrefill:
+             )
+             qo_indptr[1 : bs + 1] = torch.cumsum(seq_lens - prefix_lens, dim=0)
+             qo_indptr = qo_indptr[: bs + 1]
+-            custom_mask = None
+         else:
+             assert isinstance(spec_info, EagleDraftInput) or isinstance(
+                 spec_info, EagleVerifyInput
+diff --git python/sglang/srt/layers/layernorm.py python/sglang/srt/layers/layernorm.py
+index 289d75b3..8d60c51d 100644
+--- python/sglang/srt/layers/layernorm.py
++++ python/sglang/srt/layers/layernorm.py
+@@ -53,6 +53,9 @@ class RMSNorm(CustomOp):
+         if residual is not None:
+             fused_add_rmsnorm(x, residual, self.weight.data, self.variance_epsilon)
+             return x, residual
++        # print(f"{x.shape=}")
++        # print(f"{self.weight.data.shape=}")
++        # print(f"{self.variance_epsilon.shape=}")
+         out = rmsnorm(x, self.weight.data, self.variance_epsilon)
+         return out
+
+diff --git python/sglang/srt/layers/rotary_embedding.py python/sglang/srt/layers/rotary_embedding.py
+index 73239576..891b26ea 100644
+--- python/sglang/srt/layers/rotary_embedding.py
++++ python/sglang/srt/layers/rotary_embedding.py
+@@ -140,6 +140,73 @@ class RotaryEmbedding(CustomOp):
+         key = torch.cat((key_rot, key_pass), dim=-1).reshape(key_shape)
+         return query, key
+
++    def forward_native_key(
++        self,
++        positions: torch.Tensor,
++        key: torch.Tensor,
++        offsets: Optional[torch.Tensor] = None,
++        reverse: bool = False,
++    ) -> Tuple[torch.Tensor, torch.Tensor]:
++        if offsets is not None:
++            positions = positions + offsets
++        positions = positions.flatten()
++        num_tokens = positions.shape[0]
++
++        cos_sin = self.cos_sin_cache.index_select(0, positions)
++        cos, sin = cos_sin.chunk(2, dim=-1)
++
++        if reverse:
++            origin_sin = sin
++            sin = -sin.clone()
++            assert not torch.equal(sin, origin_sin), "sin should be modified"
++            assert (
++                not sin.data_ptr() == origin_sin.data_ptr()
++            ), "sin should not share memory with the original sin"
++
++        key_shape = key.shape
++        key = key.view(num_tokens, -1, self.head_size)
++        key_rot = key[..., : self.rotary_dim]
++        key_pass = key[..., self.rotary_dim :]
++
++        key_rot = _apply_rotary_emb(key_rot, cos, sin, self.is_neox_style)
++        key = torch.cat((key_rot, key_pass), dim=-1).reshape(key_shape)
++        return key
++
++    def rerotary_to_zero(
++        self,
++        positions: torch.Tensor,
++        key: torch.Tensor,
++    ) -> Tuple[torch.Tensor, torch.Tensor]:
++        positions = positions.flatten()
++        key = self.forward_native_key(positions, key, reverse=True)
++        return key
++
++    def rotary_to_target(
++        self,
++        positions: torch.Tensor,
++        key: torch.Tensor,
++    ) -> Tuple[torch.Tensor, torch.Tensor]:
++        positions = positions.flatten()
++        key = self.forward_native_key(positions, key, reverse=False)
++        return key
++
++    def adjust_rope_embedding(
++        self,
++        old_positions: torch.Tensor,
++        new_positions: torch.Tensor,
++        key: torch.Tensor,
++    ) -> Tuple[torch.Tensor, torch.Tensor]:
++
++        old_positions = old_positions.flatten()
++        new_positions = new_positions.flatten()
++
++        # rope to zero position
++        key = self.forward_native_key(old_positions, key, reverse=True)
++
++        # rope to target position
++        key = self.forward_native_key(new_positions, key, reverse=False)
++        return key
++
+     def forward_cuda(
+         self,
+         positions: torch.Tensor,
+diff --git python/sglang/srt/managers/io_struct.py python/sglang/srt/managers/io_struct.py
+index 232fb385..c04a9e49 100644
+--- python/sglang/srt/managers/io_struct.py
++++ python/sglang/srt/managers/io_struct.py
+@@ -23,6 +23,7 @@ from enum import Enum
+ from typing import Any, Dict, List, Optional, Union
+
+ from sglang.srt.managers.schedule_batch import BaseFinishReason
++from sglang.srt.openai_api.protocol import DepCacheInfo
+ from sglang.srt.sampling.sampling_params import SamplingParams
+
+
+@@ -78,6 +79,8 @@ class GenerateReqInput:
+     # Use the processor's `to_str()` method to generate the serialized string.
+     custom_logit_processor: Optional[Union[List[Optional[str]], str]] = None
+
++    # depcache_info (include prompt infomation to compute depattn)
++    depcache_info: DepCacheInfo = None
+     # Whether to return hidden states
+     return_hidden_states: bool = False
+
+@@ -288,6 +291,10 @@ class TokenizedGenerateReqInput:
+     # Whether to return hidden states
+     return_hidden_states: bool = False
+
++    # depcache_info (include prompt infomation to compute depattn)
++    depcache_info: DepCacheInfo = None
++    origin_input_ids: List[int] = None
++
+
+ @dataclass
+ class EmbeddingReqInput:
+diff --git python/sglang/srt/managers/schedule_batch.py python/sglang/srt/managers/schedule_batch.py
+index 1f00bd64..d2749a96 100644
+--- python/sglang/srt/managers/schedule_batch.py
++++ python/sglang/srt/managers/schedule_batch.py
+@@ -32,6 +32,7 @@ ScheduleBatch -> ModelWorkerBatch -> ForwardBatch
+ import copy
+ import dataclasses
+ import logging
++import time
+ from typing import TYPE_CHECKING, List, Optional, Set, Tuple, Union
+
+ import numpy as np
+@@ -230,6 +231,20 @@ class ImageInputs:
+                 setattr(self, arg, getattr(self, arg) + getattr(other, arg))
+
+
++from enum import Enum
++
++from depattn.dep_prompt import DepPrompt
++
++
++class ReqStatus(Enum):
++    FULL = "full"  # Origin depcache request
++    ORIGINAL = "original"  # Origin depcache request
++    DUMMY = "dummy"  # dummy request of original request
++    WAIT = "wait"  # wait for dummy request done
++    QUERY = "query"  # ready to geenrate the answer
++    DONE = "done"  # ready to geenrate the answer
++
++
+ class Req:
+     """The input and output status of a request."""
+
+@@ -250,6 +265,10 @@ class Req:
+         custom_logit_processor: Optional[str] = None,
+         return_hidden_states: bool = False,
+         eos_token_ids: Optional[Set[int]] = None,
++        dep_prompt: DepPrompt = None,
++        status: ReqStatus = None,
++        rerotary: bool = False,
++        depprompt_origin_input_ids: Tuple[int] = None,
+     ):
+         # Input and output info
+         self.rid = rid
+@@ -378,6 +397,37 @@ class Req:
+         self.spec_verify_ct = 0
+         self.lora_path = lora_path
+
++        # self.depcache_info = depcache_info
++        self.status = status
++        self.dep_prompt: DepPrompt = dep_prompt
++        # self.kv_offset: List[Tuple[int]] = []
++        self.kv_attention_mask: torch.Tensor = None
++        # for rerotary position embedding
++        self.old_prefix_kv_offset: List[Tuple[int]] = []
++        self.new_prefix_kv_offset: List[Tuple[int]] = []
++        self.prefix_kv_indices: List[List[int]] = []  # include common prefix kv indices
++        self.rerotary = rerotary  # rerotary flag used to delete the tmp cache
++        self.old_prefix_indices = (
++            []
++        )  # save the old prefix indices, insert again when QUERY done (follow sglang) use cache_finished_req in RadixCache
++
++        # for insert the unhit kv cache when prefill is done!
++        self.cache_hit_offset: List[int] = None
++        self.cache_unhit_offset: List[int] = None
++        self.token_length_offset: List[int] = None
++        self.cache_unhit_num: int = None
++        self.cache_hit_num: int = None
++
++        self.depprompt_origin_input_ids = depprompt_origin_input_ids
++        self.already_cache_unfinish = False
++        self.first_req = None
++        self.path_input_ids: List[List[int]] = None
++        self.prompt_cache_num = None
++        self.cpu_compute = False
++
++    def is_depcache_mode(self):
++        return self.dep_prompt is not None
++
+     @property
+     def seqlen(self):
+         return len(self.origin_input_ids) + len(self.output_ids)
+@@ -398,7 +448,7 @@ class Req:
+         enable_hierarchical_cache=False,
+     ):
+         self.fill_ids = self.origin_input_ids + self.output_ids
+-        if tree_cache is not None:
++        if tree_cache is not None and self.status is None:
+             # tree cache is None if the prefix is not computed with tree cache.
+             if enable_hierarchical_cache:
+                 self.prefix_indices, self.last_node, self.last_node_global = (
+@@ -512,6 +562,9 @@ class Req:
+ bid = 0
+
+
++from sglang.srt.layers.rotary_embedding import RotaryEmbedding
++
++
+ @dataclasses.dataclass
+ class ScheduleBatch:
+     """Store all information of a batch on the scheduler."""
+@@ -592,6 +645,8 @@ class ScheduleBatch:
+     # Enable custom logit processor
+     enable_custom_logit_processor: bool = False
+
++    # rerotray position embedding
++    rotary_emb: RotaryEmbedding = None
+     # Whether to return hidden states
+     return_hidden_states: bool = False
+
+@@ -606,6 +661,7 @@ class ScheduleBatch:
+         enable_overlap: bool,
+         spec_algorithm: SpeculativeAlgorithm,
+         enable_custom_logit_processor: bool,
++        rotary_emb: RotaryEmbedding,  # for rerotray postion embedding for depcache
+     ):
+         return_logprob = any(req.return_logprob for req in reqs)
+
+@@ -622,6 +678,7 @@ class ScheduleBatch:
+             device=req_to_token_pool.device,
+             spec_algorithm=spec_algorithm,
+             enable_custom_logit_processor=enable_custom_logit_processor,
++            rotary_emb=rotary_emb,
+             return_hidden_states=any(req.return_hidden_states for req in reqs),
+         )
+
+@@ -675,10 +732,12 @@ class ScheduleBatch:
+             + len(seq_lens) * self.token_to_kv_pool_allocator.page_size
+         ):
+             if self.tree_cache is not None:
++                evict_time = time.time()
+                 self.tree_cache.evict(
+                     extend_num_tokens
+                     + len(seq_lens) * self.token_to_kv_pool_allocator.page_size,
+                 )
++                print(f"### evict cost {time.time()-evict_time:.3f}")
+
+         out_cache_loc = self.token_to_kv_pool_allocator.alloc_extend(
+             prefix_lens, seq_lens, last_loc, extend_num_tokens
+@@ -705,9 +764,11 @@ class ScheduleBatch:
+             < len(seq_lens) * self.token_to_kv_pool_allocator.page_size
+         ):
+             if self.tree_cache is not None:
++                evict_time = time.time()
+                 self.tree_cache.evict(
+                     len(seq_lens) * self.token_to_kv_pool_allocator.page_size,
+                 )
++                print(f"### evict cost {time.time()-evict_time:.3f}")
+         out_cache_loc = self.token_to_kv_pool_allocator.alloc_decode(seq_lens, last_loc)
+
+         if out_cache_loc is None:
+@@ -830,6 +891,58 @@ class ScheduleBatch:
+             req.req_pool_idx = req_pool_indices[i]
+             assert seq_len - pre_len == req.extend_input_len
+
++            # TODO(sanzo): use cuda or triton to speed up these operations
++            # Rerotary position embeding for QUERY request
++
++            #################################
++            # if req.status == ReqStatus.QUERY:
++            #     # print("####### rotoray position embedding")
++            #     assert pre_len > 0
++
++            #     # temporary momory for compute QUERY request
++            #     pos_cache_loc = self.alloc_token_slots(pre_len)
++
++            #     # copy kv cahce from req.prefix_indices to pos_cache_loc
++            #     self.token_to_kv_pool.copy_kv(req.prefix_indices, pos_cache_loc)
++
++            #     all_layer_key_buffer, all_layer_value_buffer = (
++            #         self.token_to_kv_pool.get_all_layer_kv_buffer()
++            #     )
++            #     assert len(all_layer_key_buffer) == len(all_layer_value_buffer)
++            #     layer_num = len(all_layer_key_buffer)
++
++            #     # step2. rotary all key cache into new postion
++            #     for l in range(layer_num):
++            #         # load k cache
++            #         key_tensor = all_layer_key_buffer[l][pos_cache_loc]
++            #         # if l == 0:
++            #         #     print(f"load key {pos_cache_loc} {key_tensor.shape=}")
++
++            #         # rotary cache
++            #         key_tensor = self.rotary_emb.rotary_to_target(
++            #             positions=torch.arange(
++            #                 len(pos_cache_loc),
++            #                 dtype=torch.int32,
++            #                 device=pos_cache_loc.device,
++            #             ),
++            #             key=key_tensor,
++            #         )
++            #         # save k cache
++            #         self.token_to_kv_pool.set_k_buffer_one_layer(
++            #             l, pos_cache_loc, cache_k=key_tensor
++            #         )
++            #         # if l == 0:
++            #         #     print(f"save key {pos_cache_loc} {key_tensor.shape=}")
++            #     ###############################################
++
++            #     # udpate the req.prefix_indices
++            #     req.old_prefix_indices = req.prefix_indices
++            #     req.prefix_indices = pos_cache_loc
++
++            #     # set flag, delete pos_cache_loc when req is done!
++            #     req.rerotary = True
++            #################################
++
+             if pre_len > 0:
+                 self.req_to_token_pool.write(
+                     (req.req_pool_idx, slice(0, pre_len)), req.prefix_indices
+@@ -1290,6 +1403,12 @@ class ScheduleBatch:
+             else:
+                 self.sampling_info.grammars = None
+
++        # for custom attention mask computation
++        # kv_offset: List[List[Tuple[int]]] = []
++        kv_attention_mask: List[torch.Tensor] = []
++        for req in self.reqs:
++            kv_attention_mask.append(req.kv_attention_mask)
++
+         global bid
+         bid += 1
+         return ModelWorkerBatch(
+@@ -1332,6 +1451,8 @@ class ScheduleBatch:
+                     else CaptureHiddenMode.NULL
+                 )
+             ),
++            # kv_offset=kv_offset,
++            kv_attention_mask=kv_attention_mask,
+             extend_input_logprob_token_ids=self.extend_input_logprob_token_ids,
+         )
+
+@@ -1417,6 +1538,10 @@ class ModelWorkerBatch:
+     # If set, the output of the batch contains the hidden states of the run.
+     capture_hidden_mode: CaptureHiddenMode = None
+
++    # depcache meta data for custom attention mask
++    # kv_offset: Optional[List[List[Tuple[int]]]] = None
++    kv_attention_mask: Optional[List[torch.Tensor]] = None
++
+
+ @triton.jit
+ def write_req_to_token_pool_triton(
+diff --git python/sglang/srt/managers/schedule_policy.py python/sglang/srt/managers/schedule_policy.py
+index 8922e6e9..3ebacb28 100644
+--- python/sglang/srt/managers/schedule_policy.py
++++ python/sglang/srt/managers/schedule_policy.py
+@@ -21,9 +21,11 @@ from enum import Enum, auto
+ from typing import Dict, List, Optional, Set, Union
+
+ import torch
++from depattn.dep_prompt import DepPrompt
+
+ from sglang.srt.managers.schedule_batch import (
+     Req,
++    ReqStatus,
+     ScheduleBatch,
+     global_server_args_dict,
+ )
+@@ -160,16 +162,23 @@ class SchedulePolicy:
+
+         for r in waiting_queue:
+             prefix_ids = r.adjust_max_prefix_ids()
++            assert r.status == None or r.status == ReqStatus.QUERY
++            if r.status is None:
++                # NOTE: the prefix_indices must always be aligned with last_node
++                if self.enable_hierarchical_cache:
++                    r.prefix_indices, r.last_node, r.last_node_global = (
++                        self.tree_cache.match_prefix(
++                            key=prefix_ids, include_evicted=True
++                        )
++                    )
++                else:
++                    r.prefix_indices, r.last_node = self.tree_cache.match_prefix(
++                        rid=r.rid, key=prefix_ids
++                    )
+
+-            # NOTE: the prefix_indices must always be aligned with last_node
+-            if self.enable_hierarchical_cache:
+-                r.prefix_indices, r.last_node, r.last_node_global = (
+-                    self.tree_cache.match_prefix(key=prefix_ids, include_evicted=True)
+-                )
+-            else:
+-                r.prefix_indices, r.last_node = self.tree_cache.match_prefix(
+-                    rid=r.rid, key=prefix_ids
+-                )
++                assert len(r.prefix_indices) <= len(
++                    prefix_ids
++                ), f"{len(r.prefix_indices)=}, {len(prefix_ids)=}"
+
+             # NOTE(sang): This logic is for in-batch prefix caching;
+             # If there are more than 1 request that have small matching prefix from
+@@ -338,7 +347,11 @@ class PrefillAdder:
+         return AddReqResult.CONTINUE
+
+     def _prefill_one_req(
+-        self, prefix_len: int, extend_input_len: int, max_new_tokens: int
++        self,
++        prefix_len: int,
++        extend_input_len: int,
++        max_new_tokens: int,
++        actual_extend_input_len=None,
+     ):
+         self.rem_total_token_offset += extend_input_len + max_new_tokens
+         self.cur_rem_token_offset += extend_input_len
+@@ -347,7 +360,9 @@ class PrefillAdder:
+             self.rem_chunk_tokens -= extend_input_len
+
+         self.log_hit_tokens += prefix_len
+-        self.log_input_tokens += extend_input_len
++        self.log_input_tokens += (
++            extend_input_len if not actual_extend_input_len else actual_extend_input_len
++        )
+
+     def add_chunked_req(self, req: Req):
+         truncated = req.extend_input_len > self.rem_chunk_tokens
+@@ -375,6 +390,14 @@ class PrefillAdder:
+         finally:
+             self.tree_cache.dec_lock_ref(last_node)
+
++    @contextmanager
++    def _lock_nodes(self, last_nodes: list[TreeNode]):
++        try:
++            self.tree_cache.inc_lock_ref_nodes(last_nodes)
++            yield None
++        finally:
++            self.tree_cache.dec_lock_ref_nodes(last_nodes)
++
+     def add_one_req_ignore_eos(self, req: Req, has_chunked_req: bool):
+         def add_req_state(r, insert_sort=False):
+             new_token_ratio = (
+@@ -458,13 +481,20 @@ class PrefillAdder:
+         input_tokens = req.extend_input_len
+         prefix_len = len(req.prefix_indices)
+
++        actual_input_tokens = None
++        # actual prompt cache num for enable dummmy request optim
++        if req.prompt_cache_num is not None:
++            actual_input_tokens = (
++                input_tokens + len(req.prefix_indices) - req.prompt_cache_num
++            )
++
+         if total_tokens >= self.rem_total_tokens:
+             return AddReqResult.NO_TOKEN
+
+         if input_tokens > self.rem_input_tokens and len(self.can_run_list) != 0:
+             return AddReqResult.OTHER
+
+-        with self._lock_node(req.last_node):
++        with self._lock_nodes(req.last_node):
+             if total_tokens > self.rem_total_tokens:
+                 return AddReqResult.NO_TOKEN
+
+@@ -483,14 +513,18 @@ class PrefillAdder:
+             if self.rem_chunk_tokens is None or input_tokens <= self.rem_chunk_tokens:
+                 # Non-chunked prefill
+                 self.can_run_list.append(req)
+-                self.tree_cache.inc_lock_ref(req.last_node)
++                # print(f"lock req {req.rid} ids: {[x.id for x in req.last_node]}")
++                self.tree_cache.inc_lock_ref_nodes(req.last_node)
++
++                # self.tree_cache.inc_lock_ref(req.last_node)
+                 self._prefill_one_req(
+-                    prefix_len,
++                    prefix_len if not req.prompt_cache_num else req.prompt_cache_num,
+                     input_tokens,
+                     min(
+                         req.sampling_params.max_new_tokens,
+                         CLIP_MAX_NEW_TOKENS_ESTIMATION,
+                     ),
++                    actual_extend_input_len=actual_input_tokens,
+                 )
+             else:
+                 if self.rem_chunk_tokens == 0:
+@@ -504,7 +538,8 @@ class PrefillAdder:
+
+                 self.can_run_list.append(req)
+                 self.new_chunked_req = req
+-                self.tree_cache.inc_lock_ref(req.last_node)
++                # self.tree_cache.inc_lock_ref(req.last_node)
++                self.tree_cache.inc_lock_ref_nodes(req.last_node)
+                 self._prefill_one_req(prefix_len, trunc_len, 0)
+
+         return self.budget_state()
+diff --git python/sglang/srt/managers/scheduler.py python/sglang/srt/managers/scheduler.py
+index 68bef7e0..cb9c8d4f 100644
+--- python/sglang/srt/managers/scheduler.py
++++ python/sglang/srt/managers/scheduler.py
+@@ -13,13 +13,16 @@
+ # ==============================================================================
+ """A scheduler that manages a tensor parallel GPU worker."""
+
++import copy
+ import faulthandler
+ import logging
+ import os
++import random
+ import signal
+ import sys
+ import threading
+ import time
++import uuid
+ import warnings
+ from collections import defaultdict, deque
+ from concurrent import futures
+@@ -28,10 +31,12 @@ from http import HTTPStatus
+ from types import SimpleNamespace
+ from typing import Dict, List, Optional, Tuple, Union
+
++import numpy as np
+ import psutil
+ import setproctitle
+ import torch
+ import zmq
++from depattn.dep_prompt import DepPrompt
+
+ from sglang.global_config import global_config
+ from sglang.srt.configs.model_config import ModelConfig
+@@ -39,6 +44,7 @@ from sglang.srt.constrained.base_grammar_backend import create_grammar_backend
+ from sglang.srt.hf_transformers_utils import get_processor, get_tokenizer
+ from sglang.srt.layers.dp_attention import compute_dp_attention_world_info
+ from sglang.srt.layers.logits_processor import LogitsProcessorOutput
++from sglang.srt.layers.rotary_embedding import RotaryEmbedding
+ from sglang.srt.managers.io_struct import (
+     AbortReq,
+     CloseSessionReqInput,
+@@ -72,8 +78,11 @@ from sglang.srt.managers.io_struct import (
+ )
+ from sglang.srt.managers.schedule_batch import (
+     FINISH_ABORT,
++    FINISH_LENGTH,
++    BaseFinishReason,
+     ImageInputs,
+     Req,
++    ReqStatus,
+     ScheduleBatch,
+     global_server_args_dict,
+ )
+@@ -91,7 +100,7 @@ from sglang.srt.managers.tp_worker_overlap_thread import TpModelWorkerClient
+ from sglang.srt.managers.utils import validate_input_length
+ from sglang.srt.mem_cache.chunk_cache import ChunkCache
+ from sglang.srt.mem_cache.hiradix_cache import HiRadixCache
+-from sglang.srt.mem_cache.radix_cache import RadixCache
++from sglang.srt.mem_cache.radix_cache import RadixCache, TreeNode
+ from sglang.srt.metrics.collector import SchedulerMetricsCollector, SchedulerStats
+ from sglang.srt.model_executor.forward_batch_info import ForwardBatch, ForwardMode
+ from sglang.srt.server_args import PortArgs, ServerArgs
+@@ -158,6 +167,15 @@ class Scheduler(SchedulerOutputProcessorMixin):
+         self.spec_algorithm = SpeculativeAlgorithm.from_string(
+             server_args.speculative_algorithm
+         )
++
++        self.cache_policy = server_args.cache_policy
++        TreeNode.set_cache_policy(self.cache_policy)
++        TreeNode.update_hist_future_weight(
++            server_args.hist_weight, server_args.future_weight
++        )
++
++        self.window_size = server_args.window_size
++
+         self.gpu_id = gpu_id
+         self.enable_hierarchical_cache = server_args.enable_hierarchical_cache
+         self.page_size = server_args.page_size
+@@ -267,7 +285,7 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             f"context_len={self.model_config.context_len}"
+         )
+
+-        # Init memory pool and cache
++        # self.target_input_ids = None
+         self.init_memory_pool_and_cache()
+
+         # Init running status
+@@ -379,6 +397,61 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             ]
+         )
+
++        # for rotray position embedding
++        # self.rotary_emb: RotaryEmbedding = self.get_new_rope()
++        self.rotary_emb: RotaryEmbedding = None
++        self.disable_dummy_request = server_args.disable_dummy_request
++        self.jump_forward = server_args.jump_forward
++        self.last_dummy_reqs = []
++
++        self.enable_cpu_compute = server_args.enable_cpu_compute
++        self.cpu_last_compute_time: float = 0
++        self.cpu_compute_num: int = 0
++        self.cpu_time_per_token = server_args.time_per_token
++
++        if self.enable_cpu_compute:
++            assert self.cpu_time_per_token > 0
++
++        # if self.jump_forward:
++        #     assert self.disable_dummy_request
++
++    def get_new_rope(self) -> RotaryEmbedding:
++
++        hf_config = self.model_config.hf_config
++
++        hidden_size = hf_config.hidden_size
++
++        total_num_heads = hf_config.num_attention_heads
++
++        head_dim = getattr(hf_config, "head_dim", hidden_size // total_num_heads)
++
++        rope_theta = getattr(hf_config, "rope_theta", 10000)
++        rope_scaling = getattr(hf_config, "rope_scaling", None)
++        if rope_scaling is not None and getattr(
++            hf_config, "original_max_position_embeddings", None
++        ):
++            rope_scaling["original_max_position_embeddings"] = (
++                hf_config.original_max_position_embeddings
++            )
++        rope_is_neox_style = getattr(hf_config, "rope_is_neox_style", True)
++
++        # TODO(sanzo): now only for llama, check the paramenters below for other model
++        assert "llama" in self.model_config.model_path.lower()
++        max_position_embeddings = getattr(hf_config, "max_position_embeddings", 8192)
++
++        from sglang.srt.layers.rotary_embedding import get_rope
++
++        rotary_emb = get_rope(
++            head_dim,
++            rotary_dim=head_dim,
++            max_position=max_position_embeddings,
++            base=rope_theta,
++            rope_scaling=rope_scaling,
++            is_neox_style=rope_is_neox_style,
++        )
++
++        return rotary_emb.to(self.device)
++
+     def init_tokenizer(self):
+         server_args = self.server_args
+
+@@ -443,6 +516,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+                     disable=server_args.disable_radix_cache,
+                 )
+
++        # if TreeNode.is_sgdsf():
++        self.tree_cache.scheduler = self
++
+         self.decode_mem_cache_buf_multiplier = (
+             1
+             if self.spec_algorithm.is_none()
+@@ -477,6 +553,15 @@ class Scheduler(SchedulerOutputProcessorMixin):
+                 },
+             )
+
++    def just_store(self, batch):
++        for i, req in enumerate(batch.reqs):
++            next_token_id = 200
++
++            req.output_ids.append(next_token_id)
++            req.check_finished()
++
++            self.tree_cache.cache_finished_req(req)
++
+     @torch.no_grad()
+     def event_loop_normal(self):
+         """A normal scheduler loop."""
+@@ -484,12 +569,62 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             recv_reqs = self.recv_requests()
+             self.process_input_requests(recv_reqs)
+
++            # time_start = time.time()
++            get_batch_time = -time.time()
+             batch = self.get_next_batch_to_run()
++            get_batch_time += time.time()
++            # print(f"get_new_batch cost {time.time() - time_start:.3f}s")
+             self.cur_batch = batch
+-
+             if batch:
+-                result = self.run_batch(batch)
+-                self.process_batch_result(batch, result)
++                gpu_compute_time = -time.time()
++                if self.jump_forward:
++                    time.sleep(random.uniform(0.5, 1.5))
++                    self.just_store(batch)
++
++                    self.stream_output(batch.reqs, batch.return_logprob)
++
++                else:
++                    # time_start = time.time()
++                    # print(f"before start")
++                    # self.check_memory()
++
++                    result = self.run_batch(batch)
++                    # print(f"run_batch cost {time.time() - time_start:.3f}s")
++
++                    # time_start = time.time()
++
++                    if not self.disable_dummy_request:
++                        for req in batch.reqs:
++                            if req.first_req is not None:
++                                req.cached_tokens = req.prompt_cache_num
++                                # len(req.first_req.prefix_indices)
++                                # req.first_req = None
++
++                    self.process_batch_result(batch, result)
++                # print(f"process_batch_result cost {time.time() - time_start:.3f}s")
++                    print(f"after start")
++                    self.check_memory()
++                self.current_stream.synchronize()
++                # torch.cuda.synchronize()
++                gpu_compute_time += time.time()
++
++                # update cpu compute info
++                if self.enable_cpu_compute:
++                    self.cpu_compute_num += int(
++                        gpu_compute_time / self.cpu_time_per_token
++                    )
++
++                    print(
++                        f"{get_batch_time=}, {gpu_compute_time=}, {self.cpu_compute_num=} increase {int(gpu_compute_time / self.cpu_time_per_token)}"
++                    )
++                    # if self.cpu_last_compute_time > 0:
++                    #     time_slap = time.time() - self.cpu_last_compute_time
++                    #     self.cpu_compute_num += int(time_slap / self.cpu_time_per_token)
++                    #     print(
++                    #         f"{time_slap=}, {self.cpu_compute_num=} increate{int(time_slap / self.cpu_time_per_token)}"
++                    #     )
++                    # self.cpu_last_compute_time = time.time()
++
+             else:
+                 # When the server is idle, do self-check and re-init some states
+                 self.check_memory()
+@@ -630,6 +765,22 @@ class Scheduler(SchedulerOutputProcessorMixin):
+                 )
+                 custom_logit_processor = None
+
++            #############################################
++            is_depcache_mode = recv_req.depcache_info is not None
++            dep_prompt: DepPrompt = None
++            depcache_status = None
++            if is_depcache_mode:
++                dep_prompt = DepPrompt(
++                    self.tokenizer,
++                    system=recv_req.depcache_info.system,
++                    context=recv_req.depcache_info.context,
++                    query=recv_req.depcache_info.query,
++                    id=recv_req.depcache_info.id,
++                )
++                recv_req.input_ids = dep_prompt.input_ids
++                recv_req.origin_input_ids = dep_prompt.origin_input_ids
++                depcache_status = ReqStatus.FULL
++
+             req = Req(
+                 recv_req.rid,
+                 recv_req.input_text,
+@@ -644,7 +795,11 @@ class Scheduler(SchedulerOutputProcessorMixin):
+                 custom_logit_processor=custom_logit_processor,
+                 return_hidden_states=recv_req.return_hidden_states,
+                 eos_token_ids=self.model_config.hf_eos_token_id,
++                dep_prompt=dep_prompt,
++                status=depcache_status,
++                depprompt_origin_input_ids=recv_req.origin_input_ids,
+             )
++            #############################################
+             req.tokenizer = self.tokenizer
+
+             if (
+@@ -837,6 +992,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             f"token usage: {num_used / self.max_total_num_tokens:.2f}, "
+             f"#running-req: {running_bs}, "
+             f"#queue-req: {len(self.waiting_queue)}, "
++            f"#evictable_size: {self.tree_cache.evictable_size()}, "
++            f"#available_size: {self.token_to_kv_pool_allocator.available_size()}, "
++            f"#all_available_size: {self.tree_cache.evictable_size()+self.token_to_kv_pool_allocator.available_size()}, "
+         )
+         logger.info(f)
+
+@@ -918,7 +1076,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             if not self.enable_hierarchical_cache
+             else self.max_total_num_tokens - protected_size
+         )
+-        if memory_leak:
++        if memory_leak or True:
++            # evictable_size = self.tree_cache.evictable_size()
++            # , {evictable_size=}
+             msg = (
+                 "KV cache pool leak detected! "
+                 f"{available_size=}, {protected_size=}, {self.max_total_num_tokens=}\n"
+@@ -1001,15 +1161,466 @@ class Scheduler(SchedulerOutputProcessorMixin):
+
+         return ret
+
++    def get_system_context_input_ids(self, req: Req):
++        dep_prompt = req.dep_prompt
++        system_subgraph_input_ids = [dep_prompt.system.input_ids]
++        prompt_order = dep_prompt.prompt_order
++        for node_id in prompt_order[1:-1]:
++            system_subgraph_input_ids += dep_prompt.id2node[node_id].origin_input_ids
++
++        return system_subgraph_input_ids
++
++    # function tool: generate new req by copy that one
++    def generate_new_req(
++        self,
++        req: Req,
++        origin_input_ids=None,
++        dep_prompt=None,
++        status=None,
++        max_new_tokens=0,
++    ):
++        new_req = copy.deepcopy(req)
++        new_req.dep_prompt = dep_prompt
++        new_req.status = status
++        new_req.rid = uuid.uuid4().hex
++        new_req.sampling_params.max_new_tokens = max_new_tokens
++
++        if origin_input_ids is not None:
++            new_req.origin_input_ids = origin_input_ids
++        return new_req
++
++    def fill_custom_attention(
++        self,
++        req: Req,
++        query_token_len,
++        all_token_len,
++    ):
++
++        cache_hit_num = req.cache_hit_num
++        cache_unhit_num = req.cache_unhit_num
++        cache_hit_offset = req.cache_hit_offset
++        cache_unhit_offset = req.cache_unhit_offset
++
++        assert cache_unhit_num + query_token_len <= all_token_len
++
++        if cache_unhit_num + query_token_len == 0:
++            return None
++
++        custom_mask = torch.zeros(
++            (cache_unhit_num + query_token_len, all_token_len),
++            dtype=torch.bool,
++        )
++
++        # query mask
++        if query_token_len > 0:
++            custom_mask[-query_token_len:] = torch.tril(
++                torch.ones((query_token_len, all_token_len), dtype=torch.bool),
++                diagonal=(all_token_len - query_token_len),
++            )
++
++        # unhit mask
++        if cache_unhit_num > 0:
++            for idx in range(len(cache_hit_offset) - 1):
++                hit_start = cache_hit_offset[idx]
++                hit_end = cache_hit_offset[idx + 1]
++
++                unhit_start = cache_unhit_offset[idx]
++                unhit_end = cache_unhit_offset[idx + 1]
++
++                # mask for unhit token itself (tril style)
++                unhit_mask_row_start = unhit_start - cache_hit_num
++                unhit_mask_row_end = unhit_end - cache_hit_num
++                unhit_len = unhit_end - unhit_start
++                tri_mask = torch.tril(
++                    torch.ones((unhit_len, unhit_len), dtype=torch.bool)
++                )
++
++                custom_mask[
++                    unhit_mask_row_start:unhit_mask_row_end, unhit_start:unhit_end
++                ] = tri_mask
++
++                # mask between the unhit token and hit token, each unhit token dependency the hit token
++                custom_mask[
++                    unhit_mask_row_start:unhit_mask_row_end, hit_start:hit_end
++                ] = True
++
++        return custom_mask
++
++    def depcache_cache_info(self, req_x: Req, all_input_ids: List[List[int]]):
++        # step2. compute the prefix indices of each input_ids
++        prefix_indices_list = []
++        all_last_nodes = []
++        cache_hit_length = []
++        cache_unhit_length = []
++        token_length = []
++
++        all_save_num = 0
++        cpu_overhead = 0
++
++
++        cpu_compute = req_x.cpu_compute
++
++        for input_ids in all_input_ids:
++            prefix_indices, last_node = self.tree_cache.match_prefix(input_ids)
++
++
++            # last_node_tmp = last_node
++            # last_node_info = []
++            # while last_node_tmp != self.tree_cache.root_node:
++            #     last_node_info.append((last_node_tmp.id, last_node_tmp.lock_ref))
++            #     last_node_tmp = last_node_tmp.parent
++
++            # if hash(tuple(input_ids)) == -8539068520621582775:
++            #     self.target_input_ids = input_ids
++            # print(
++            #     f"depcche_cache_info {hash(tuple(input_ids))} {len(prefix_indices)=} {last_node_info=}"
++            # )
++
++            last_num = len(input_ids) - len(prefix_indices)
++
++
++
++
++            if self.enable_cpu_compute and last_num > 0 and not cpu_compute and self.cpu_compute_num >= 50:
++                self.current_stream.synchronize()
++                torch.cuda.synchronize()
++                cpu_overhead -= time.time()
++                req_x.cpu_compute = True
++                save_num = min(self.cpu_compute_num, last_num)
++                self.cpu_compute_num -= save_num
++                all_save_num += save_num
++                prefix_indices = torch.tensor([0] * save_num, device=self.device)
++                self.tree_cache.insert(input_ids, prefix_indices)
++                self.current_stream.synchronize()
++                torch.cuda.synchronize()
++                cpu_overhead += time.time()
++
++            if len(prefix_indices) > 0:
++                prefix_indices_list.append(prefix_indices)
++                all_last_nodes.append(last_node)
++                # prefix_indices_num_list = prefix_indices.tolist()
++                # print(f"input_ids: {input_ids[:5]}...{input_ids[-5:]} {len(input_ids)}")
++                # print(f'prefix_indices: {prefix_indices_num_list[:5]}...{prefix_indices_num_list[-5:]} {len(prefix_indices_num_list)}')
++
++
++            cache_hit_length.append(len(prefix_indices))
++            cache_unhit_length.append(len(input_ids) - len(prefix_indices))
++            token_length.append(len(input_ids))
++
++        if len(prefix_indices_list) > 0:
++            prefix_indices_tensor = torch.cat(prefix_indices_list, dim=0)
++        else:
++            prefix_indices_tensor = []
++
++        print(f"### {all_save_num=} {self.cpu_compute_num=}, {cpu_overhead=:.3f}")
++
++
++        req_x.prefix_indices = prefix_indices_tensor
++        req_x.last_node = all_last_nodes
++
++        # print(f"depcache cache info {req_x.rid} ids: {[x.id for x in req_x.last_node]}")
++
++        # step3. compute the cache_hit and cache_unhit info for prepare the attention mask
++        req_x.cache_hit_offset = np.cumsum([0] + cache_hit_length)
++        req_x.cache_unhit_offset = np.cumsum([0] + cache_unhit_length)
++        req_x.token_length_offset = np.cumsum([0] + token_length)
++        req_x.cache_unhit_num = req_x.cache_unhit_offset[-1]
++        req_x.cache_hit_num = req_x.cache_hit_offset[-1]
++        req_x.cache_unhit_offset += (
++            req_x.cache_hit_num  # the unhit input_ids is place after the hit kv cache
++        )
++
++    def generate_dummy_req(self, req):
++        dep_prompt = req.dep_prompt
++        prompt_order = dep_prompt.prompt_order
++
++        first_path_input_ids = []
++        for node_id in prompt_order[1:-1]:
++            first_path_input_ids.append(dep_prompt.id2node[node_id].origin_input_ids[0])
++
++        origin_input_ids = sum(first_path_input_ids, [])
++
++        sampling_params = copy.copy(req.sampling_params)
++        sampling_params.max_new_tokens = 1
++        dummy_req = Req(
++            rid=uuid.uuid4().hex,
++            origin_input_text=None,
++            origin_input_ids=origin_input_ids,
++            sampling_params=sampling_params,
++            status=ReqStatus.DUMMY,
++        )
++
++        dummy_req.tokenizer = req.tokenizer
++        dummy_req.dep_prompt = dep_prompt
++        dummy_req.path_input_ids = first_path_input_ids
++
++        return dummy_req
++
++    def compute_prompt_cache_num(self, req: Req):
++        system_subgraph_input_ids = self.get_system_context_input_ids(req)
++        prompt_cache_num = 0
++        for input_ids in system_subgraph_input_ids:
++            prefix_indices, _ = self.tree_cache.match_prefix(input_ids)
++            prompt_cache_num += len(prefix_indices)
++        return prompt_cache_num
++
++    def update_depcache_info(self, req, input_ids_list, query_len):
++
++        # depcache_cache_info_time = -time.time()
++        self.depcache_cache_info(req, input_ids_list)
++        # depcache_cache_info_time += time.time()
++        # print(f"{depcache_cache_info_time=:.3f}")
++
++        # fill_custom_attention_time = -time.time()
++        req.kv_attention_mask = self.fill_custom_attention(
++            req,
++            query_len,
++            len(req.origin_input_ids),
++        )
++        # fill_custom_attention_time += time.time()
++        # print(f"{fill_custom_attention_time=:.3f}")
++
++    def update_prefix_with_cpu_compute(self, req: Req):
++        # assert (
++        #     req.first_req is None
++        # ), "the input req of update_prefix_with_cpu_compute must be dummy req!"
++
++        if req.first_req is  None: # dummy reqs
++            path_input_ids = req.path_input_ids
++        else:
++            path_input_ids = self.get_system_context_input_ids(req)[1:]
++
++        save_token_prefill = 0
++
++        for path_token_ids in path_input_ids:
++
++            prefix_tokens, _ = self.tree_cache.match_prefix(path_token_ids)
++
++            old_prefix_len = len(prefix_tokens)
++
++            if old_prefix_len == len(path_token_ids) or (old_prefix_len > 0 and req.first_req is None):
++                continue
++
++            path_kv_indices = torch.zeros(
++                len(path_token_ids), dtype=torch.int32, device=self.tree_cache.device
++            )
++
++            new_prefix_len = self.tree_cache.insert(path_token_ids, path_kv_indices)
++
++            # print(f"{old_prefix_len=}, {new_prefix_len=}")
++
++            assert new_prefix_len == old_prefix_len
++
++            # print(f"{len(path_token_ids)=}, {old_prefix_len=}")
++
++            self.cpu_compute_num -= len(path_token_ids) - old_prefix_len
++
++            save_token_prefill += len(path_token_ids) - old_prefix_len
++
++            if self.cpu_compute_num <= 50:
++                break
++
++        print(f"### {save_token_prefill=}")
++
++    def process_depcache_reqeust(
++        self, ready_queue: List[Req], dummy=False
++    ) -> List[Req]:
++        # generate pre dummy request for depcache req
++        # or compute depcache info for depcache req
++
++        # print(f"process_depcache_request {dummy=}")
++        compute_prompt_cache_num_time = 0
++        generate_dummy_req_time = 0
++        update_depcache_info_first_time = 0
++
++        update_depcache_info_curr_update_time = 0
++        fill_mask_curr_update_time = 0
++
++        processed_reqs = []
++        if dummy:
++            for req in ready_queue:
++
++                if req.first_req is not None:
++                    continue
++
++                # if req.first_req is not None:
++                #     print(f"{req.first_req.rid=}")
++                assert req.first_req is None
++
++                generate_dummy_req_time -= time.time()
++                dummy_req = self.generate_dummy_req(req)
++                generate_dummy_req_time += time.time()
++                req.first_req = dummy_req
++                req.status = ReqStatus.WAIT
++
++                # print(f"{req.rid=} {dummy_req.rid=}")
++                # print(f"curr_req.rid {req.rid}, first_rid {dummy_req.rid}")
++
++                # assert not req.prompt_cache_num
++                # compute_prompt_cache_num_time -= time.time()
++                # req.prompt_cache_num = self.compute_prompt_cache_num(req)
++                # # print(f"{req.rid=} {req.prompt_cache_num=}")
++                # compute_prompt_cache_num_time += time.time()
++
++                # before_prompt_cache_num = req.prompt_cache_num
++
++                # print(f"before {req.prompt_cache_num=}")
++
++                # if self.enable_cpu_compute and self.cpu_compute_num >= 50:
++                #     time_start = time.time()
++                #     self.update_prefix_with_cpu_compute(dummy_req)
++                #     print(f"update_prefix_cpu cost {time.time() - time_start:.3f}")
++
++                req.prompt_cache_num = None
++                assert not req.prompt_cache_num
++                compute_prompt_cache_num_time -= time.time()
++                req.prompt_cache_num = self.compute_prompt_cache_num(req)
++                compute_prompt_cache_num_time += time.time()
++
++                # after_prompt_cache_num = req.prompt_cache_num
++
++                # print(
++                #     f"\nprompt_cache_num: before {before_prompt_cache_num} after {after_prompt_cache_num}, {len(req.depprompt_origin_input_ids)}"
++                # )
++
++                # compure acutal prompt cache num
++
++                update_depcache_info_first_time -= time.time()
++                self.update_depcache_info(dummy_req, dummy_req.path_input_ids, 0)
++                update_depcache_info_first_time += time.time()
++                # print(f"{dummy_req.rid=}, {dummy_req.cache_unhit_num=}")
++
++                if dummy_req.cache_unhit_num == 0:
++                    # print(f"dummy {dummy_req.rid} done!")
++                    dummy_req.status = ReqStatus.DONE
++                    # req.status = ReqStatus.QUERY
++                    dummy_req.finished_reason = FINISH_LENGTH(1)
++                else:
++                    processed_reqs.append(dummy_req)
++
++            # print(
++            #     f"##(dummy_req) compute_prompt_cache_num cost {compute_prompt_cache_num_time:.3f}"
++            # )
++            # print(
++            #     f"##(dummy_req) generate_dummy_req cost {generate_dummy_req_time:.3f}"
++            # )
++            # print(
++            #     f"##(dummy_req) update_depcache_info cost {update_depcache_info_first_time:.3f}"
++            # )
++
++        else:
++
++            for req in ready_queue:
++                # print(f"{req.rid=}")
++                # if req.first_req is None:
++                #     break
++
++                if not self.disable_dummy_request:
++                    # print(f"{req.rid=}")
++                    # print(f"{req.first_req.rid=}")
++                    assert req.first_req.finished()
++
++                dep_prompt = req.dep_prompt
++                prompt_order = dep_prompt.prompt_order
++
++                # print(f"{req.rid=} {req.prompt_cache_num=}")
++
++                assert req.prompt_cache_num is not None
++                # compute_prompt_cache_num_time -= time.time()
++                # req.prompt_cache_num = self.compute_prompt_cache_num(req)
++                # compute_prompt_cache_num_time += time.time()
++
++                # if self.disable_dummy_request:
++                # compute/update depcache info
++
++                # step1. get the input ids of system and subgraph (path level)
++                system_subgraph_input_ids = [dep_prompt.system.input_ids]
++                for node_id in prompt_order[1:-1]:
++                    # assert isinstance(dep_prompt.id2node[node_id].origin_input_ids[0], list)
++                    system_subgraph_input_ids += dep_prompt.id2node[
++                        node_id
++                    ].origin_input_ids
++
++                # update origin_input_ids, old one is dfs input_ids
++                all_input_ids = sum(system_subgraph_input_ids, [])
++                assert req.depprompt_origin_input_ids is not None
++                req.origin_input_ids = req.depprompt_origin_input_ids
++                assert len(req.origin_input_ids) > len(all_input_ids)
++                assert req.origin_input_ids[: len(all_input_ids)] == all_input_ids
++                assert len(all_input_ids) + len(dep_prompt.query.input_ids) == len(
++                    req.origin_input_ids
++                )
++
++                # Step2-3: compute prefix indices and cache_hit, cache_unhit info
++                # print(f"### dummy request {req.rid}")
++
++                # if self.enable_cpu_compute and self.cpu_compute_num >= 1000:
++                #     time_start = time.time()
++                #     self.update_prefix_with_cpu_compute(req)
++                #     print(f"update_prefix_cpu(dep_req) cost {time.time() - time_start:.3f}")
++
++
++                update_depcache_info_curr_update_time = -time.time()
++                self.depcache_cache_info(req, system_subgraph_input_ids)
++                # print(f"{len(req.prefix_indices)=}, {len(req.origin_input_ids)=}")
++                update_depcache_info_curr_update_time += time.time()
++                # print(f"dummy request cache info done!")
++
++                # step4. compute the custom attention mask for the unhit kv cache
++                query_input_ids_len = len(dep_prompt.query.input_ids)
++                all_input_ids_len = len(req.origin_input_ids)
++                fill_mask_curr_update_time = -time.time()
++                custom_mask = self.fill_custom_attention(
++                    req,
++                    query_input_ids_len,
++                    all_input_ids_len,
++                )
++                req.kv_attention_mask = custom_mask
++                fill_mask_curr_update_time += time.time()
++                # print(f"dummy request fill mask done!")
++
++                # step5. post processing for request, set other flag for prefill
++                req.status = ReqStatus.QUERY  # ready for prefill
++
++                processed_reqs.append(req)
++
++            # print(f"##(curr_req) fill_mask cost {fill_mask_curr_update_time:.3f}")
++            # print(
++            #     f"##(curr_req) compute_depcache_info cost {update_depcache_info_curr_update_time:.3f}"
++            # )
++
++        return processed_reqs
++
++    def get_reqs_from_waiting_queue(self, size):
++        req_queue = []
++        if not self.disable_dummy_request:
++            for x in self.waiting_queue:
++                if len(req_queue) >= size:
++                    break
++                # print(f"{x.rid=}")
++                # print(f"{x.first_req.rid=}")
++                if x.is_depcache_mode() and not x.first_req.finished():
++                    req_queue.append(x.first_req)
++                if x.status != ReqStatus.WAIT:
++                    req_queue.append(x)
++        else:
++            req_queue = self.waiting_queue
++        return req_queue[:size]
++
+     def get_new_batch_prefill(self) -> Optional[ScheduleBatch]:
+         # Check if the grammar is ready in the grammar queue
+         if self.grammar_queue:
+             self.move_ready_grammar_requests()
+
+         # Handle the cases where prefill is not allowed
++        # print(f"{len(self.running_batch.reqs)=}")
++        # print(f"{self.running_batch.batch_is_full=} {len(self.waiting_queue)=} {len(self.last_dummy_reqs)=}")
++        if self.running_batch.batch_is_full and len(self.waiting_queue) > 0:
++            assert False
+         if (
+-            self.running_batch.batch_is_full or len(self.waiting_queue) == 0
++            self.running_batch.batch_is_full or (len(self.waiting_queue) == 0 and len(self.last_dummy_reqs) == 0)
+         ) and self.chunked_req is None:
++            # print("call empty")
+             return None
+
+         running_bs = len(self.running_batch.reqs)
+@@ -1017,13 +1628,49 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             self.running_batch.batch_is_full = True
+             return None
+
++        # ready_queue = self.waiting_queue[: self.max_running_requests]
++
++        if self.disable_dummy_request:
++            ready_queue = self.waiting_queue[: self.max_running_requests]
++        else:
++            if len(self.last_dummy_reqs) > 0:
++                ready_queue = self.last_dummy_reqs
++                self.last_dummy_reqs = []
++                assert len(ready_queue) > 0
++                print(f"process_depcache_reqeust False")
++                ready_queue = self.process_depcache_reqeust(ready_queue, dummy=False)
++            else:
++                self.last_dummy_reqs = self.waiting_queue[: self.max_running_requests]
++                print(f"process_depcache_reqeust True {len(self.last_dummy_reqs)=}")
++                ready_queue = self.process_depcache_reqeust(
++                    self.last_dummy_reqs, dummy=True
++                )
++                # assert len(self.last_dummy_reqs) == len(ready_queue)
++
++        # # assume all depacadche reqs or nothing
++        # if (
++        #     len(ready_queue) > 0
++        #     and self.disable_dummy_request == False
++        #     and ready_queue[0].is_depcache_mode()
++        #     and ready_queue[0].first_req == None
++        # ):
++        #     ready_queue = self.process_depcache_reqeust(ready_queue, dummy=True)
++        # else:
++        #     ready_queue = self.process_depcache_reqeust(ready_queue, dummy=False)
++
++        # can_run_req_num = self.process_depcache_reqeust(
++        #     self.waiting_queue, self.max_running_requests
++        # )
++
++        # print(f'# get_reqs_from_waiting_queue cost {time.time() - time_start:.3f}')
++
+         if self.enable_hierarchical_cache:
+             # check for completion of hierarchical cache activities to release memory
+             self.tree_cache.writing_check()
+             self.tree_cache.loading_check()
+
+         # Get priority queue
+-        prefix_computed = self.policy.calc_priority(self.waiting_queue)
++        prefix_computed = self.policy.calc_priority(ready_queue)
+
+         # Prefill policy
+         adder = PrefillAdder(
+@@ -1044,7 +1691,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             lora_set = set([req.lora_path for req in self.running_batch.reqs])
+
+         # Get requests from the waiting queue to a new prefill batch
+-        for req in self.waiting_queue:
++        # time_start = time.time()
++
++        for req in ready_queue:
+             if (
+                 self.lora_paths
+                 and len(
+@@ -1059,16 +1708,19 @@ class Scheduler(SchedulerOutputProcessorMixin):
+
+             if running_bs + len(adder.can_run_list) >= self.max_running_requests:
+                 self.running_batch.batch_is_full = True
++                assert False, f"{running_bs=}, {len(adder.can_run_list)=}, {self.max_running_requests=}"
+                 break
+
+             req.init_next_round_input(
+                 None if prefix_computed else self.tree_cache,
+                 self.enable_hierarchical_cache,
+             )
++            # print(f"init_next_round_input done!")
+
+             res = adder.add_one_req(
+                 req, self.chunked_req, self.enable_hierarchical_cache
+             )
++            # print(f"try add {req.rid} {res=}")
+             if res != AddReqResult.CONTINUE:
+                 if res == AddReqResult.NO_TOKEN:
+                     if self.enable_hierarchical_cache:
+@@ -1083,14 +1735,59 @@ class Scheduler(SchedulerOutputProcessorMixin):
+                         self.running_batch.batch_is_full = True
+                 break
+
++        # if self.target_input_ids is not None:
++        #     prefix_indices, last_node = self.tree_cache.match_prefix(
++        #         self.target_input_ids
++        #     )
++
++        #     last_node_info = []
++        #     while last_node != self.tree_cache.root_node:
++        #         last_node_info.append((last_node.id, last_node.lock_ref))
++        #         last_node = last_node.parent
++        #     print(
++        #         f"target_input_ids(after add one) {hash(tuple(self.target_input_ids))} {len(prefix_indices)=} {last_node_info=}"
++        #     )
++
++        # print(f'# adder cost {time.time() - time_start:.3f}')
++
+         # Update waiting queue
+         can_run_list: List[Req] = adder.can_run_list
++
++        if not self.disable_dummy_request:
++            if len(self.last_dummy_reqs) > 0: # process dummy req
++                # assert len(can_run_list) == len(self.last_dummy_reqs) == len(ready_queue), f"{len(can_run_list)=}, {len(self.last_dummy_reqs)=}, {len(ready_queue)=}"
++                pass
++            else: # process father req of dummy req
++                assert len(self.last_dummy_reqs) == 0
++                if len(can_run_list) < len(ready_queue):
++                    # assert False, 'father not process all...'
++                    self.last_dummy_reqs = ready_queue[len(can_run_list):]
++                    print(f"not finished father reqs{len(self.last_dummy_reqs)}")
++
++        # print(f"finish add req. {len(can_run_list)=} {len(self.waiting_queue)=}")
++
++        # can_run_list_ids = [req.dep_prompt.id for req in can_run_list]
++        # print(f"#### {can_run_list_ids=}")
++
++        # can_run_list_rids = [req.rid for req in can_run_list]
++        # print(f"#### {can_run_list_rids=}")
++
+         if len(can_run_list) == 0:
+             return None
+         self.waiting_queue = [
+             x for x in self.waiting_queue if x not in set(can_run_list)
+         ]
+
++        print(f"{len(can_run_list)=}, {len(self.waiting_queue)}")
++        # for req in can_run_list:
++        #     print(f"can_run_list {req.status} {req.rid} ")
++
++        # for req in self.waiting_queue:
++        #     print(f"waiting_queue {req.status} {req.rid} ")
++
++        if self.enable_hierarchical_cache:
++            self.tree_cache.read_to_load_cache()
++
+         if self.enable_hierarchical_cache:
+             self.tree_cache.read_to_load_cache()
+
+@@ -1115,8 +1812,45 @@ class Scheduler(SchedulerOutputProcessorMixin):
+             self.enable_overlap,
+             self.spec_algorithm,
+             self.server_args.enable_custom_logit_processor,
++            self.rotary_emb,
+         )
++
++        # if self.target_input_ids is not None:
++        #     prefix_indices, last_node = self.tree_cache.match_prefix(
++        #         self.target_input_ids
++        #     )
++
++        #     last_node_info = []
++        #     while last_node != self.tree_cache.root_node:
++        #         last_node_info.append((last_node.id, last_node.lock_ref))
++        #         last_node = last_node.parent
++        #     print(
++        #         f"target_input_ids(after init_new) {hash(tuple(self.target_input_ids))} {len(prefix_indices)=} {last_node_info=}"
++        #     )
++        # time_start = time.time()
+         new_batch.prepare_for_extend()
++        # for req in new_batch.reqs:
++        #     if req.extend_input_len == 0:
++        #         print(f"{req.rid=}, {req.extend_input_len=}")
++        #         assert req.first_req is not None  # father req fuckup
++
++        #     assert req.extend_input_len > 0
++
++        # print(f"# prepare_for_extend cost {time.time() - time_start:.3f}")
++
++        # print(f"prepare_for_extend done!")
++
++        # if self.target_input_ids is not None:
++        #     prefix_indices, last_node = self.tree_cache.match_prefix(
++        #         self.target_input_ids
++        #     )
++        #     last_node_info = []
++        #     while last_node != self.tree_cache.root_node:
++        #         last_node_info.append((last_node.id, last_node.lock_ref))
++        #         last_node = last_node.parent
++        #     print(
++        #         f"target_input_ids(after prepare_for_extend) {hash(tuple(self.target_input_ids))} {len(prefix_indices)=} {last_node_info=}"
++        #     )
+
+         # Mixed-style chunked prefill
+         if (
+@@ -1136,6 +1870,17 @@ class Scheduler(SchedulerOutputProcessorMixin):
+         else:
+             new_batch.decoding_reqs = None
+
++        # # update cpu compute info
++        # if self.enable_cpu_compute:
++        #     if self.cpu_last_compute_time > 0:
++        #         time_slap = time.time() - self.cpu_last_compute_time
++        #         self.cpu_compute_num += int(time_slap / self.cpu_time_per_token)
++
++        #         print(
++        #             f"{time_slap=}, {self.cpu_compute_num=} increate{int(time_slap / self.cpu_time_per_token)}"
++        #         )
++        #     self.cpu_last_compute_time = time.time()
++
+         return new_batch
+
+     def update_running_batch(self, batch: ScheduleBatch) -> Optional[ScheduleBatch]:
+diff --git python/sglang/srt/managers/tokenizer_manager.py python/sglang/srt/managers/tokenizer_manager.py
+index 3132060e..3ed25ee6 100644
+--- python/sglang/srt/managers/tokenizer_manager.py
++++ python/sglang/srt/managers/tokenizer_manager.py
+@@ -430,6 +430,7 @@ class TokenizerManager:
+                 input_embeds=input_embeds,
+                 session_params=session_params,
+                 custom_logit_processor=obj.custom_logit_processor,
++                depcache_info=obj.depcache_info,
+                 return_hidden_states=obj.return_hidden_states,
+             )
+         elif isinstance(obj, EmbeddingReqInput):
+diff --git python/sglang/srt/managers/tp_worker.py python/sglang/srt/managers/tp_worker.py
+index 1423f253..59a625ac 100644
+--- python/sglang/srt/managers/tp_worker.py
++++ python/sglang/srt/managers/tp_worker.py
+@@ -82,6 +82,7 @@ class TpModelWorker:
+             is_draft_worker=is_draft_worker,
+             req_to_token_pool=req_to_token_pool,
+             token_to_kv_pool_allocator=token_to_kv_pool_allocator,
++            kv_mem_size=server_args.kv_mem_size,
+         )
+         if server_args.skip_tokenizer_init:
+             self.tokenizer = self.processor = None
+diff --git python/sglang/srt/mem_cache/base_prefix_cache.py python/sglang/srt/mem_cache/base_prefix_cache.py
+index f370346e..ce2e9148 100644
+--- python/sglang/srt/mem_cache/base_prefix_cache.py
++++ python/sglang/srt/mem_cache/base_prefix_cache.py
+@@ -33,10 +33,19 @@ class BasePrefixCache(ABC):
+     def inc_lock_ref(self, node: Any):
+         pass
+
++    @abstractmethod
++    def inc_lock_ref_nodes(self, nodes):
++        pass
++
+     @abstractmethod
+     def dec_lock_ref(self, node: Any):
+         pass
+
++    @abstractmethod
++    def dec_lock_ref_nodes(self, nodes):
++        pass
++
++    @abstractmethod
+     def evictable_size(self):
+         return 0
+
+diff --git python/sglang/srt/mem_cache/hiradix_cache.py python/sglang/srt/mem_cache/hiradix_cache.py
+index 6b482599..fc0ebca4 100644
+--- python/sglang/srt/mem_cache/hiradix_cache.py
++++ python/sglang/srt/mem_cache/hiradix_cache.py
+@@ -7,6 +7,7 @@ from typing import List, Optional
+ import torch
+
+ from sglang.srt.managers.cache_controller import HiCacheController
++from sglang.srt.managers.schedule_batch import Req
+ from sglang.srt.mem_cache.memory_pool import (
+     MHATokenToKVPoolHost,
+     ReqToTokenPool,
+@@ -123,6 +124,10 @@ class HiRadixCache(RadixCache):
+         return self.evictable_size_
+
+     def evict(self, num_tokens: int):
++        if TreeNode.is_gdsf():
++            assert self.scheduler is not None
++            self.scheduler.update_node_frequency()
++
+         leaves = self._collect_leaves_device()
+         heapq.heapify(leaves)
+
+@@ -300,7 +305,19 @@ class HiRadixCache(RadixCache):
+         else:
+             return value, last_node
+
+-    def _match_prefix_helper(self, node: TreeNode, key: List):
++    def _match_prefix_helper(self, node: TreeNode, key: List, **kwargs):
++        update_future = kwargs.get("update_future", False)
++        freq = kwargs.get("freq", None)
++        update_time = kwargs.get("update_time", None)
++        node.frequency += 1
++
++        if update_future:
++            if update_time > node.future_access_time:
++                node.future_frequency = freq
++            else:
++                node.future_frequency += freq
++            node.future_access_time = time.time()
++
+         node.last_access_time = time.time()
+         value = []
+         while len(key) > 0 and key[0] in node.children.keys():
+@@ -310,12 +327,14 @@ class HiRadixCache(RadixCache):
+             if prefix_len < len(child.key):
+                 new_node = self._split_node(child.key, child, prefix_len)
+                 self.inc_hit_count(new_node)
++                self.update_gdsf_cache(new_node, update_future=update_future)
+                 if not new_node.evicted:
+                     value.append(new_node.value)
+                 node = new_node
+                 break
+             else:
+                 self.inc_hit_count(child)
++                self.update_gdsf_cache(child, update_future=update_future)
+                 if not child.evicted:
+                     value.append(child.value)
+                 node = child
+@@ -331,6 +350,14 @@ class HiRadixCache(RadixCache):
+         new_node.key = child.key[:split_len]
+         new_node.loading = child.loading
+
++        # update gdsf info for new node
++        old_len = len(child.key)
++        new_node.total_cost = child.total_cost / old_len * split_len
++        new_node.num_computed = child.num_computed
++        new_node.avg_cost = child.avg_cost / old_len * split_len
++        child.total_cost = child.total_cost / old_len * (old_len - split_len)
++        child.avg_cost = child.avg_cost / old_len * (old_len - split_len)
++
+         # split value and host value if exists
+         if child.evicted:
+             new_node.value = None
+@@ -347,6 +374,7 @@ class HiRadixCache(RadixCache):
+
+     def _insert_helper(self, node: TreeNode, key: List, value):
+         node.last_access_time = time.time()
++        node.frequency += 1
+         if len(key) == 0:
+             return 0
+
+@@ -366,6 +394,7 @@ class HiRadixCache(RadixCache):
+                     )
+                 else:
+                     self.inc_hit_count(child)
++                    self.update_gdsf_cache(child)
+                     return prefix_len + self._insert_helper(
+                         child, key[prefix_len:], value[prefix_len:]
+                     )
+@@ -381,6 +410,7 @@ class HiRadixCache(RadixCache):
+                 )
+             else:
+                 self.inc_hit_count(new_node)
++                self.update_gdsf_cache(new_node)
+                 return prefix_len + self._insert_helper(
+                     new_node, key[prefix_len:], value[prefix_len:]
+                 )
+@@ -393,6 +423,16 @@ class HiRadixCache(RadixCache):
+             node.children[key[0]] = new_node
+             self.evictable_size_ += len(value)
+
++            # update node for cache miss node
++            alpha = 0
++            cur_node: TreeNode = new_node.parent
++            while cur_node != self.root_node:
++                alpha += len(cur_node.key)
++                cur_node = cur_node.parent
++            beta = len(key)
++            if new_node.is_gdsf():
++                self.update_gdsf_cache_miss(new_node, alpha, beta)
++
+             if self.cache_controller.write_policy == "write_through":
+                 self.write_backup(new_node)
+         return 0
+diff --git python/sglang/srt/mem_cache/memory_pool.py python/sglang/srt/mem_cache/memory_pool.py
+index d8ea694c..7d9c9f0c 100644
+--- python/sglang/srt/mem_cache/memory_pool.py
++++ python/sglang/srt/mem_cache/memory_pool.py
+@@ -152,6 +152,37 @@ class TokenToKVPoolAllocator:
+         self.free_slots = self.free_slots[need_size:]
+         return select_index
+
++    def copy_kv(self, src_locs: torch.Tensor, dst_locs: torch.Tensor):
++        raise NotImplementedError()
++
++    def set_k_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_k: torch.Tensor,
++    ):
++        raise NotImplementedError
++
++    def set_v_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_v: torch.Tensor,
++    ):
++        raise NotImplementedError
++
++    def set_kv_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_k: torch.Tensor,
++        cache_v: torch.Tensor,
++    ):
++        raise NotImplementedError
++
++    def get_all_layer_kv_buffer(self):
++        raise NotImplementedError()
++
+     def free(self, free_index: torch.Tensor):
+         if free_index.numel() == 0:
+             return
+@@ -223,6 +254,9 @@ class MHATokenToKVPool(KVCache):
+         with self.memory_saver_adapter.region():
+             # [size, head_num, head_dim] for each layer
+             # The padded slot 0 is used for writing dummy outputs from padded tokens.
++            # print((self.size + self.page_size, self.head_num, self.head_dim))
++            # print(self.store_dtype)
++            # print(self.device)
+             self.k_buffer = [
+                 torch.zeros(
+                     (self.size + self.page_size, self.head_num, self.head_dim),
+@@ -304,6 +338,61 @@ class MHATokenToKVPool(KVCache):
+     def get_kv_buffer(self, layer_id: int):
+         return self.get_key_buffer(layer_id), self.get_value_buffer(layer_id)
+
++    def get_all_layer_kv_buffer(self):
++        key_buffer_list = [self.get_key_buffer(l) for l in range(self.layer_num)]
++        value_buffer_list = [self.get_value_buffer(l) for l in range(self.layer_num)]
++        return key_buffer_list, value_buffer_list
++
++    def copy_kv(self, src_locs: torch.Tensor, dst_locs: torch.Tensor):
++        assert len(src_locs) == len(dst_locs)
++        for l in range(self.layer_num):
++            # if l == 0:
++            #     print(f"### copy_kv\n{src_locs=}\n{dst_locs=}")
++            self.k_buffer[l][dst_locs] = self.k_buffer[l][src_locs].clone()
++            self.v_buffer[l][dst_locs] = self.v_buffer[l][src_locs].clone()
++        # for src_loc, dst_loc in zip(src_locs, dst_locs):
++        #     for l in range(self.layer_num):
++        #         self.k_buffer[l][dst_loc] = self.k_buffer[l][src_loc].clone()
++        #         self.v_buffer[l][dst_loc] = self.v_buffer[l][src_loc].clone()
++
++    def set_k_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_k: torch.Tensor,
++    ):
++        assert loc.numel() == cache_k.shape[0]
++        if cache_k.dtype != self.dtype:
++            cache_k = cache_k.to(self.dtype)
++        if self.store_dtype != self.dtype:
++            self.k_buffer[layer_id][loc] = cache_k.view(self.store_dtype)
++        else:
++            self.k_buffer[layer_id][loc] = cache_k
++
++    def set_v_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_v: torch.Tensor,
++    ):
++        assert loc.numel() == cache_v.shape[0]
++        if cache_v.dtype != self.dtype:
++            cache_v = cache_v.to(self.dtype)
++        if self.store_dtype != self.dtype:
++            self.v_buffer[layer_id][loc] = cache_v.view(self.store_dtype)
++        else:
++            self.v_buffer[layer_id][loc] = cache_v
++
++    def set_kv_buffer_one_layer(
++        self,
++        layer_id: int,
++        loc: torch.Tensor,
++        cache_k: torch.Tensor,
++        cache_v: torch.Tensor,
++    ):
++        self.set_k_buffer_one_layer(layer_id, loc, cache_k)
++        self.set_v_buffer_one_layer(layer_id, loc, cache_v)
++
+     def set_kv_buffer(
+         self,
+         layer: RadixAttention,
+@@ -591,6 +680,9 @@ class MHATokenToKVPoolHost:
+     def get_flat_data(self, indices):
+         return self.kv_buffer[:, :, indices]
+
++    def get_flat_data_by_layer(self, indices, layer_id):
++        return self.kv_buffer[:, layer_id, indices]
++
+     def assign_flat_data(self, indices, flat_data):
+         self.kv_buffer[:, :, indices] = flat_data
+
+diff --git python/sglang/srt/mem_cache/radix_cache.py python/sglang/srt/mem_cache/radix_cache.py
+index 951f4d86..44f6087d 100644
+--- python/sglang/srt/mem_cache/radix_cache.py
++++ python/sglang/srt/mem_cache/radix_cache.py
+@@ -20,6 +20,8 @@ The radix tree data structure for managing the KV cache.
+ """
+
+ import heapq
++import json
++import os
+ import time
+ from collections import defaultdict
+ from functools import partial
+@@ -27,6 +29,7 @@ from typing import TYPE_CHECKING, List, Optional, Tuple
+
+ import torch
+
++# from sglang.srt.managers.scheduler import Scheduler
+ from sglang.srt.managers.schedule_batch import global_server_args_dict
+ from sglang.srt.mem_cache.base_prefix_cache import BasePrefixCache
+ from sglang.srt.mem_cache.memory_pool import ReqToTokenPool, TokenToKVPoolAllocator
+@@ -38,6 +41,10 @@ if TYPE_CHECKING:
+ class TreeNode:
+
+     counter = 0
++    cache_policy = "lru"
++    gdsf_time = 0
++    hist_weight = 0.5
++    future_weight = 0.5
+
+     def __init__(self, id: Optional[int] = None):
+         self.children = defaultdict(TreeNode)
+@@ -48,6 +55,20 @@ class TreeNode:
+         self.last_access_time = time.time()
+
+         self.hit_count = 0
++
++        # cache info
++        self.frequency = 0
++        self.total_cost = 0
++        self.num_computed = 0
++        self.avg_cost = 0
++        # self.future_frequency = 0
++        # self.future_access_time = 0
++
++        self.gdsf_priority = 0  # for pgdsf and pgdsf_future
++        self.lru_priority = 0  # for lru future
++        self.lfu_priority = 0  # for lfu future
++        # self.pgdsf_future_priority = 0
++
+         # indicating the node is loading KV cache from host
+         self.loading = False
+         # store the host indices of KV cache
+@@ -65,8 +86,77 @@ class TreeNode:
+         return self.host_value is not None
+
+     def __lt__(self, other: "TreeNode"):
++        return self._lt_lru(other)
++
++    def _lt_lru(self, other):
+         return self.last_access_time < other.last_access_time
+
++    def _lt_lfu(self, other):
++        return self.frequency < other.frequency
++
++    def _lt_pgdsf(self, other):
++        return self.gdsf_priority < other.gdsf_priority
++
++    def _lt_lru_future(self, other):
++        return self.lru_priority < other.lru_priority
++
++    def _lt_lfu_future(self, other):
++        return self.lfu_priority < other.lfu_priority
++
++    def _lt_pgdsf_future(self, other):
++        return self.gdsf_priority < other.gdsf_priority
++
++    @classmethod
++    def update_gdsf_time(cls, gdsf_time):
++        TreeNode.gdsf_time = gdsf_time
++
++    @classmethod
++    def is_gdsf(cls):
++        return "gdsf" in cls.cache_policy
++
++    @classmethod
++    def is_future(cls):
++        return "future" in cls.cache_policy
++
++    @classmethod
++    def update_hist_future_weight(cls, hist_weight, future_weight):
++        TreeNode.hist_weight = hist_weight
++        TreeNode.future_weight = future_weight
++        print(
++            f"update_hist_future_weight: {TreeNode.hist_weight=} {TreeNode.future_weight=}"
++        )
++
++    @classmethod
++    def set_cache_policy(cls, policy):
++        assert policy in [
++            "lru",
++            "lfu",
++            "pgdsf",
++            "lru_future",  # lru + future info
++            "lfu_future",  # lfu + future info
++            "pgdsf_future",  # pgdsf + future info
++            # "sgdsf", # pgdsf + future info
++        ]
++
++        cls.cache_policy = policy
++
++        print(f"set cache plicy to {cls.cache_policy=}")
++
++        if policy == "lru":
++            cls.__lt__ = cls._lt_lru
++        elif policy == "lfu":
++            cls.__lt__ = cls._lt_lfu
++        elif policy == "pgdsf":
++            cls.__lt__ = cls._lt_pgdsf
++        elif policy == "lru_future":
++            cls.__lt__ = cls._lt_lru_future
++        elif policy == "lfu_future":
++            cls.__lt__ = cls._lt_lfu_future
++        elif policy == "pgdsf_future":
++            cls.__lt__ = cls._lt_pgdsf_future
++        else:
++            raise NotImplementedError
++
+
+ def _key_match_page_size1(key0: List, key1: List):
+     i = 0
+@@ -77,6 +167,9 @@ def _key_match_page_size1(key0: List, key1: List):
+     return i
+
+
++from sglang.srt.managers.schedule_batch import ReqStatus
++
++
+ def _key_match_paged(key0: List, key1: List, page_size: int):
+     min_len = min(len(key0), len(key1))
+
+@@ -102,6 +195,9 @@ class RadixCache(BasePrefixCache):
+         self.page_size = page_size
+         self.disable = disable
+
++        # for update node frequency (sgdsf cache algo)
++        self.scheduler = None
++
+         if self.token_to_kv_pool_allocator:
+             self.device = self.token_to_kv_pool_allocator.device
+         else:
+@@ -115,7 +211,32 @@ class RadixCache(BasePrefixCache):
+             self.get_child_key_fn = lambda key: tuple(key[:page_size])
+         self.reset()
+
++        # todo: use relative path
++        profile_file_path = "/home/hdd2/dataset/sglang_cache_metrics.jsonl"
++        self.load_profile_data(profile_file_path)
++
+     ##### Public API #####
++    def load_profile_data(self, file_path):
++        assert os.path.exists(file_path), f"{file_path}"
++
++        profile_data = []
++        with open(file_path, "r") as f:
++            for line in f:
++                profile_data.append(json.loads(line.strip()))
++
++        profile_result = profile_data[0]["results"]
++
++        self.profiler_info = {}
++
++        for item in profile_result:
++            alpha = item["reported_cached_tokens"]
++            beta = item["reported_prompt_tokens"] - alpha
++            generate_time = item["processing_time"]
++            self.profiler_info[(alpha, beta)] = generate_time
++
++        # print(f"{self.profiler_info=}")
++        print(f"{len(self.profiler_info)=}")
++        print(f"{dict(list(self.profiler_info.items())[:100])=}")
+
+     def reset(self):
+         self.root_node = TreeNode()
+@@ -150,7 +271,7 @@ class RadixCache(BasePrefixCache):
+             page_aligned_len = len(key) // self.page_size * self.page_size
+             key = key[:page_aligned_len]
+
+-        value, last_node = self._match_prefix_helper(self.root_node, key)
++        value, last_node = self._match_prefix_helper(self.root_node, key, **kwargs)
+         if value:
+             value = torch.concat(value)
+         else:
+@@ -165,6 +286,186 @@ class RadixCache(BasePrefixCache):
+             value = [x for x in key]
+         return self._insert_helper(self.root_node, key, value)
+
++    def cache_depcache_req(self, req: Req, kv_indices: torch.tensor, finished: bool):
++        # if unfinished request, insert path kv cache into tree_cache, and then update to token_to_kv_pool
++        # if finished request, just insert path kv cache into tree_cache
++
++        cache_hit_offset = req.cache_hit_offset
++        cache_unhit_offset = req.cache_unhit_offset
++        token_length_offset = req.token_length_offset
++        input_ids = req.origin_input_ids
++        # TODO(sanzo): chunked req will call cache_unfinished_req, maybe generate multiple small req for depcache reqs
++        assert len(input_ids) >= token_length_offset[-1], print(
++            f"increase the chunked_prefill_size to {token_length_offset[-1]}"
++        )
++
++        new_last_nodes_unfinied_req = []
++        # new_prefix_indices = []
++        # print(f"{req.rid=}")
++        # print(f"{len(req.prefix_indices)=} {req.extend_input_len=}")
++        # all_path_len = 0
++        # all_new_prefix_len = 0
++        # all_free_len = 0
++
++        # print(f"{req.status=}, {req.first_req is None=}")
++
++        for idx in range(len(cache_hit_offset) - 1):
++            unhit_start = cache_unhit_offset[idx]
++            unhit_end = cache_unhit_offset[idx + 1]
++            unhit_len = unhit_end - unhit_start
++
++            hit_start = cache_hit_offset[idx]
++            hit_end = cache_hit_offset[idx + 1]
++            hit_len = hit_end - hit_start
++
++            token_start = token_length_offset[idx]
++            token_end = token_length_offset[idx + 1]
++            token_len = token_end - token_start
++
++            path_token_ids = input_ids[token_start:token_end]
++            path_kv_indices = torch.cat(
++                (kv_indices[hit_start:hit_end], kv_indices[unhit_start:unhit_end]),
++                dim=0,
++            )
++            assert len(path_kv_indices) == len(
++                path_token_ids
++            ), f"{len(path_kv_indices)=} {len(path_token_ids)=}"
++
++            # insert path kv cache
++            # match_prefix, _ = self.match_prefix(path_token_ids)
++            new_prefix_len = self.insert(path_token_ids, path_kv_indices.clone())
++
++            # print(
++            #     f"insert {len(path_token_ids)-new_prefix_len}, {len(path_token_ids)=} {new_prefix_len=}"
++            # )
++
++            # print(
++            #     f"insert {hash(tuple(path_token_ids))} {len(path_token_ids)=}, {new_prefix_len=} {hit_len=} free{new_prefix_len - hit_len}"
++            # )
++            # all_free_len += new_prefix_len - hit_len
++
++            # all_path_len += len(path_token_ids)
++            # all_new_prefix_len += new_prefix_len
++
++            # match_prefix_len = len(match_prefix)
++
++            # assert (
++            #     match_prefix_len == new_prefix_len
++            # ), f"{match_prefix_len=} {new_prefix_len=}"
++
++            assert new_prefix_len >= hit_len, f"{hit_len=} {new_prefix_len=}"
++
++            # hit_kv_indices = kv_indices[hit_start:hit_end].tolist()
++            # unhit_kv_indices = kv_indices[unhit_start:unhit_end].tolist()
++            # print(f"path_token_ids: {path_token_ids[:5]}...{path_token_ids[-5:]} {len(path_token_ids)}")
++            # print(f'path_kv_indices(hit): {hit_kv_indices[:5]}...{hit_kv_indices[-5:]} {len(hit_kv_indices)}')
++            # print(f'path_kv_indices(unhit): {unhit_kv_indices[:5]}...{unhit_kv_indices[-5:]} {len(unhit_kv_indices)}')
++
++            # free the kv cache which already store in the tree_cache
++            # assert (
++            #     token_len >= new_prefix_len >= hit_len
++            # ), f"{token_len=} {new_prefix_len=} {hit_len=}"
++            # todo: AssertionError: token_len=20 new_prefix_len=18 hit_len=20
++
++            # if new_prefix_len > hit_len:
++            #     self.token_to_kv_pool_allocator.free(
++            #         kv_indices[unhit_start : unhit_start + new_prefix_len - hit_len]
++            #     )
++            # else:
++
++            #     self.token_to_kv_pool_allocator.free(
++            #         kv_indices[new_prefix_len : hit_end]
++            #     )
++
++            #     self.token_to_kv_pool_allocator.free(
++            #         kv_indices[unhit_start : unhit_end]
++            #     )
++
++            # new_prefix_len = max(hit_len, new_prefix_len)
++            self.token_to_kv_pool_allocator.free(
++                kv_indices[unhit_start : unhit_start + new_prefix_len - hit_len]
++            )
++
++
++            # if req.first_req is None:
++            #     print(f"{len(path_token_ids)=}, {new_prefix_len=}, free [{unhit_start}, {unhit_start + new_prefix_len - hit_len}]")
++
++            if not finished:  # update the prefix_indices in token_to_kv_pool
++                new_indices, new_last_node = self.match_prefix(
++                    path_token_ids, just_look=True
++                )
++                assert len(new_indices) == len(path_token_ids) == token_len
++                self.req_to_token_pool.write(
++                    (req.req_pool_idx, slice(token_start, token_end)),
++                    new_indices,
++                )
++                new_last_nodes_unfinied_req.append(new_last_node)
++                # req.prefix_indices[token_start: token_end] = new_indices
++                # new_prefix_indices.append(new_indices)
++
++        # print(f"{all_path_len=} query {len(req.dep_prompt.query.input_ids)}")
++        # print(f"{all_new_prefix_len=}")
++        # print(f"{all_free_len=}")
++
++        if not finished:
++            self.dec_lock_ref_nodes(req.last_node)
++            req.last_node = new_last_nodes_unfinied_req
++            self.inc_lock_ref_nodes(req.last_node)
++
++            assert req.first_req is not None
++
++            # if (
++            #     req.first_req is not None
++            # ):  # dummy req (first_req is None) not need release mem slot
++            # query_len = len(req.dep_prompt.query.input_ids)
++            # new_prefix_len = token_length_offset[-1] + query_len
++            # req.prefix_indices = self.req_to_token_pool.req_to_token[req.req_pool_idx][
++            #     :new_prefix_len
++            # ]
++            # new_prefix_indices_tensor = torch.cat(new_prefix_indices, dim=0)
++            # assert torch.equal(req.prefix_indices, new_prefix_indices_tensor)
++
++        else:
++            # print(f"req {req.rid} release memory.")
++            self.req_to_token_pool.free(req.req_pool_idx)
++            self.dec_lock_ref_nodes(req.last_node)
++
++            # assert global_server_args_dict['disable_dummy_request']
++            if req.first_req is not None:
++
++                # release the query mem slot
++                query_len = len(req.dep_prompt.query.input_ids)
++                prefix_len = token_length_offset[-1]
++                self.token_to_kv_pool_allocator.free(
++                    kv_indices[prefix_len : prefix_len + query_len]
++                )
++                # self.dec_lock_ref_nodes(req.first_req.last_node)
++                # self.req_to_token_pool.free(req.first_req.req_pool_idx)
++                # print(f"free query {query_len} tokens")
++
++            # if (
++            #     req.first_req is not None and False
++            # ):  # dummy req (first_req is None) not need release mem slot
++
++            #     pre_req = req.first_req
++            #     self.req_to_token_pool.free(pre_req.req_pool_idx)
++            #     self.req_to_token_pool.free(req.req_pool_idx)
++
++            #     # release the query mem slot
++            #     query_len = len(req.dep_prompt.query.input_ids)
++            #     prefix_len = token_length_offset[-1]
++            #     self.token_to_kv_pool_allocator.free(
++            #         kv_indices[prefix_len : prefix_len + query_len]
++            #     )
++
++            #     all_last_node = list(set(pre_req.last_node + req.last_node))
++            #     # self.dec_lock_ref_nodes(all_last_node)
++
++            #     self.dec_lock_ref_nodes(req.last_node)
++            #     self.dec_lock_ref_nodes(pre_req.last_node)
++
++            req.last_node = []
++
+     def cache_finished_req(self, req: Req):
+         """Cache request when it finishes."""
+         if self.disable:
+@@ -180,25 +481,50 @@ class RadixCache(BasePrefixCache):
+             req.req_pool_idx, : len(token_ids)
+         ]
+
+-        if self.page_size != 1:
+-            page_aligned_len = len(kv_indices) // self.page_size * self.page_size
+-            page_aligned_kv_indices = kv_indices[:page_aligned_len].clone()
+-            self.token_to_kv_pool_allocator.free(kv_indices[page_aligned_len:])
++        # two case for dep req: 1) only prefill 2) prefill + decode
++        # one case for normal req: prefill or prefill + decode
++        # print(f"{req.status=}, {req.already_cache_unfinish}")
++        if (
++            req.status in [ReqStatus.QUERY, ReqStatus.DUMMY]
++            and not req.already_cache_unfinish
++        ):  # dep req with prefill only
++            self.cache_depcache_req(req, kv_indices, finished=True)
+         else:
+-            page_aligned_len = len(kv_indices)
+-            page_aligned_kv_indices = kv_indices.clone()
+-
+-        # Radix Cache takes one ref in memory pool
+-        new_prefix_len = self.insert(
+-            token_ids[:page_aligned_len], page_aligned_kv_indices
+-        )
+-        self.token_to_kv_pool_allocator.free(
+-            kv_indices[len(req.prefix_indices) : new_prefix_len]
+-        )
+-
+-        # Remove req slot release the cache lock
+-        self.req_to_token_pool.free(req.req_pool_idx)
+-        self.dec_lock_ref(req.last_node)
++            if req.status is None:  # normal req, insert whole token_ids
++                # Radix Cache takes one ref in memory pool
++                if self.page_size != 1:
++                    page_aligned_len = (
++                        len(kv_indices) // self.page_size * self.page_size
++                    )
++                    page_aligned_kv_indices = kv_indices[:page_aligned_len].clone()
++                    self.token_to_kv_pool_allocator.free(kv_indices[page_aligned_len:])
++                else:
++                    page_aligned_len = len(kv_indices)
++                    page_aligned_kv_indices = kv_indices.clone()
++
++                # Radix Cache takes one ref in memory pool
++                new_prefix_len = self.insert(
++                    token_ids[:page_aligned_len], page_aligned_kv_indices
++                )
++                self.token_to_kv_pool_allocator.free(
++                    kv_indices[len(req.prefix_indices) : new_prefix_len]
++                )
++
++                # Remove req slot release the cache lock
++                self.req_to_token_pool.free(req.req_pool_idx)
++
++                self.dec_lock_ref_nodes(req.last_node)
++
++            else:  # dep req with prefill + decode
++                # release the query mem slot
++                # query_len = len(req.dep_prompt.query.input_ids)
++                prefix_len = req.token_length_offset[-1]
++
++                self.token_to_kv_pool_allocator.free(kv_indices[prefix_len:])
++
++                self.req_to_token_pool.free(req.req_pool_idx)
++
++                self.dec_lock_ref_nodes(req.last_node)
+
+     def cache_unfinished_req(self, req: Req):
+         """Cache request when it is unfinished."""
+@@ -210,38 +536,50 @@ class RadixCache(BasePrefixCache):
+             req.req_pool_idx, : len(token_ids)
+         ]
+
+-        if self.page_size != 1:
+-            page_aligned_len = len(kv_indices) // self.page_size * self.page_size
+-            page_aligned_kv_indices = kv_indices[:page_aligned_len].clone()
+-        else:
+-            page_aligned_len = len(kv_indices)
+-            page_aligned_kv_indices = kv_indices.clone()
+-        page_aligned_token_ids = token_ids[:page_aligned_len]
+-
+-        # Radix Cache takes one ref in memory pool
+-        new_prefix_len = self.insert(page_aligned_token_ids, page_aligned_kv_indices)
+-        self.token_to_kv_pool_allocator.free(
+-            kv_indices[len(req.prefix_indices) : new_prefix_len]
+-        )
++        # tow type req: dep req and normal req, both do prefill + decode
+
+-        # The prefix indices could be updated, reuse it
+-        new_indices, new_last_node = self.match_prefix(page_aligned_token_ids)
+-        self.req_to_token_pool.write(
+-            (req.req_pool_idx, slice(len(req.prefix_indices), len(new_indices))),
+-            new_indices[len(req.prefix_indices) :],
+-        )
++        if req.status == ReqStatus.QUERY:  # for dep req
++            self.cache_depcache_req(req, kv_indices, finished=False)
++            req.already_cache_unfinish = True
++        else:  # fro normal req
+
+-        self.dec_lock_ref(req.last_node)
+-        self.inc_lock_ref(new_last_node)
++            if self.page_size != 1:
++                page_aligned_len = len(kv_indices) // self.page_size * self.page_size
++                page_aligned_kv_indices = kv_indices[:page_aligned_len].clone()
++            else:
++                page_aligned_len = len(kv_indices)
++                page_aligned_kv_indices = kv_indices.clone()
++            page_aligned_token_ids = token_ids[:page_aligned_len]
+
+-        # `req.prefix_indices` will be used in `PrefillAdder::add_chunked_req` later
+-        if self.page_size != 1:
+-            req.prefix_indices = torch.cat(
+-                [new_indices, kv_indices[len(new_indices) :]]
++            # Radix Cache takes one ref in memory pool
++            new_prefix_len = self.insert(
++                page_aligned_token_ids, page_aligned_kv_indices
++            )
++            self.token_to_kv_pool_allocator.free(
++                kv_indices[len(req.prefix_indices) : new_prefix_len]
+             )
+-        else:
+-            req.prefix_indices = new_indices
+-        req.last_node = new_last_node
++
++            # The prefix indices could be updated, reuse it
++            new_indices, new_last_node = self.match_prefix(
++                page_aligned_token_ids, just_look=True
++            )
++            assert len(new_indices) == len(page_aligned_token_ids)
++            self.req_to_token_pool.write(
++                (req.req_pool_idx, slice(len(req.prefix_indices), len(new_indices))),
++                new_indices[len(req.prefix_indices) :],
++            )
++
++            self.dec_lock_ref_nodes(req.last_node)
++            self.inc_lock_ref(new_last_node)
++
++            # `req.prefix_indices` will be used in `PrefillAdder::add_chunked_req` later
++            if self.page_size != 1:
++                req.prefix_indices = torch.cat(
++                    [new_indices, kv_indices[len(new_indices) :]]
++                )
++            else:
++                req.prefix_indices = new_indices
++            req.last_node = new_last_node
+
+     def pretty_print(self):
+         self._print_helper(self.root_node, 0)
+@@ -250,22 +588,250 @@ class RadixCache(BasePrefixCache):
+     def total_size(self):
+         return self._total_size_helper()
+
++    def bilinear_cost(self, alpha, beta):
++
++        alpha_values = sorted(set(a for a, _ in self.profiler_info.keys()))
++        beta_values = sorted(set(b for _, b in self.profiler_info.keys()))
++
++        # Find the closest lower and upper bounds for alpha and beta
++        alpha_l = max([a for a in alpha_values if a <= alpha], default=None)
++        alpha_h = min([a for a in alpha_values if a > alpha], default=None)
++        beta_l = max([b for b in beta_values if b <= beta], default=None)
++        beta_h = min([b for b in beta_values if b > beta], default=None)
++
++        try:
++            # return the nearest neighbor's value, If any missing
++            if None in (alpha_l, alpha_h, beta_l, beta_h):
++                closest = min(
++                    self.profiler_info.keys(),
++                    key=lambda k: (abs(k[0] - alpha), abs(k[1] - beta)),
++                )
++                return self.profiler_info[closest]
++
++            T_alphaL_betaL = self.profiler_info.get((alpha_l, beta_l), 0)
++            T_alphaH_betaL = self.profiler_info.get((alpha_h, beta_l), 0)
++            T_alphaL_betaH = self.profiler_info.get((alpha_l, beta_h), 0)
++            T_alphaH_betaH = self.profiler_info.get((alpha_h, beta_h), 0)
++
++            T_l = T_alphaL_betaL + (alpha - alpha_l) / (alpha_h - alpha_l) * (
++                T_alphaH_betaL - T_alphaL_betaL
++            )
++            T_h = T_alphaL_betaH + (alpha - alpha_l) / (alpha_h - alpha_l) * (
++                T_alphaH_betaH - T_alphaL_betaH
++            )
++
++            T_alpha_beta = T_l + (beta - beta_l) / (beta_h - beta_l) * (T_h - T_l)
++            # print(f"####bilinear_cost {alpha=} {beta=}; {alpha_l=} {alpha_h=} {beta_l=} {beta_h=} {T_alpha_beta=}")
++            return T_alpha_beta
++
++        except Exception as e:
++
++            assert False
++
++    def update_lru_priority(self, node: TreeNode, hist_priority, future_priority):
++        node.lru_priority = (
++            TreeNode.hist_weight * hist_priority
++            + TreeNode.future_weight * future_priority
++        )
++
++    def update_lfu_priority(self, node: TreeNode, hist_priority, future_priority):
++        node.lfu_priority = (
++            TreeNode.hist_weight * hist_priority
++            + TreeNode.future_weight * future_priority
++        )
++
++    def update_gdsf_priority(self, node: TreeNode, future_freq=0):
++        node.gdsf_priority = TreeNode.gdsf_time + node.avg_cost * (
++            node.frequency + future_freq
++        )
++        # node.pgdsf_future_priority = TreeNode.gdsf_time + node.avg_cost * node.frequency
++
++    def update_gdsf_cache_miss(self, node: TreeNode, alpha: int, beta: int):
++        T_alpha_beta = self.bilinear_cost(alpha, beta)
++        node.total_cost += T_alpha_beta / beta
++        node.num_computed += 1
++        node.avg_cost = node.total_cost / node.num_computed
++        node.gdsf_priority = TreeNode.gdsf_time + node.avg_cost * node.frequency
++
++    def get_future_access_last_nodes(self):
++
++        # waiting_reqs = self.scheduler.get_reqs_from_waiting_queue(
++        #     size=self.scheduler.window_size
++        # )
++
++        waiting_reqs = self.scheduler.waiting_queue[: self.scheduler.window_size]
++
++        print(f"#### get {len(waiting_reqs)} future_req ")
++        req_len = len(waiting_reqs)
++
++        last_with_weight = []
++
++        for idx, req in enumerate(waiting_reqs):
++            all_input_ids = self.scheduler.get_system_context_input_ids(req)
++            for input_ids in all_input_ids[1:]:  # jumpy the system prompt
++                # prefix_indices, _ = self.tree_cache.match_prefix(input_ids)
++                # if len(prefix_indices) > 0:
++                _, last_node = self.match_prefix(
++                    key=input_ids,
++                    just_look=True,
++                )
++
++                if last_node != self.root_node:
++                    weight = req_len - idx
++                    last_with_weight.append((last_node, weight))
++
++        return last_with_weight
++
++    def get_parent_nodes(self, node: TreeNode):
++        parent_nodes = []
++        curr_node = node
++        while curr_node != self.root_node:
++            parent_nodes.append(curr_node)
++            curr_node = curr_node.parent
++        return parent_nodes
++
++    def get_all_nodes(self):
++        node_stack = [self.root_node]
++        all_nodes = []
++        all_last_access_time = []
++        all_frequency = []
++        while len(node_stack):
++            curr_node = node_stack.pop()
++            if curr_node != self.root_node:
++                all_nodes.append(curr_node)
++                all_last_access_time.append(curr_node.last_access_time)
++                all_frequency.append(curr_node.frequency)
++            node_stack.extend(curr_node.children.values())
++        return all_nodes, all_last_access_time, all_frequency
++
++    def normalize(self, x, min_value, max_value):
++        return (
++            1 if min_value == max_value else (x - min_value) / (max_value - min_value)
++        )
++
++    # compute future priority for all nodes
++    def compute_future_priority(
++        self, last_nodes_with_weight: List[Tuple[TreeNode, int]]
++    ):
++
++        all_nodes, all_last_access_time, all_frequency = self.get_all_nodes()
++
++        min_access_time = min(all_last_access_time)
++        max_access_time = max(all_last_access_time)
++
++        min_frequency = min(all_frequency)
++        max_frequency = max(all_frequency)
++
++        all_weight = [v[1] for v in last_nodes_with_weight]
++        min_weight = min(all_weight) if len(all_weight) > 0 else None
++        max_weight = max(all_weight) if len(all_weight) > 0 else None
++
++        print(f"last_nodes_with_weight {len(last_nodes_with_weight)=}")
++        print(f"all_nodes {len(all_nodes)=}")
++        print(f"{min_access_time=} {max_access_time=}")
++        print(f"{min_weight=} {max_weight=}")
++        print(f"{min_frequency=} {max_frequency=}")
++        print(f"cache_poilcy {TreeNode.cache_policy}")
++
++        # init future priority for all nodes
++        for node in all_nodes:
++
++            if TreeNode.cache_policy == "pgdsf_future":
++                self.update_gdsf_priority(node, 0)
++
++            elif TreeNode.cache_policy == "lru_future":
++                hist = self.normalize(
++                    node.last_access_time, min_access_time, max_access_time
++                )
++                self.update_lru_priority(node, hist, 0)
++
++            elif TreeNode.cache_policy == "lfu_future":
++                hist = self.normalize(node.frequency, min_frequency, max_frequency)
++                self.update_lfu_priority(node, hist, 0)
++
++        # update future priority for future access nodes
++        future_weight = {}
++        for last_node, weight in last_nodes_with_weight:
++
++            parent_nodes = self.get_parent_nodes(last_node)
++
++            for node in parent_nodes:
++
++                if node not in future_weight:
++                    future_weight[node] = weight
++                elif future_weight[node] >= weight:
++                    continue
++
++                if TreeNode.cache_policy == "pgdsf_future":
++                    self.update_gdsf_priority(node, weight)
++
++                elif TreeNode.cache_policy == "lru_future":
++                    hist = self.normalize(
++                        node.last_access_time, min_access_time, max_access_time
++                    )
++                    future = self.normalize(weight, min_weight, max_weight)
++                    self.update_lru_priority(node, hist, future)
++
++                elif TreeNode.cache_policy == "lfu_future":
++                    hist = self.normalize(node.frequency, min_frequency, max_frequency)
++                    future = self.normalize(weight, min_weight, max_weight)
++                    self.update_lfu_priority(node, hist, future)
++                else:
++                    raise NotImplemented
++
++        print(f"future_access_nodes {len(future_weight)}")
++
+     def evict(self, num_tokens: int):
+         if self.disable:
+             return
+
++        if TreeNode.is_future():
++            assert self.scheduler is not None
++
++            # # clearn pre future priority
++            # if self.pre_future_nodes_wight_weight:
++            #     self.update_pgdsf_future_priority(self.pre_future_nodes_wight_weight, 0)
++            #     print(
++            #         f"###(sgdsf) clean {len(self.pre_future_nodes_wight_weight)} path nodes"
++            #     )
++
++            # set curr future priority
++            get_future_time = -time.time()
++            last_nodes_with_weight = self.get_future_access_last_nodes()
++            get_future_time += time.time()
++            print(f"get_future cost {get_future_time:.3f}")
++
++            # self.update_pgdsf_future_priority(last_nodes_with_weight, weight_alpha=1)
++            # print(f"###(sgdsf) update {len(last_nodes_with_weight)} path nodes")
++            compute_future_time = -time.time()
++            self.compute_future_priority(last_nodes_with_weight)
++            compute_future_time += time.time()
++            print(f"compute future cost {compute_future_time:.3f}")
++
++            # self.pre_future_nodes_wight_weight = last_nodes_with_weight
++
+         leaves = self._collect_leaves()
+         heapq.heapify(leaves)
+
++        # eviced_max_pgdsf_priority = 0
++        # eviced_max_pgdsf_future_priority = 0
++        eviced_max_priority = 0
++
+         num_evicted = 0
+         while num_evicted < num_tokens and len(leaves):
+-            x = heapq.heappop(leaves)
++            x: TreeNode = heapq.heappop(leaves)
+
+             if x == self.root_node:
+                 break
+             if x.lock_ref > 0:
+                 continue
+
++            # print(f"evict {x.id=} freq: {x.frequency} time:{x.last_access_time}")
++            if x.is_gdsf():
++                eviced_max_priority = max(eviced_max_priority, x.gdsf_priority)
++
++            # assert x.lock_ref == 0, f"{x.lock_ref=}"
++
+             self.token_to_kv_pool_allocator.free(x.value)
+             num_evicted += len(x.value)
+             self._delete_leaf(x)
+@@ -273,6 +839,11 @@ class RadixCache(BasePrefixCache):
+             if len(x.parent.children) == 0:
+                 heapq.heappush(leaves, x.parent)
+
++        if TreeNode.is_gdsf():
++            TreeNode.update_gdsf_time(gdsf_time=eviced_max_priority)
++
++        print(f"#### need evict {num_tokens=}, has evict {num_evicted=}")
++
+     def inc_lock_ref(self, node: TreeNode):
+         if self.disable:
+             return 0
+@@ -287,6 +858,23 @@ class RadixCache(BasePrefixCache):
+             node = node.parent
+         return delta
+
++    def inc_lock_ref_nodes(self, nodes: List[TreeNode]):
++        if self.disable:
++            assert False
++            return 0
++
++        if not isinstance(nodes, list):
++            nodes = [nodes]
++
++        # print(f"inc_lock_ref_nodes  {[x.id for x in nodes]}")
++
++        # print(f"###inc_lock_ref_nodes {len(nodes)=}")
++
++        delta = 0
++        for node in nodes:
++            delta += self.inc_lock_ref(node)
++        return delta
++
+     def dec_lock_ref(self, node: TreeNode):
+         if self.disable:
+             return 0
+@@ -301,6 +889,18 @@ class RadixCache(BasePrefixCache):
+             node = node.parent
+         return delta
+
++    def dec_lock_ref_nodes(self, nodes: List[TreeNode]):
++        if self.disable:
++            return 0
++
++        if not isinstance(nodes, list):
++            nodes = [nodes]
++
++        delta = 0
++        for node in nodes:
++            delta += self.dec_lock_ref(node)
++        return delta
++
+     def evictable_size(self):
+         return self.evictable_size_
+
+@@ -320,24 +920,39 @@ class RadixCache(BasePrefixCache):
+         return torch.concat(values)
+
+     ##### Internal Helper Functions #####
+-
+-    def _match_prefix_helper(self, node: TreeNode, key: List):
+-        node.last_access_time = time.time()
++    def _match_prefix_helper(self, node: TreeNode, key: List, **kwargs):
++        # update_future = kwargs.get("update_future", False)
++        # freq = kwargs.get("freq", None)
++        # update_time = kwargs.get("update_time", None)
++        just_look = kwargs.get("just_look", None)
++        if not just_look:
++            node.frequency += 1  # lfu
++            node.last_access_time = time.time()  # lru
++            # print(f"{node.frequency=} {node.id=}")
++            # assert False, f"{node.frequency=}"
+
+         child_key = self.get_child_key_fn(key)
+
+         value = []
+         while len(key) > 0 and child_key in node.children.keys():
+-            child = node.children[child_key]
+-            child.last_access_time = time.time()
++            child: TreeNode = node.children[child_key]
++            if not just_look:
++                child.last_access_time = time.time()  # lru
++                child.frequency += 1  # lfu
++                # print(f"{child.frequency=} {child.id=}")
++
+             prefix_len = self.key_match_fn(child.key, key)
+             if prefix_len < len(child.key):
+                 new_node = self._split_node(child.key, child, prefix_len)
++                if TreeNode.is_gdsf() and not just_look:  # pgdsf
++                    self.update_gdsf_priority(new_node)
+                 value.append(new_node.value)
+                 node = new_node
+                 break
+             else:
+                 value.append(child.value)
++                if TreeNode.is_gdsf() and not just_look:  # pgdsf
++                    self.update_gdsf_priority(child)
+                 node = child
+                 key = key[prefix_len:]
+
+@@ -362,6 +977,7 @@ class RadixCache(BasePrefixCache):
+
+     def _insert_helper(self, node: TreeNode, key: List, value):
+         node.last_access_time = time.time()
++        node.frequency += 1
+         if len(key) == 0:
+             return 0
+
+@@ -390,6 +1006,19 @@ class RadixCache(BasePrefixCache):
+             new_node.value = value
+             node.children[child_key] = new_node
+             self.evictable_size_ += len(value)
++
++            # update node for cache miss node
++            # self.update_cache_miss(new_node, len(key))
++            if new_node.is_gdsf():
++                new_node.gdsf_time = TreeNode.gdsf_time
++                alpha = 0
++                cur_node: TreeNode = new_node.parent
++                while cur_node != self.root_node:
++                    alpha += len(cur_node.key)
++                    cur_node = cur_node.parent
++                beta = len(key)
++                self.update_gdsf_cache_miss(new_node, alpha, beta)
++
+         return total_prefix_length
+
+     def _print_helper(self, node: TreeNode, indent: int):
+@@ -443,11 +1072,96 @@ class RadixCache(BasePrefixCache):
+         return ret_list
+
+
++def bilinear_interpolation(info, alpha, beta):
++    print(f"bilinear_interpolation {alpha=}, {beta=}")
++
++    alpha_values = sorted(set(a for a, _ in info.keys()))
++    beta_values = sorted(set(b for _, b in info.keys()))
++
++    # Find the closest lower and upper bounds for alpha and beta
++    alpha_l = max([a for a in alpha_values if a <= alpha], default=None)
++    alpha_h = min([a for a in alpha_values if a >= alpha], default=None)
++    beta_l = max([b for b in beta_values if b <= beta], default=None)
++    beta_h = min([b for b in beta_values if b >= beta], default=None)
++
++    print(alpha_l, alpha_h, beta_l, beta_h)
++
++    # return the nearest neighbor's value, If any missing
++    if None in (alpha_l, alpha_h, beta_l, beta_h):
++        closest = min(info.keys(), key=lambda k: (abs(k[0] - alpha), abs(k[1] - beta)))
++        return info[closest]
++
++    T_alphaL_betaL = info.get((alpha_l, beta_l), 0)
++    T_alphaH_betaL = info.get((alpha_h, beta_l), 0)
++    T_alphaL_betaH = info.get((alpha_l, beta_h), 0)
++    T_alphaH_betaH = info.get((alpha_h, beta_h), 0)
++
++    T_l = T_alphaL_betaL + (alpha - alpha_l) / (alpha_h - alpha_l) * (
++        T_alphaH_betaL - T_alphaL_betaL
++    )
++    T_h = T_alphaL_betaH + (alpha - alpha_l) / (alpha_h - alpha_l) * (
++        T_alphaH_betaH - T_alphaL_betaH
++    )
++
++    T_alpha_beta = T_l + (beta - beta_l) / (beta_h - beta_l) * (T_h - T_l)
++
++    return T_alpha_beta
++
++
++def test_bilinear():
++
++    # 示例数据
++    info = {(100, 300): 2, (150, 300): 3, (100, 400): 4, (150, 400): 5}
++
++    # 预测某个 alpha, beta 的计算时间
++    alpha_pred = 120
++    beta_pred = 350
++    predicted_time = bilinear_interpolation(info, alpha_pred, beta_pred)
++
++    print(f"预测时间: {predicted_time:.4f} 秒")
++
++
+ if __name__ == "__main__":
++
++    test_bilinear()
++    exit(0)
++
+     tree = RadixCache(None, None, page_size=1, disable=False)
+
++    def get_all_nodes():
++
++        node_stack = [tree.root_node]
++        all_node = []
++        while len(node_stack):
++            curr_node = node_stack.pop()
++            print(curr_node.value)
++            all_node.append(curr_node)
++
++            print(type(curr_node.children.values()))
++            node_stack.extend(curr_node.children.values())
++
++        return all_node
++
+     tree.insert("Hello")
+-    tree.insert("Hello")
++
++    all_nodes = get_all_nodes()
++    print(f"{len(all_nodes)=} {[x.cache_policy for x in all_nodes]}")
++    heapq.heapify(all_nodes)
++
++    tree.insert("Hello_L.A.!")
++
++    while len(all_nodes):
++        x = heapq.heappop(all_nodes)
++        print(x.last_access_time)
++
++    TreeNode.set_cache_policy("LFU")
++    all_nodes = get_all_nodes()
++    print(f"{len(all_nodes)=} {[x.cache_policy for x in all_nodes]}")
++    heapq.heapify(all_nodes)
++
++    all_nodes = get_all_nodes()
++    print(f"{len(all_nodes)=} {[x.cache_policy for x in all_nodes]}")
++
+     tree.insert("Hello_L.A.!")
+     # tree.insert("Hello_world! Happy")
+     # tree.insert("I love you!")
+diff --git python/sglang/srt/model_executor/forward_batch_info.py python/sglang/srt/model_executor/forward_batch_info.py
+index 11d90882..04f34570 100644
+--- python/sglang/srt/model_executor/forward_batch_info.py
++++ python/sglang/srt/model_executor/forward_batch_info.py
+@@ -222,6 +222,13 @@ class ForwardBatch:
+     # For Qwen2-VL
+     mrope_positions: torch.Tensor = None
+
++    # For custom attention mask computation
++    # kv_offset: Optional[List[List[Tuple[int]]]] = None
++    kv_attention_mask: Optional[List[torch.Tensor]] = None
++
++    # def is_need_rerotary_emb(self):
++    #     return self.kv_offset is not None and len(self.kv_offset) > 0
++
+     @classmethod
+     def init_new(
+         cls,
+@@ -260,6 +267,9 @@ class ForwardBatch:
+             spec_info=batch.spec_info,
+             capture_hidden_mode=batch.capture_hidden_mode,
+             input_embeds=batch.input_embeds,
++            # for custom attention mask computation
++            # kv_offset=batch.kv_offset,
++            kv_attention_mask=batch.kv_attention_mask,
+             extend_input_logprob_token_ids_gpu=extend_input_logprob_token_ids_gpu,
+         )
+
+diff --git python/sglang/srt/model_executor/model_runner.py python/sglang/srt/model_executor/model_runner.py
+index 1b447b2b..17678297 100644
+--- python/sglang/srt/model_executor/model_runner.py
++++ python/sglang/srt/model_executor/model_runner.py
+@@ -102,6 +102,7 @@ class ModelRunner:
+         is_draft_worker: bool = False,
+         req_to_token_pool: Optional[ReqToTokenPool] = None,
+         token_to_kv_pool_allocator: Optional[TokenToKVPoolAllocator] = None,
++        kv_mem_size: float = -1,
+     ):
+         # Parse args
+         self.model_config = model_config
+@@ -123,6 +124,8 @@ class ModelRunner:
+         self.req_to_token_pool = req_to_token_pool
+         self.token_to_kv_pool_allocator = token_to_kv_pool_allocator
+
++        self.kv_mem_size = kv_mem_size
++
+         # Model-specific adjustment
+         self.model_specific_adjustment()
+
+@@ -630,10 +633,28 @@ class ModelRunner:
+                 * 2
+                 * torch._utils._element_size(self.kv_cache_dtype)
+             )
+-        rest_memory = available_gpu_memory - total_gpu_memory * (
+-            1 - self.mem_fraction_static
+-        )
++
++        if self.kv_mem_size > 0:
++            rest_memory = available_gpu_memory - total_gpu_memory * (
++                1 - self.mem_fraction_static
++            )
++            assert (
++                self.kv_mem_size <= rest_memory
++            ), "Not enough memory, kv_mem_size too large!"
++            rest_memory = self.kv_mem_size
++        else:
++            rest_memory = available_gpu_memory - total_gpu_memory * (
++                1 - self.mem_fraction_static
++            )
+         max_num_token = int(rest_memory * (1 << 30) // cell_size)
++        self.rest_memory = rest_memory
++
++        print(f"{self.mem_fraction_static=}")
++        print(f"{available_gpu_memory=}")
++        print(f"{total_gpu_memory=}")
++        print(f"{rest_memory=}")
++        print(f"{max_num_token=}")
++        print(f"{cell_size=}")
+         return max_num_token
+
+     def init_memory_pool(
+diff --git python/sglang/srt/openai_api/adapter.py python/sglang/srt/openai_api/adapter.py
+index e6a7d998..1ee61447 100644
+--- python/sglang/srt/openai_api/adapter.py
++++ python/sglang/srt/openai_api/adapter.py
+@@ -1227,6 +1227,9 @@ async def v1_chat_completions(tokenizer_manager, raw_request: Request):
+     all_requests = [ChatCompletionRequest(**request_json)]
+     adapted_request, request = v1_chat_generate_request(all_requests, tokenizer_manager)
+
++    # Fix(sanzo): assume all_requests always equal to 1
++    adapted_request.depcache_info = all_requests[0].depcache_info
++
+     if adapted_request.stream:
+         parser_dict = {}
+         reasoning_parser_dict = {}
+diff --git python/sglang/srt/openai_api/protocol.py python/sglang/srt/openai_api/protocol.py
+index 0b614832..c5523993 100644
+--- python/sglang/srt/openai_api/protocol.py
++++ python/sglang/srt/openai_api/protocol.py
+@@ -298,6 +298,13 @@ class ToolChoice(BaseModel):
+     type: Literal["function"] = Field(default="function", examples=["function"])
+
+
++class DepCacheInfo(BaseModel):
++    system: str
++    context: Union[str, List[List[str]]]
++    query: str
++    id: int
++
++
+ class ChatCompletionRequest(BaseModel):
+     # Ordered by official OpenAI API documentation
+     # https://platform.openai.com/docs/api-reference/chat/create
+@@ -339,6 +346,8 @@ class ChatCompletionRequest(BaseModel):
+     separate_reasoning: bool = True
+     stream_reasoning: bool = True
+
++    depcache_info: DepCacheInfo = None
++
+
+ class FunctionResponse(BaseModel):
+     """Function response."""
+diff --git python/sglang/srt/server_args.py python/sglang/srt/server_args.py
+index dc927f09..8374bee0 100644
+--- python/sglang/srt/server_args.py
++++ python/sglang/srt/server_args.py
+@@ -67,9 +67,14 @@ class ServerArgs:
+     max_total_tokens: Optional[int] = None
+     chunked_prefill_size: Optional[int] = None
+     max_prefill_tokens: int = 16384
++    cache_policy: str = "lru"
++    hist_weight: float = 0.5
++    future_weight: float = 0.5
++    window_size: int = 5
+     schedule_policy: str = "fcfs"
+     schedule_conservativeness: float = 1.0
+     cpu_offload_gb: int = 0
++    kv_mem_size: Optional[float] = -1
+     page_size: int = 1
+
+     # Other runtime options
+@@ -174,6 +179,11 @@ class ServerArgs:
+     flashinfer_mla_disable_ragged: bool = False
+     warmups: Optional[str] = None
+
++    disable_dummy_request: bool = False
++    enable_cpu_compute: bool = False
++    time_per_token: float = 0
++    jump_forward: bool = False
++
+     # Debug tensor dumps
+     debug_tensor_dump_output_folder: Optional[str] = None
+     debug_tensor_dump_input_file: Optional[str] = None
+@@ -465,6 +475,12 @@ class ServerArgs:
+             default=ServerArgs.mem_fraction_static,
+             help="The fraction of the memory used for static allocation (model weights and KV cache memory pool). Use a smaller value if you see out-of-memory errors.",
+         )
++        parser.add_argument(
++            "--kv-mem-size",
++            type=float,
++            default=ServerArgs.kv_mem_size,
++            help="how many gpu memmory used to store kv cache.",
++        )
+         parser.add_argument(
+             "--max-running-requests",
+             type=int,
+@@ -497,6 +513,31 @@ class ServerArgs:
+             choices=["lpm", "random", "fcfs", "dfs-weight"],
+             help="The scheduling policy of the requests.",
+         )
++        parser.add_argument(
++            "--cache-policy",
++            type=str,
++            default=ServerArgs.cache_policy,
++            choices=["lru", "lfu", "pgdsf", "sgdsf"],
++            help="The cache policy of the evict().",
++        )
++        parser.add_argument(
++            "--hist-weight",
++            type=float,
++            default=ServerArgs.hist_weight,
++            help="hist weight for future cache algo.",
++        )
++        parser.add_argument(
++            "--future-weight",
++            type=float,
++            default=ServerArgs.future_weight,
++            help="future weight for future cache algo..",
++        )
++        parser.add_argument(
++            "--window-size",
++            type=str,
++            default=ServerArgs.window_size,
++            help="The window size look ahead in waiting queue.",
++        )
+         parser.add_argument(
+             "--schedule-conservativeness",
+             type=float,
+@@ -984,6 +1025,26 @@ class ServerArgs:
+             action="store_true",
+             help="Enable hierarchical cache",
+         )
++        parser.add_argument(
++            "--disable-dummy-request",
++            action="store_true",
++            help="Enable hierarchical cache",
++        )
++        parser.add_argument(
++            "--enable-cpu-compute",
++            action="store_true",
++            help="Enable kv cache precomputation on CPU side",
++        )
++        parser.add_argument(
++            "--time-per-token",
++            action="store_true",
++            help="Enable kv cache precomputation on CPU side",
++        )
++        parser.add_argument(
++            "--jump-forward",
++            action="store_true",
++            help="Enable hierarchical cache",
++        )
+
+         # Server warmups
+         parser.add_argument(
+diff --git sgl-kernel/3rdparty/cutlass sgl-kernel/3rdparty/cutlass
+index 06e560d9..3c28697b 160000
+--- sgl-kernel/3rdparty/cutlass
++++ sgl-kernel/3rdparty/cutlass
+@@ -1 +1 @@
+-Subproject commit 06e560d98a5fe8acb975db2c4c26817b6c90acb1
++Subproject commit 3c28697b9f41fee4517b1758ffe83a85ac3ce2b4
