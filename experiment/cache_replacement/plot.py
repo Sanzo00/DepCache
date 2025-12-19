@@ -1,75 +1,102 @@
 import json
+import os
 
 import matplotlib.pylab as pylab
 import matplotlib.pyplot as plt
 import numpy as np
 
-from utils import create_dir, file_exist
 
-
-def parse_result(path):
-    assert file_exist(path), path
-    result_data = []
-    with open(path, "r") as f:
-        for line in f:
-            result_data.append(json.loads(line.strip()))
-    throughput = [item["metrics"]["throughput"] for item in result_data]
-    avg_ttft = [item["metrics"]["ttft_mean"] for item in result_data]
-    mid_ttft = [item["metrics"]["ttft_median"] for item in result_data]
-    cache_hit_rate = [item["metrics"]["cache_hit_rate"] for item in result_data]
-    req_rate = [item["config"]["request_rate"] for item in result_data]
-    return throughput, avg_ttft, mid_ttft, cache_hit_rate, req_rate
-
-
-def plot_line(
+def plot(
     plot_params,
     my_params,
-    X,
     Y,
     labels,
     xlabel,
     ylabel,
     xticks,
     yticks,
-    xlim,
-    ylim,
-    figpath,
+    ylims,
+    xlims=None,
+    figpath=None,
+    xrotation=20,
+    one=True,
+    titles=[],
 ):
+    # print(plt.rcParams.keys())
     pylab.rcParams.update(plot_params)  # 更新自己的设置
     plt.rcParams["pdf.fonttype"] = 42
 
-    mark_size = my_params["mark_size"]
+    width = my_params["bar_width"]
+    colors = my_params["colors"]
+    hatchs = my_params["hatchs"]
 
-    # fmt: off
-    markers = [
-        'o', 'v', 'v', 'p', '*', 'd', 'X', 'D', 'o', 's', 'v', 'p', '*', 'd',
-        'X', 'D'
-    ]
-    # marker_every = [10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]
-    colors = [
-        'C0', 'C1', 'C2', 'C3', 'C4', 'C5',
-    ]
-    # fmt: on
+    # fig, ax = plt.subplots()
 
-    ax1 = plt.subplot(111)
-    plt.grid(axis="y", alpha=0.5)
+    h_legs, e_legs = [], []
 
-    for i, (x, y, label) in enumerate(zip(X, Y, labels)):
-        ax1.plot(
-            x, y, label=label, color=colors[i], marker=markers[i], markersize=mark_size
-        )
+    def one_ax(ax, Y, xlabel, ylabel, xticks, yticks, ylims, xlims, text=False):
+        n = len(Y[0])
+        m = len(labels)
+        ind = np.arange(n)
+        offset = np.arange(m) - (m - 1) / 2 + 0
+        ax.set_xticks(np.arange(n), xticks, rotation=xrotation)
+        ax.set_yticks(yticks, yticks, rotation=0)
+        ax.set_xlabel(xlabel, labelpad=2)
+        ax.set_ylabel(ylabel, labelpad=2, fontsize=10.5)
+        ax.set_ylim(*ylims)
+        if xlims:
+            print(xlims)
+            ax.set_xlim(*xlims)
 
-    ax1.set_yticks(yticks)
-    ax1.set_xticks(xticks)
-    ax1.set_ylim(ylim)
-    ax1.set_xlim(xlim)
+        for i, y in enumerate(Y):
 
-    ax1.set_xlabel(xlabel)
-    ax1.set_ylabel(ylabel)
+            leg1 = plt.bar(
+                ind + (offset[i] * width),
+                y,
+                width,
+                color=colors[i],
+                hatch=hatchs[i],
+                label=labels[i],
+                edgecolor="white",
+            )
+            leg2 = plt.bar(
+                ind + (offset[i] * width),
+                y,
+                width,
+                color="none",
+                lw=my_params["bar_line"],
+                edgecolor="black",
+            )
+            h_legs.append(leg1)
+            e_legs.append(leg2)
 
+    h_legs = h_legs[: len(labels)]
+    e_legs = e_legs[: len(labels)]
+
+    if one:
+        ax = plt.subplot(111)
+        one_ax(ax, Y, xlabel, ylabel, xticks, yticks, ylims, xlims)
+    else:
+
+        text_offset = [0, -0.07, 0.16]
+        text_yoffset = [-35, -46, -46]
+
+        for i, y in enumerate(Y):
+            ax = plt.subplot(1, len(Y), i + 1)
+            one_ax(ax, y, xlabel, ylabel, xticks, yticks[i], ylims[i], xlims, text=True)
+
+            ax.text(
+                text_offset[i],
+                text_yoffset[i],
+                titles[i],
+                fontsize=params["axes.labelsize"] + 2,
+                fontweight="bold",
+            )
+
+    legs = [(x, y) for x, y in zip(h_legs, e_legs)]
     plt.legend(
-        # legs,
-        # labels,
+        legs,
+        labels,
         ncol=my_params["ncol"],
         bbox_to_anchor=my_params["anchor"],
         columnspacing=my_params["columnspacing"],
@@ -79,194 +106,189 @@ def plot_line(
         handlelength=my_params["handlelength"],
     )
 
-    plt.savefig(
-        figpath, dpi=1000, bbox_inches="tight", pad_inches=0, format="pdf"
-    )  # bbox_inches='tight'会裁掉多余的白边
+    # plt.xlabel(xlabel, labelpad=2)
+    # plt.ylabel(ylabel, labelpad=2)
+
+    # axes = plt.gca()
+    if not one:
+        plt.subplots_adjust(wspace=0.25, hspace=0)  # 调整子图间距
+
+    ax.spines[["right", "top"]].set_visible(True)
+    ax.tick_params(bottom=True, left=True)  # x,y轴的刻度线
+
+    ax.spines["bottom"].set_linewidth(params["lines.linewidth"])
+    ax.spines["left"].set_linewidth(params["lines.linewidth"])
+    ax.spines["right"].set_linewidth(params["lines.linewidth"])
+    ax.spines["top"].set_linewidth(params["lines.linewidth"])
+    # ax.grid(visible=True,axis="y")
+
+    figpath = "plot.pdf" if not figpath else figpath
+    plt.savefig(figpath, dpi=1000, bbox_inches="tight", pad_inches=0.02, format="pdf")
     print(figpath, "is plot.")
     plt.close()
 
 
-def longest_increasing_subsequence(X, Y):
-    n = len(X)
-    dp = [1] * n
-    predecessor = [-1] * n
+if __name__ == "__main__":
 
-    for i in range(1, n):
-        for j in range(i):
-            if X[i] > X[j] and Y[i] > Y[j]:
-                if dp[i] < dp[j] + 1:
-                    dp[i] = dp[j] + 1
-                    predecessor[i] = j
+    labels = ["LRU", "LRU_L", "LFU", "LFU_L", "PGDSF", "PGDSF_L"]
+    ylabel = "Cache Hit Rate (%)"
+    xlabel = "GPU Memory Size (GB)"
 
-    max_length = max(dp)
-    index = dp.index(max_length)
+    req_dist_list = ["uniform", "temporal", "zipf"]
+    titles = [
+        "(a) Uniform Distribution.",
+        "(b) Temporal Distribution.",
+        "(c) Zipf Distribution.",
+    ]
+    directory = "./result"
 
-    subsequence = []
-    while index != -1:
-        subsequence.append(X[index])
-        index = predecessor[index]
+    all_ylim = [(0, 60), (0, 80), (0, 80)]
+    all_yticks = [
+        np.linspace(*(0, 100), num=5, dtype=int),
+        np.linspace(*(0, 100), num=5, dtype=int),
+        np.linspace(*(0, 100), num=5, dtype=int),
+    ]
 
-    subsequence.reverse()
-    return subsequence
+    Y = [
+        # parse_result ./result uniform
+        [
+            [0.1248, 0.2061, 0.322],  # LPM
+            [0.1374, 0.219, 0.3313],  # LSP
+            [0.16734, 0.36198, 0.48762],  # LACR
+            [0.2121, 0.4036, 0.5274],  # LACR w/ LPM
+            [0.2269, 0.4134, 0.5266],  # LACR w/ LSP
+        ],
+        # parse_result ./result temporal
+        [
+            [0.4932, 0.6362, 0.6785],  # LPM
+            [0.5045, 0.6513, 0.6905],  # LSP
+            [0.49928, 0.69186, 0.71817],  # LACR
+            [0.5777, 0.7002, 0.7298],  # LACR w/ LPM
+            [0.6131, 0.7133, 0.7393],  # LACR w/ LSP
+        ],
+        # parse_result ./result zipf
+        [
+            [0.4502, 0.5616, 0.6447],  # LPM
+            [0.463, 0.5747, 0.6422],  # LSP
+            [0.4813, 0.63224, 0.6908],  # LACR
+            [0.5282, 0.6561, 0.7263],  # LACR w/ LPM
+            [0.5303, 0.6689, 0.7303],  # LACR w/ LSP
+        ],
+    ]
 
+    Y = [
+        # parse_result ./result uniform
+        [
+            [6.798, 15.86, 28.938],  # LRU
+            [13.578, 24.852, 38.98],  # LFU
+            [11.878, 18.883, 35.098],  # PGDSF
+            [12.48, 20.61, 32.2],  # LPM
+            [13.74, 21.9, 33.13],  # LSP
+            [16.734, 36.198, 48.762],  # LACR (LFU_F)
+            [21.21, 40.36, 52.74],  # LACR w/ LPM
+            [22.69, 41.34, 52.66],  # LACR w/ LSP
+        ],
+        # parse_result ./result temporal
+        [
+            [44.886, 64.072, 68.404],  # LRU
+            [42.597, 56.94, 66.47],  # LFU
+            [45.636, 57.805, 66.639],  # PGDSF
+            [49.32, 63.62, 67.85],  # LPM
+            [50.45, 65.13, 69.05],  # LSP
+            [49.928, 69.186, 71.817],  # LACR (LFU_F)
+            [57.77, 70.02, 72.98],  # LACR w/ LPM
+            [61.31, 71.33, 73.93],  # LACR w/ LSP
+        ],
+        # parse_result ./result zipf
+        [
+            [36.889, 52.848, 63.641],  # LRU
+            [44.628, 58.154, 66.398],  # LFU
+            [45.397, 59.881, 66.872],  # PGDSF
+            [45.02, 56.16, 64.47],  # LPM
+            [46.3, 57.47, 64.22],  # LSP
+            [48.13, 63.224, 69.08],  # LACR (LFU_F)
+            [52.82, 65.61, 72.63],  # LACR w/ LPM
+            [53.03, 66.89, 73.03],  # LACR w/ LSP
+        ],
+    ]
 
-# fmt: off
-req_rates = {
-    "rgb_llama3_depattn": [0.3,  0.9,  1.5, 2.1, 2.7, 3.6,  4.5, 7.5, 14.1,  19.2],
-    "rgb_llama3_selfattn": [0.3, 0.9, 1.2, 1.8, 2.1, 2.4, 2.7, 3.3, 4.5, 5.4, 8.1, 8.4, 10.5, 11.1,  19.5],
+    params = {
+        "axes.labelsize": 11,
+        "xtick.labelsize": "11",
+        "ytick.labelsize": "11",
+        "lines.linewidth": 1,
+        "legend.fontsize": "11",
+        # "figure.figsize": "4, 2.5",
+        "legend.loc": "upper center",  # []"upper right", "upper left"]
+        "legend.frameon": False,
+        "font.family": "Arial",
+        "font.serif": "Arial",
+        # "figure.figsize": "14, 1.8",
+        "figure.figsize": "14, 1.3",
+    }
 
-    "rgb_mistral_depattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.1, 2.4, 4.8, 9.6, 19.8],
-    "rgb_mistral_selfattn": [0.3, 0.6, 0.9, 1.2, 1.8, 2.4, 5.1, 9.6, 18.9],
+    labels = [
+        "LRU",
+        "LFU",
+        "PGDSF",
+        "LPM",
+        "LSP",
+        "LACR (ours)",
+        "LACR w/ LPM",
+        "LACR w/ LSP",
+    ]
 
-    'multihop_llama3_selfattn': [0.3, 1.5, 2.4, 3.3, 4.2, 5.7, 6.0, 6.6, 9.6],
-    'multihop_llama3_depattn': [0.3,  1.8, 3.3,  5.4, 7.2, 9.9,  16.2],
+    xticks = [4, 8, 16]
 
-    'multihop_mistral_selfattn': [0.3, 1.5, 2.7, 3.0, 3.9,  6.3,  8.4,  18.9],
-    'multihop_mistral_depattn': [0.3, 1.8,  3.3,  5.7,  7.2,  12.6, 18.3],
-}
+    my_params = {
+        "ncol": 8,  # 图例列数
+        # "anchor": (-0.8, 1.37),  # 图例位置
+        "anchor": (-0.75, 1.35),  # 图例位置
+        "columnspacing": 3.5,  # 横向图例间距
+        "labelspacing": 1.5,  # 纵向图例间距
+        "handletextpad": 0.5,  # 文字距离
+        "handleheight": 0.8,  # 图例高度
+        "handlelength": 1.5,  # 图例宽度
+        "bar_width": 0.105,
+        "bar_line": 1,
+        "colors": [
+            "C0",
+            "C1",
+            "C2",
+            # "C3",
+            "C4",
+            "C5",
+            "C3",
+            "C6",
+            "C7",
+            "C8",
+        ],
+        "hatchs": [
+            "xx",
+            "..",
+            "**",
+            # "++",
+            "oo",
+            "||",
+            "++",
+            "//",
+            "--",
+        ],
+    }
 
-plot_config = {
-    "rgb_llama3_xlim": (0, 3.5),
-    "rgb_llama3_xtick": np.linspace(0, 3.5, 6),
-    "rgb_llama3_ylim": (0, 8),
-    "rgb_llama3_ytick": np.linspace(0, 8, 5),
-
-    "rgb_mistral_xlim": (0, 3),
-    "rgb_mistral_ylim": (0, 10),
-    "rgb_mistral_xtick": np.linspace(0, 3, 4),
-    "rgb_mistral_ytick": np.linspace(0, 10, 5),
-
-    "multihop_llama3_xlim": (0, 9),
-    "multihop_llama3_ylim": (0, 8),
-    "multihop_llama3_xtick": np.linspace(0, 9, 4),
-    "multihop_llama3_ytick": np.linspace(0, 8, 5),
-
-    "multihop_mistral_xlim": (0, 9),
-    "multihop_mistral_ylim": (0, 8),
-    "multihop_mistral_xtick": np.linspace(0, 9, 4),
-    "multihop_mistral_ytick": np.linspace(0, 8, 5),
-}
-# fmt: on
-
-
-params = {
-    "axes.labelsize": "11",
-    "xtick.labelsize": "11",
-    "ytick.labelsize": "11",
-    "lines.linewidth": 1.5,
-    "legend.fontsize": "11",
-    "figure.figsize": "4, 2",
-    "legend.loc": "upper center",  # []"upper right", "upper left"]
-    "legend.frameon": False,
-    "font.family": "Arial",
-    "font.serif": "Arial",
-}
-
-my_params = {
-    "ncol": 3,  # 图例列数
-    "anchor": (0.48, 1.3),  # 图例位置
-    "columnspacing": 2.5,  # 横向图例间距
-    "labelspacing": 1.5,  # 纵向图例间距
-    "handletextpad": 0.5,  # 文字距离
-    "handleheight": 1,  # 图例高度
-    "handlelength": 1.5,  # 图例宽度
-    "mark_size": 4,
-    "bar_width": 0.2,
-    "bar_line": 1.0,
-    "colors": [
-        "C2",
-        "C1",
-        "C0",
-    ],
-    "hatchs": ["xx", "..", "**", "++"],
-}
-
-
-create_dir("./pdf")
-
-
-# for dataset in ["rgb_llama3", "multihop_llama3"]:
-for dataset in ["rgb_llama3", "rgb_mistral", "multihop_llama3", "multihop_mistral"]:
-    # for dist in ["poisson", "uniform"]:
-    for dist in ["uniform"]:
-
-        X_throuthput = []
-        Y_ttft = []
-        for attn in ["selfattn", "depattn"]:
-            result_file = f"./result/{dataset}_{dist}_{attn}.log"
-            throughput, avg_ttft, mid_ttft, cache_hit_rate, req_rate = parse_result(
-                result_file
-            )
-
-            throughput_ttft = {}
-
-            for p, x, y in zip(req_rate, throughput, avg_ttft):
-                p = round(p, 1)
-                # print(p, x, y)
-                if p not in throughput_ttft:
-                    throughput_ttft[p] = []
-                throughput_ttft[p].append((x, y))
-
-            num_item = len(req_rate) // len(throughput_ttft)
-
-            for k, v in throughput_ttft.items():
-                data = np.average(np.array(v), axis=0)
-                throughput_ttft[k] = list(data)
-
-            # for k,v in throughput_ttft.items():
-            #     print(f"req_rate: {k} avg_throughput {v[0]} avg_ttft {v[1]}")
-
-            target_rate = req_rates[f"{dataset}_{attn}"]
-
-            #############################################
-            #  first prcess step1, then update the `req_rates` and run step2
-
-            ############# step1. select by long inc seq
-            throughput = [v[0] for v in throughput_ttft.values()]
-            avg_ttft = [v[1] for v in throughput_ttft.values()]
-            throughput = longest_increasing_subsequence(throughput, avg_ttft)
-            avg_ttft = [v[1] for v in throughput_ttft.values() if v[0] in throughput]
-            assert len(throughput) == len(avg_ttft)
-            # select_rate = [k for k,v in throughput_ttft.items() if v[0] in throughput]
-            # print(select_rate)
-
-            throughput_rate = {v[0]: k for k, v in throughput_ttft.items()}
-            select_rate = [throughput_rate[k] for k in throughput]
-            print(f"'{dataset}_{attn}': {select_rate},\n")
-            #################
-
-            throughput = []
-            avg_ttft = []
-
-            ################## step2 select by rate
-            for rate, v in throughput_ttft.items():
-                if rate not in target_rate:
-                    continue
-                throughput.append(v[0])
-                avg_ttft.append(v[1])
-            #################
-            #############################################
-
-            sorted_data = sorted(zip(throughput, avg_ttft))
-            sorted_throughput, sorted_avg_ttft = zip(*sorted_data)
-
-            # print(f"{len(sorted_throughput)=} {len(sorted_avg_ttft)=}")
-            # print(f"{sorted_throughput=}")
-
-            X_throuthput.append(sorted_throughput)
-            Y_ttft.append(sorted_avg_ttft)
-
-        plot_line(
-            X=X_throuthput,
-            Y=Y_ttft,
-            labels=["SGLang", "DepCache (our)"],
-            xlabel="Request Rate (req/s)",
-            ylabel="TTFT (s)",
-            ylim=plot_config[f"{dataset}_ylim"],
-            xlim=plot_config[f"{dataset}_xlim"],
-            xticks=plot_config[f"{dataset}_xtick"],
-            yticks=plot_config[f"{dataset}_ytick"],
-            figpath=f"./pdf/{dataset}_{dist}.pdf",
-            plot_params=params,
-            my_params=my_params,
-        )
+    plot(
+        params,
+        my_params,
+        # filter_Y,
+        Y,
+        labels,
+        xlabel,
+        ylabel,
+        xticks,
+        all_yticks,
+        all_ylim,
+        figpath=f"./pdf/cache_scheduler.pdf",
+        xrotation=0,
+        one=False,
+        titles=titles,
+    )
