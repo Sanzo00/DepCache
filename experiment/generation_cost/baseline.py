@@ -2,27 +2,24 @@
 import argparse
 import logging
 import random  # noqa
+import sys
 
 import torch
+from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
     GenerationConfig,
     PreTrainedTokenizer,
 )
-
-# from transformers.cache_utils import DynamicCache
-# from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
 )
 
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
+from utils import checkanswer, get_accuracy
 from utils.base import print_text
 
-# from sklearn.model_selection import train_test_split
+sys.path.append(".")
 
 
 def load_llm(model_name, flag):
@@ -76,28 +73,10 @@ def llm_generate(prompt, model: LlamaForCausalLM, tokenizer: PreTrainedTokenizer
     return tokenizer.decode(token_ids=outputs[0][input_length:].tolist()), input_length
 
 
-import sys
-
-from utils import checkanswer, get_accuracy
-
-sys.path.append(".")
-
 # from utils.prompt import llama_preamble, llama_query, mistral_preamble, mistral_query
 
 
 def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
-
-    # TODO 数据集中已经有prompt，无需拼接
-    # if "llama" in model_name.lower():
-    #     preamble = llama_preamble
-    #     query = llama_query
-    # elif "mistral" in model_name.lower():
-    #     preamble = mistral_preamble
-    #     query = mistral_query
-    # else:
-    #     raise NotImplementedError
-
-    from tqdm import tqdm
 
     all_labels = []
     data = []
@@ -106,17 +85,6 @@ def graphrag(graphrag_data, model_name, log_file, model=None, tokenizer=None):
         # context = item['context']
         answer = item["answer"]
         prompt = item["prompt"]
-        # # TODO(sanzo): remove this if
-        # if 'context_str' not in item:
-        #     context_str = ''.join(
-        #     [''.join(kg_seqs) for kg_seqs in context])
-        # else:
-        #     context_str = item['context_str']
-
-        # knowledge_sequences_str = context_str
-
-        # query_ = query.format(question=question)
-        # prompt = preamble + knowledge_sequences_str + query_
 
         import time
 

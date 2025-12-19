@@ -319,8 +319,6 @@ def build_block_past_key_values(
         )
         attention_mask = generate_attention_mask(attention_mask=attention_mask_inv)
 
-        # print(attention_mask.device)
-        # print(block_input_ids.device)
         output: CausalLMOutputWithPast = model(
             input_ids=block_input_ids,
             attention_mask=attention_mask,
@@ -333,14 +331,6 @@ def build_block_past_key_values(
         # print(type(past_key_values))
         if isinstance(past_key_values, Tuple):
             past_key_values = DynamicCache.from_legacy_cache(past_key_values)
-
-        # print(type(past_key_values))
-        # print(type(output))
-        # print(type(output.past_key_values))
-        # print(len(output.past_key_values))
-        # print(len(output.past_key_values[0]))
-        # print(type(output.past_key_values[0]))
-        # print(type(output.past_key_values[1]))
 
         pkv = apply_pkv_rerotary_position_embeddings(pkv=past_key_values, emb=emb)
         caches.append(pkv)
@@ -413,9 +403,6 @@ def parse_args() -> Args:
         args.log_file = (
             f"./log/50q/{model_name}_{dataset_name}_kv-cache_{get_date_now()}.json"
         )
-        # args.log_file = f'{args.model_name}_{args.input_file}_{get_date_now()}'
-        # args.log_file = './log/test_' + args.log_file.replace(
-        #     './', '').replace('/', '_').replace('.json', '') + '.json'
         print(args.log_file)
 
     flag = args.model_name.split("/")[-1]
