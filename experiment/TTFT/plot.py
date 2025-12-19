@@ -150,32 +150,6 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    # Y = [
-    #     [  # llama3-8B
-    #         # (rgb, multiho, dragonball)
-    #         [0.567308, 0.308314, 0.49159],  # vllm
-    #         [0.53241, 0.2933805, 0.49981],  # sglang
-    #         [0.347715, 0.11811, 0.1571],  # depcache
-    #     ],
-    #     [  # mistral-7B
-    #         # (rgb, multiho, dragonball)
-    #         [0.724258, 0.35053, 0.568889],  # vllm,
-    #         [0.68838, 0.34204, 0.5926],  # sglang,
-    #         [0.424165, 0.1188387, 0.1643],  # depcache,
-    #     ],
-    #     [  # qwen2.5-14B
-    #         # (rgb, multiho, dragonball)
-    #         [0.879403428, 0.46379452, 0.736482507],  # vllm,
-    #         [0.9102133, 0.457513199, 0.769689568],  # sglang,
-    #         [0.52276706, 0.175601701, 0.226957647],  # depcache,
-    #     ],
-    #     [  # Qwen2.5-32B
-    #         # (rgb, multiho, dragonball)
-    #         [1.633447533, 0.857235236, 1.368631068],  # vllm,
-    #         [1.623145036, 0.818022215, 1.363479432],  # sglang,
-    #         [0.877730821, 0.263533769, 0.341196163],  # depcache,
-    #     ],
-    # ]
     Y = [
         [  # llama3-8B
             # (rgb, multiho, dragonball)
@@ -205,9 +179,6 @@ if __name__ == "__main__":
 
     labels = ["vLLM", "SGLang", "DepCache (ours)"]
     xticks = ["RGB", "MultiHop", "DragonBall"]
-    #   xlabels = ['(a)', '(b)']
-    # xlabel = ["(a) Input sequence length increase", "(b) Inference overhead increase"]
-    # ylabel = ["Norm. Input Length", "Norm. TTFT"]
     ylabel = "TTFT (s)"
 
     ylims = [
@@ -238,5 +209,5 @@ if __name__ == "__main__":
             xticks,
             ytick,
             ylim,
-            figpath=f"TTFT_{model}_revision.pdf",
+            figpath=f"TTFT_{model}.pdf",
         )

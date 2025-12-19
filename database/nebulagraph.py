@@ -78,7 +78,6 @@ class NebulaClient:
 
     def info(self, db_name):
         result = self.session.execute(f"use {db_name}; submit job stats; show stats;")
-        print(result)
         print_resp(result)
 
     def count_edges(self, db_name):
@@ -255,9 +254,9 @@ class NebulaDB:
         space_name: Optional[str] = None,
         session_pool: Optional[Any] = None,
         edge_types: Optional[List[str]] = ["relationship"],
-        rel_prop_names: Optional[List[str]] = ["relationship,"],
+        rel_prop_names: Optional[List[str]] = ["relationship"],
         tags: Optional[List[str]] = ["entity"],
-        tag_prop_names: Optional[List[str]] = ["name,"],
+        tag_prop_names: Optional[List[str]] = ["name"],
         include_vid: bool = True,
         session_pool_kwargs: Optional[Dict[str, Any]] = {},
         server_ip="127.0.0.1",
@@ -286,7 +285,7 @@ class NebulaDB:
 
         self._space_name = space_name
         # self.client = NebulaClient()
-        self.client = None
+        self.client = NebulaClient()
         self.entities = None
 
         atexit.register(self._atexit_close)
@@ -1057,12 +1056,12 @@ class NebulaDB:
 
 if __name__ == "__main__":
 
-    db_name = "rgb_int"
+    db_name = "rgb_en"
     client = NebulaClient()
     client.show_space()
     client.info(db_name)
 
-    db_name = "rgb_int"
+    db_name = "rgb_en"
     db = NebulaDB(space_name=db_name)
     rel_map = db.get_rel_map(["Zhang yimou"], depth=1, limit=30)
     clean_rel_map = db.clean_rel_map(rel_map)

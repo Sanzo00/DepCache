@@ -190,7 +190,9 @@ if __name__ == "__main__":
         "ytick.labelsize": "11",
         "lines.linewidth": 1,
         "legend.fontsize": "11",
-        "figure.figsize": "4, 2.5",
+        # "figure.figsize": "4, 2.5",
+        # "figure.figsize": "4, 2",
+        "figure.figsize": "4, 1.5",
         "legend.loc": "upper center",  # []"upper right", "upper left"]
         "legend.frameon": False,
         "font.family": "Arial",
@@ -199,7 +201,9 @@ if __name__ == "__main__":
 
     my_params = {
         "ncol": 2,  # 图例列数
-        "anchor": (0.5, 1.25),  # 图例位置
+        # "anchor": (0.5, 1.25),  # 图例位置
+        # "anchor": (0.5, 1.3),  # 图例位置
+        "anchor": (0.5, 1.4),  # 图例位置
         "columnspacing": 2.5,  # 横向图例间距
         "labelspacing": 0.2,  # 纵向图例间距
         "handletextpad": 0.5,  # 文字距离
@@ -216,39 +220,24 @@ if __name__ == "__main__":
         "hatchs": ["xx", "..", "**", "++"],
     }
 
-    # labels = ["DepAttn (w/o FT)", "DepAttn (w/o GKVR)", "DepAttn", "SelfAttn"]
     labels = ["SelfAttn", "DepAttn", "DepAttn (w/o FT)", "DepAttn (w/o GKVR)"]
-    # xticks = ["RGB", "MultiHop", "DragonBall"]
     xticks = ["RGB", "MultiHop", "DragonBall"]
-    #   xlabels = ['(a)', '(b)']
-    # xlabel = ["(a) Input sequence length increase", "(b) Inference overhead increase"]
-    # ylabel = ["Norm. Input Length", "Norm. TTFT"]
 
     ################# precision
     Y = [
         # llama3-8B
         [  # (rgb, multiho, dragonball)
-            # [71.6, 73.0, 12.9],  # selfattn
-            # [72.6, 74.5, 17.7],  # depattn
-            # [58.0, 72.0, 12.0],  # depattn wo ft
-            # # [-4.6, -6, 0], # depattn wo ape
-            # [68, 68.5, 13.5],  # depattn wo ape
-            [71.6, 73.0, 12.9],  # selfattn
-            # [72.6, 74.5, 17.7],  # depattn
-            [72.6, 74.5, 14.7],  # depattn
-            [58.0, 72.0, 11.5],  # depattn wo ft
-            # [-4.6, -6, 0], # depattn wo ape
-            [68, 68.5, 10.3],  # depattn wo ape
+            [66.2, 74.0, 22.8],  # selfattn
+            [67.6, 76.1, 23.0],  # depattn
+            [53.0, 73.0, 16.3],  # depattn wo ft
+            [56.2, 71.4, 16.3],  # depattn wo ape
         ],
         # mistral-7b
         [
-            [77.1, 72.0, 21.6],  # selfattn
-            [77.2, 76.5, 22.4],  # depattn
-            # [77.3, 72.0, 21.6], # selfattn
-            # [77, 77.5, 0], # depattn
-            [57.0, 61.0, 19.1],  # depattn wo ft
-            # [-7, -5, 0], # depattn wo ape
-            [70, 69.5, 15.9],  # depattn wo ape
+            [70.0, 75.3, 22.7],  # selfattn
+            [72.0, 79.9, 23.7],  # depattn
+            [51.0, 62.6, 17.9],  # depattn wo ft
+            [54.8, 68.9, 16.5],  # depattn wo ape
         ],
     ]
 

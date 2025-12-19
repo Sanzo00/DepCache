@@ -50,7 +50,7 @@ class EntitiesDB:
             ), "need specify the entities when create new vector database."
 
         self.db = MilvusDB(
-            db_name, 1024, overwrite=overwrite, metric="COSINE", verbose=False
+            db_name=db_name, overwrite=overwrite, metric="COSINE", verbose=False
         )
         if overwrite:
             # Strong, Bounded, Eventually, Session
@@ -85,8 +85,7 @@ class EntitiesDB:
         return ret
 
     def search(self, query_embedding, limit=3):
-        assert isinstance(query_embedding, list)
-        if not isinstance(query_embedding[0], list):
+        if not isinstance(query_embedding, list):
             query_embedding = [query_embedding]
 
         with self.timer.timing("search"):

@@ -109,18 +109,6 @@ def create_attention_visualization(
     plt.xlabel("Input Tokens", labelpad=2)
     plt.ylabel("Input Tokens", labelpad=2)
 
-    # for i in range(len(token_ranges) - 1):
-    #     start, end = token_ranges[i], token_ranges[i + 1]
-    #     rect = Rectangle(
-    #         (start, start),
-    #         end - start,
-    #         end - start,
-    #         fill=False,
-    #         color="red",
-    #         linewidth=3,
-    #     )
-    #     plt.gca().add_patch(rect)
-
     plt.tight_layout()
 
     save_path = f"{output_path}_{intra_attn_ratio:.2f}_{top_bar}{suffix}.{format}"
@@ -329,18 +317,6 @@ def main():
             output_path = f"./pdf_all/layer/{id}_layer{i}"
             attn_matrix = attentions[0][i].squeeze(0).sum(dim=0).detach().cpu().numpy()
             plot_attn(attn_matrix, token_ranges, output_path, [0.03], suffix=f"")
-
-        # for i in range(32):
-        #     output_path = f"./pdf_all/{id}_layer{i}"
-        #     attn_matrix = attentions[0][i].squeeze(0).sum(dim=0).detach().cpu().numpy()
-        #     plot_attn(attn_matrix,  token_ranges, output_path, [0.03], suffix=f"_layer{i}")
-
-        #     os.makedirs(f"./pdf_all/layer{i}")
-        #     for j in range(32):
-        #         # (batch_size, num_heads, sequence_length, sequence_length)
-        #         output_path = f"./pdf_all/layer{i}/head{j}_{id}"
-        #         attn_matrix = attentions[0][i][:,j, ...].squeeze(0).detach().cpu().numpy()
-        #         plot_attn(attn_matrix,  token_ranges, output_path, [0.0005], suffix=f"")
 
         torch.cuda.empty_cache()  # Manually release memory from GPU
 

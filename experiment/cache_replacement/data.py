@@ -131,9 +131,7 @@ def process_data(input_file, output_file, path_num=100, data_num=200):
 
 if __name__ == "__main__":
 
-    parser = argparse.ArgumentParser(
-        description="Script to benchmark attention algorithm implementations."
-    )
+    parser = argparse.ArgumentParser()
     parser.add_argument(
         "--path-num",
         type=int,

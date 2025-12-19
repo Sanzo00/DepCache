@@ -31,6 +31,7 @@ if __name__ == "__main__":
         "--create",
         default=None,
         type=str,
+        choices=["vector", "kg", "all"],
         help="create a new database. e.g. vector, kg, all",
     )
 
@@ -42,6 +43,7 @@ if __name__ == "__main__":
         "--delete",
         default=None,
         type=str,
+        choices=["vector", "kg", "all"],
         help="delete a database. e.g. vector, kg, all",
     )
 
@@ -49,7 +51,8 @@ if __name__ == "__main__":
         "--info",
         default=None,
         type=str,
-        help="print info of database. e.g. vector, kg, all",
+        choices=["vector", "kg"],
+        help="print info of database. choose vector or kg",
     )
 
     args = parser.parse_args()
@@ -60,7 +63,7 @@ if __name__ == "__main__":
     nebula_client.show_space()
     milvus_client.show_all_collections()
 
-    print("########################")
+    print("\n\n########################")
     print(f"db_name: {db_name}")
     print("########################")
 
@@ -80,7 +83,7 @@ if __name__ == "__main__":
         nebula_client.clear(db_name)
         print(f"clear nebula_db {db_name}")
     if args.clear == "vector" or args.clear == "all":
-        milvus_client.drop_collection(db_name)
+        milvus_client.drop(db_name)
         # milvus_db = MilvusDB(db_name, args.dim, overwrite=True, store=True)
         print(f"clear milvus_db {db_name}")
     #######################
@@ -90,15 +93,15 @@ if __name__ == "__main__":
         nebula_client.drop_space(db_name)
         print(f"delete nebula_db {db_name}")
     if args.delete == "vector" or args.delete == "all":
-        milvus_client.clear(db_name)
+        milvus_client.drop(db_name)
         print(f"delete milvus_db {db_name}")
     #######################
 
     #### show database info
-    if args.info == "kg" or args.info == "all":
+    if args.info == "kg":
         nebula_client.count_edges(db_name)
         nebula_client.info(db_name)
-    if args.info == "vector" or args.info == "all":
+    if args.info == "vector":
         # milvus_db = MilvusDB(db_name, args.dim, overwrite=False, store=True)
         milvus_client.show_collections_stats(db_name)
     #######################

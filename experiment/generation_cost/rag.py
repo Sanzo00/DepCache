@@ -1,20 +1,16 @@
-# from utils.base import print_text
-# from utils.base import print_text
 import argparse
 import logging
 import random  # noqa
 
 import torch
 from sklearn.model_selection import train_test_split
+from tqdm import tqdm
 from transformers import (  # PreTrainedModel,; set_seed,; AutoConfig
     AutoModelForCausalLM,
     AutoTokenizer,
     GenerationConfig,
     PreTrainedTokenizer,
 )
-
-# from transformers.cache_utils import DynamicCache
-# from transformers.modeling_outputs import CausalLMOutputWithPast
 from transformers.models.llama.modeling_llama import (  # LlamaRotaryEmbedding, LlamaConfig,
     LlamaForCausalLM,
 )
@@ -24,13 +20,23 @@ from data.rgb import get_rgb_questions_answer
 from database.entitiesdb import EntitiesDB
 from database.nebulagraph import NebulaDB
 from utils import checkanswer, get_accuracy
-
-# from data.rgb_info import get_rgb_questions_answer
-# from database.nebulagraph import NebulaDB
-# from database.entitiesdb import EntitiesDB
 from utils.base import print_text
 
-# from sklearn.model_selection import train_test_split
+llama_preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
+
+llama_query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
+
+llama_query_norag = "<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
+
+
+# TODO: qwen instruct prompt template
+# https://huggingface.co/Qwen/Qwen2.5-32B-Instruct
+
+qwen_preamble = "<|im_start|>system\nWrite a high-quality answer for the given question using only the following relevant search results."
+
+qwen_query = "<|im_end|>\n<|im_start|>user\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
+
+qwen_query_norag = "<|im_start|>user\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
 
 
 def load_llm(model_name):
@@ -41,8 +47,6 @@ def load_llm(model_name):
         device_map="auto",
         attn_implementation="sdpa",
     )
-    # .cuda()
-    # attn_implementation="flash_attention_2")
 
     model.eval()
 
@@ -93,12 +97,8 @@ def retrieve(
     question, db: NebulaDB, entities_db: EntitiesDB, limit=10, depth=2, entnum=20
 ):
 
-    # retrieve_extract_entities
     q_embeddings = entities_db.get_embedding(question)
     ids, distances = entities_db.search(q_embeddings, limit=entnum)
-    # print(f'question: {question}')
-    # print(f'ids: {ids}')
-    # print(f'distances: {distances}')
     similary_entities = [entities_db.id2entity[id] for id in ids]
     # print(f"similary_entities: {similary_entities}")
     entities = similary_entities
@@ -124,25 +124,6 @@ def retrieve(
     #             color='red')
 
     return knowledge_sequences
-
-
-from tqdm import tqdm
-
-llama_preamble = "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nWrite a high-quality answer for the given question using only the following relevant search results.\n\n"
-
-llama_query = "<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
-
-llama_query_norag = "<|start_header_id|>user<|end_header_id|>\n\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|eot_id|><|start_header_id|>assistant<|end_header_id|>"
-
-
-# TODO: qwen instruct prompt template
-# https://huggingface.co/Qwen/Qwen2.5-32B-Instruct
-
-qwen_preamble = "<|im_start|>system\nWrite a high-quality answer for the given question using only the following relevant search results."
-
-qwen_query = "<|im_end|>\n<|im_start|>user\nPlease write a high-quantify answer for the given question using only the provided search knowledge sequences (some of which might be irrelevant). If the provided information is insufficient to answer the question, respond 'Insufficient Information'. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
-
-qwen_query_norag = "<|im_start|>user\nPlease write a high-quantify answer for the given question. Answer directly without explanation. The answer to the question is a word or entity.\nQuestion: {question}\nAnswer: <|im_end|>\n<|im_start|>assistant\n"
 
 
 def graphrag(dataset, model_name, entnum, limit, num=-1):
@@ -302,12 +283,6 @@ if __name__ == "__main__":
     create_dir("./log")
     from utils import file_exist, read_json, save_to_json
     from utils.base import get_date_now
-
-    # data_file = f'./log/{args.dataset}_ent{args.ent}_limit{args.limit}_{model_name}_{get_date_now()}.json'
-    # assert file_exist(data_file)
-    # data = read_json(file_path=data_file)
-    # print(f"load from {data_file}")
-    # log_file = f'./cache/{args.dataset}/{args.dataset}_ent{args.ent}_limit{args.limit}_{model_name}.json'
 
     log_file = f"./log/graphrag_{args.dataset}_ent{args.ent}_limit{args.limit}_{model_name}_{get_date_now()}.json"
     graphrag_prompts = graphrag(

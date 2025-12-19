@@ -42,7 +42,13 @@ class Pruning:
         for start in range(0, n_text, self.step):
             input_texts = texts[start : min(start + self.step, n_text)]
             embeddings = self.embed_model.get_embeddings(input_texts)
-            all_embeddings += embeddings
+            if isinstance(embeddings, list):
+                all_embeddings += embeddings
+            elif isinstance(embeddings, np.ndarray):
+                all_embeddings += embeddings.tolist()
+            else:
+                raise TypeError(f"Unsupported embeddings type: {type(embeddings)}")
+
         return all_embeddings
 
     def cosine_similarity_cp(

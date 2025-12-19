@@ -38,38 +38,6 @@ def run_vector_generate(
         os.system(command)
 
 
-################### llama3-8b
-run_vector_generate(
-    model_name=llama3,
-    input_files=[rgb],
-    device="1",
-    log_file="generate_vector",
-    max_tokens=1,
-    num=50,
-    top=5,
-)
-
-run_vector_generate(
-    model_name=llama3,
-    input_files=[multihop],
-    device="1",
-    log_file="generate_vector",
-    max_tokens=1,
-    num=50,
-    top=5,
-)
-
-run_vector_generate(
-    model_name=llama3,
-    input_files=[dragonball],
-    device="1",
-    log_file="generate_vector",
-    max_tokens=1,
-    num=50,
-    top=5,
-)
-
-
 #################### qwen-32b
 run_vector_generate(
     model_name=qwen_32b,

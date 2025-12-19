@@ -507,81 +507,12 @@ def main():
             model, tokenizer, preambel, context, query
         )
 
-        ############################################ dep attntion ratio
-        # attention_ratio = compute_intra_attention_ratio(
-        #     attention, token_ranges, prefix_mask_len
-        # )
-        # all_attention_ratio.append(np.array(attention_ratio))
-        ############################################
-
         ############################################ redundent attention
         redundent_attention_ratio = compute_redudent_attention_ratio(
             attention, token_ranges, prefix_mask_len
         )
         all_redundent_attention_ratio.append(np.array(redundent_attention_ratio))
         ############################################
-
-        ########################################################################
-        # for l, head_attn_ratio in enumerate(attention_ratio):
-        #     path = f'./subgraph/Q_{id}_layer_{l}.pdf'
-        #     x = np.arange(len(head_attn_ratio))
-        #     y1 = np.array(head_attn_ratio) * 100
-        #     y2 = 100 - y1
-        #     # print(y1)
-        #     # print(y2)
-
-        #     Y = np.stack([y1, y2])
-        #     labels = ["Dep. Attention", "Non-Dep. Attention"]
-        #     xlabel = "Head Number"
-        #     ylabel = "Attention Distribution (%)"
-        #     plot(x, Y, path, labels, xlabel, ylabel)
-
-        # layer_attention_ratio = np.array(attention_ratio).mean(axis=1)
-
-        # Y = np.stack([layer_attention_ratio, 100- layer_attention_ratio])
-        # labels = ["Dep. Attention", "Non-Dep. Attention"]
-        # xlabel = "Layer Number"
-        # ylabel = "Attention Distribution (%)"
-
-        # plot(x, Y, f'./subgraph/Q_{id}.pdf', labels, xlabel, ylabel)
-        # print(np.array(attention_ratio).shape, layer_attention_ratio.shape)
-        ########################################################################
-
-    ############################################ dep attntion ratio
-    # head attn of all data sample
-    # all_attention_ratio = np.array(all_attention_ratio)
-    # print(f"{all_attention_ratio.shape=}")
-    # all_attention_ratio = all_attention_ratio.mean(axis=0)
-
-    # print("(layer, head)")
-    # print(all_attention_ratio)
-
-    # for l, head_attn_ratio in enumerate(all_attention_ratio):
-    #     path = f"./subgraph/Q_layer_{l}.pdf"
-    #     x = np.arange(len(head_attn_ratio))
-    #     y1 = np.array(head_attn_ratio) * 100
-    #     y2 = 100 - y1
-    #     Y = np.stack([y1, y2])
-    #     labels = ["Dep. Attention", "Non-Dep. Attention"]
-    #     xlabel = "Head Number"
-    #     ylabel = "Attention Distribution (%)"
-    #     plot(x, Y, path, labels, xlabel, ylabel)
-
-    # # layer attn of all data sample
-    # layer_attention_ratio = all_attention_ratio.mean(axis=1) * 100
-
-    # print("(layer)")
-    # print(layer_attention_ratio)
-
-    # Y = np.stack([layer_attention_ratio, 100 - layer_attention_ratio])
-    # labels = ["Dep. Attention", "Non-Dep. Attention"]
-    # xlabel = "Layer Number"
-    # ylabel = "Attention Distribution (%)"
-
-    # plot(x, Y, f"./subgraph/Q.pdf", labels, xlabel, ylabel)
-
-    # for adjust figure parameters
-    # all_redundent_attention_ratio = [[40] * 32] * 32
 
     ############################################ redundent attention
     # head attn of all data sample

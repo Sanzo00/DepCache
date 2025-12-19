@@ -16,7 +16,7 @@ def insert_triple(pid, triplets, graph_db: NebulaDB, verbose=False, log=False):
             print(
                 f"processor {pid} insert {i}/{len(triplets)} triplets, cost {time.time() - start_time : .3f}s."
             )
-        graph_db.upsert_triplet(triplet)
+        graph_db.upsert_triplet(triplet[0], triplet[1], triplet[2])
     end_time = time.time()
     print(
         f"pid {pid} insert {len(triplets)} triplets cost {end_time - start_time : .3f}s."

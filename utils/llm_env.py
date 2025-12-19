@@ -167,6 +167,46 @@ class OpenAIEnv(BaseLLMEnv):
     ):
         self.model = model
         self.temperature = temperature
+        api_key = api_key or os.getenv("OPENAI_API_KEY")
+        base_url = base_url or os.getenv("OPENAI_API_BASE")
+        if not api_key or not base_url:
+            raise ValueError("OpenAI api_key and base_url must be provided")
+        self.client = OpenAI(base_url=base_url, api_key=api_key)
+
+    def complete(self, prompt, verbose=False, return_info=False):
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                temperature=self.temperature,
+                stream=False,
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            print(f"Error in LLM API call: {e}")
+            return None
+
+
+class DeepSeekEnv(BaseLLMEnv):
+
+    def __init__(
+        self,
+        model="deepseek-chat",
+        api_key: Optional[str] = None,
+        base_url: Optional[str] = None,
+        temperature=0,
+    ):
+        self.model = model
+        self.temperature = temperature
+        api_key = api_key or os.getenv("DEEPSEEK_API_KEY")
+        base_url = base_url or os.getenv("DEEPSEEK_API_BASE")
+        if not api_key or not base_url:
+            raise ValueError("DeepSeek api_key and base_url must be provided")
         self.client = OpenAI(base_url=base_url, api_key=api_key)
 
     def complete(self, prompt, verbose=False, return_info=False):
@@ -646,8 +686,16 @@ class LLMEnv:
                 tp_size=tp_size,
             )
 
-        elif backend == "openai" or backend == "deepseek":
+        elif backend == "openai":
             self.llm = OpenAIEnv(
+                model=model,
+                api_key=api_key,
+                base_url=base_url,
+                temperature=temperature,
+                # max_tokens=max_tokens,
+            )
+        elif backend == "deepseek":
+            self.llm = DeepSeekEnv(
                 model=model,
                 api_key=api_key,
                 base_url=base_url,
