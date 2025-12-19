@@ -21,18 +21,12 @@ rgb_llama3 = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_llama3.json
 rgb_mistral = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_mistral.json"
 rgb_qwen = f"{home_dir}/DepCache/depattn/cache/rgb_ent10_pruning30_qwen.json"
 
-dragon_llama3 = f"{home_dir}/DepCache/depattn/cache/dragonball_llama3.json"
-dragon_mistral = f"{home_dir}/DepCache/depattn/cache/dragonball_mistral.json"
-dragon_qwen = f"{home_dir}/DepCache/depattn/cache/dragonball_qwen.json"
-
 # model
 llama3 = "/home/hdd/model/Meta-Llama-3-8B-Instruct"
-llama3_block = f"{home_dir}/DepCache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_14-37-02/checkpoint-67"
 llama3_block_system = f"{home_dir}/DepCache/depattn/model/Meta-Llama-3-8B-Instruct-2025-02-02_16-29-24/checkpoint-67"
 
 
 mistral = "/home/hdd/model/Mistral-7B-Instruct-v0.3"
-mistral_block = f"{home_dir}/DepCache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_20-11-29/checkpoint-67"
 mistral_block_system = f"{home_dir}/DepCache/depattn/model/Mistral-7B-Instruct-v0.3-2025-02-02_22-05-20/checkpoint-67"
 
 
@@ -75,66 +69,16 @@ def run_depattn(
         os.system(command)
 
 
+################## baseline
+# run_baseline(model_name=mistral, input_file=[rgb_mistral, multihop_mistral],log_dir="baseline", num=-1, device=1, max_tokens=20, bg='&')
+# run_baseline(model_name=llama3, input_file=[rgb_llama3, multihop_llama3],log_dir="baseline", num=-1, device=2, max_tokens=20, bg='&')
+
+
 ################## depattn without FT
-
 # run_depattn(llama3,"without_ft", "block_system", [rgb_llama3, multihop_llama3], device=0, max_tokens=20, bg="&")
-# run_depattn(llama3,"without_ft", "block", [rgb_llama3, multihop_llama3], device=1, max_tokens=20, bg="&")
-
 # run_depattn(mistral,"without_ft", "block_system", [rgb_mistral, multihop_mistral], device=2, max_tokens=20, bg="&")
-# run_depattn(mistral,"without_ft", "block", [rgb_mistral, multihop_mistral], device=2, max_tokens=20, bg="&")
-
-# run_depattn(mistral,"without_ft", "block_system", dragon_mistral, device=0, max_tokens=200, bg="&")
-# run_depattn(mistral,"without_ft", "block", dragon_mistral, device=1, max_tokens=200, bg="&")
-
-# run_depattn(llama3,"without_ft", "block_system", dragon_llama3, device=1, max_tokens=200)
-# run_depattn(llama3,"without_ft", "block", dragon_llama3, device=1, max_tokens=200)
 
 
 ################## depattn with FT
-
 # run_depattn(llama3_block_system,"with_ft","block_system",[rgb_llama3, multihop_llama3],device=0, bg='&')
-# run_depattn(llama3_block,"with_ft","block",[rgb_llama3, multihop_llama3],device=1, bg='&')
-
 # run_depattn(mistral_block_system,"with_ft","block_system",[rgb_mistral, multihop_mistral],device=2, bg='&')
-# run_depattn(mistral_block,"with_ft", "block",[rgb_mistral, multihop_mistral],device=0, bg='&')
-
-# run_depattn(mistral_block_system,"with_ft","block_system",dragon_mistral,device=1, max_tokens=200, bg='&')
-# run_depattn(mistral_block,"with_ft","block",dragon_mistral,device=2, max_tokens=200, bg='&')
-
-run_depattn(
-    llama3_block_system,
-    "with_ft",
-    "block_system",
-    dragon_llama3,
-    device=0,
-    max_tokens=200,
-    bg="&",
-)
-run_depattn(
-    llama3_block, "with_ft", "block", dragon_llama3, device=1, max_tokens=200, bg="&"
-)
-
-
-################## baseline
-# run_baseline(model_name=mistral, input_file=[rgb_mistral, multihop_mistral],log_dir="baseline", num=-1, device=1, max_tokens=20, bg='&')
-
-# run_baseline(model_name=llama3, input_file=[rgb_llama3, multihop_llama3],log_dir="baseline", num=-1, device=2, max_tokens=20, bg='&')
-
-run_baseline(
-    model_name=llama3,
-    input_file=dragon_llama3,
-    log_dir="baseline",
-    num=-1,
-    device=2,
-    max_tokens=200,
-    bg="&",
-)
-run_baseline(
-    model_name=mistral,
-    input_file=dragon_mistral,
-    log_dir="baseline",
-    num=-1,
-    device=3,
-    max_tokens=200,
-    bg="&",
-)
