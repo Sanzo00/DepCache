@@ -33,23 +33,9 @@ from utils.timer import Timer
 
 
 def plot_cdf(access_counts, dataset, output_file_name="cdf_access_counts.png"):
-    ########################
-    # import numpy as np
-    # data = [1, 2, 2, 3, 4, 4, 4, 5, 6, 6, 7]
-    # counts = np.bincount(data)
-    # probabilities = counts / len(data)
-    # probabilities = sorted(probabilities, reverse=True)
-    # cdf = np.cumsum(probabilities)
-    # print('cdf', cdf)
-    ########################
-
     # Sort access counts in descending order
     access_counts = np.array(sorted(access_counts, reverse=True))
     cdf = np.cumsum(access_counts) / np.sum(access_counts) * 100
-
-    # print(cdf[:10])
-    # print(np.cumsum(access_counts)[:10])
-    # print(np.sum(access_counts))
 
     # Generate x-axis ratio (0 to 100)
     n = len(cdf)
@@ -72,7 +58,6 @@ def plot_cdf(access_counts, dataset, output_file_name="cdf_access_counts.png"):
     )
 
     # Plot CDF curve
-    # plt.step(x, cdf, where='post', label='Graph Retrieve', color='blue')
     plt.plot(x, cdf, label="Graph Retrieve", color="blue", zorder=1)
 
     target = 20
@@ -125,13 +110,6 @@ def get_entities(filename):
     entities = set(l_entities + r_entities)
     print(f"entities {len(entities)}, triplets {len(triplets)}")
     return entities
-
-
-# def search_for_paragraphs(index, search_term, num_results):
-#     search_vector = embed_model.get_embeddings(search_term)
-#     search_vector = np.array(search_vector).astype('float32')
-#     distances, indexes = index.search(search_vector, num_results)
-#     return distances, indexes
 
 
 class EntitiesDB:
@@ -330,16 +308,7 @@ def get_entity_frequency_with_similary_entities(
         ids, distances = entity_db.search(q_embeddings)
         similary_entities = [entity_db.id2entity[id] for id in ids]
         entities = set(q_entities) | set(similary_entities)
-        ### test one entity
-        # for entity in q_entities:
-        #     q_embeddings = entity_db.get_embedding(entity)
-        #     ids, distances = entity_db.search(q_embeddings)
-        #     similary_entities = [entity_db.id2entity[id] for id in ids]
-        #     print(entity)
-        #     print(similary_entities)
-        #     print()
         hit_entities = entities & db_entities
-        # print(hit_entities)
         counter.update(hit_entities)
     frequency = [count for _, count in counter.items()]
     return frequency
@@ -413,15 +382,6 @@ if __name__ == "__main__":
     elif args.dataset == "dragonball":
         questions, _ = get_dragonball_questions_answer()
     elif args.dataset == "squad":
-        # _, questions, _ = get_squad_info(name='train')
-        # print(f"context {len(questions)}")
-        # import random
-        # sample_questions = random.sample(questions, int(len(questions) * 0.01))
-        # # sample_questions = random.sample(questions, int(len(questions) * 0.005))
-        # questions = [q for qs in sample_questions for q in qs]
-        # print(f"flat question {len(questions)}")
-
-        # _, questions, _ = get_squad_info(name='train', num=20)
         _, questions, _ = get_squad_info(name="train")
         questions = [q for qs in questions for q in qs]
         print(f"flat question {len(questions)}")
@@ -434,10 +394,6 @@ if __name__ == "__main__":
     all_entities = get_entities(
         f"/home/yuanh/DepCache/data/triplets/{args.dataset}_triplets.json"
     )
-
-    # entity_llm_model = 'llama3.2:3b'
-    # entity_llm_model = 'gemma:2b-instruct'
-    # generate_llm_model = 'llama2:7b'
 
     llm_extract_question_entities = get_question_entities(
         dataset=args.dataset,
@@ -470,8 +426,3 @@ if __name__ == "__main__":
         db_entities=all_entities,
         method=f"embedding_{limit}",
     )
-
-    # sorted_entities = sorted(list(all_entities))
-    # n_entities = len(sorted_entities)
-    # print(f"entities num {n_entities}")
-    # print(sorted_entities[:10])

@@ -101,12 +101,6 @@ def plot_cdf(
     if show_legend:
         fig.legend(
             ["Graph Retrieve", "Uniform Distribution"],
-            # ["Uniform Distribution", "Graph Retrieve"],
-            # loc="upper center",
-            # bbox_to_anchor=(0.5, 1.2),
-            # fontsize=10,
-            # ncol=2,
-            # frameon=False,
             ncol=my_params["ncol"],
             bbox_to_anchor=my_params["anchor"],
             columnspacing=my_params["columnspacing"],
@@ -117,8 +111,6 @@ def plot_cdf(
         )
 
     plt.savefig(figpath, dpi=300, bbox_inches="tight", format="pdf", pad_inches=0.02)
-
-    # plt.savefig(figpath, dpi=1000, bbox_inches="tight", pad_inches=0.02, format="pdf")
 
     print(f"{figpath} is saved.")
     plt.close()
