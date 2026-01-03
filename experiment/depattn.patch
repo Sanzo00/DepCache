@@ -1,7 +1,7 @@
-diff --git python/sglang/srt/entrypoints/engine.py python/sglang/srt/entrypoints/engine.py
+diff --git a/python/sglang/srt/entrypoints/engine.py b/python/sglang/srt/entrypoints/engine.py
 index 0fa84199..f3e45e91 100644
---- python/sglang/srt/entrypoints/engine.py
-+++ python/sglang/srt/entrypoints/engine.py
+--- a/python/sglang/srt/entrypoints/engine.py
++++ b/python/sglang/srt/entrypoints/engine.py
 @@ -69,6 +69,8 @@ from sglang.version import __version__
  logger = logging.getLogger(__name__)
  asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
@@ -44,10 +44,10 @@ index 0fa84199..f3e45e91 100644
          )
          generator = self.tokenizer_manager.generate_request(obj, None)
 
-diff --git python/sglang/srt/layers/attention/flashinfer_backend.py python/sglang/srt/layers/attention/flashinfer_backend.py
+diff --git a/python/sglang/srt/layers/attention/flashinfer_backend.py b/python/sglang/srt/layers/attention/flashinfer_backend.py
 index 791cbeec..41de0981 100644
---- python/sglang/srt/layers/attention/flashinfer_backend.py
-+++ python/sglang/srt/layers/attention/flashinfer_backend.py
+--- a/python/sglang/srt/layers/attention/flashinfer_backend.py
++++ b/python/sglang/srt/layers/attention/flashinfer_backend.py
 @@ -140,6 +140,8 @@ class FlashInferAttnBackend(AttentionBackend):
                  for _ in range(self.num_wrappers)
              ]
@@ -141,24 +141,10 @@ index 791cbeec..41de0981 100644
          else:
              assert isinstance(spec_info, EagleDraftInput) or isinstance(
                  spec_info, EagleVerifyInput
-diff --git python/sglang/srt/layers/layernorm.py python/sglang/srt/layers/layernorm.py
-index 289d75b3..8d60c51d 100644
---- python/sglang/srt/layers/layernorm.py
-+++ python/sglang/srt/layers/layernorm.py
-@@ -53,6 +53,9 @@ class RMSNorm(CustomOp):
-         if residual is not None:
-             fused_add_rmsnorm(x, residual, self.weight.data, self.variance_epsilon)
-             return x, residual
-+        # print(f"{x.shape=}")
-+        # print(f"{self.weight.data.shape=}")
-+        # print(f"{self.variance_epsilon.shape=}")
-         out = rmsnorm(x, self.weight.data, self.variance_epsilon)
-         return out
-
-diff --git python/sglang/srt/layers/rotary_embedding.py python/sglang/srt/layers/rotary_embedding.py
+diff --git a/python/sglang/srt/layers/rotary_embedding.py b/python/sglang/srt/layers/rotary_embedding.py
 index 73239576..891b26ea 100644
---- python/sglang/srt/layers/rotary_embedding.py
-+++ python/sglang/srt/layers/rotary_embedding.py
+--- a/python/sglang/srt/layers/rotary_embedding.py
++++ b/python/sglang/srt/layers/rotary_embedding.py
 @@ -140,6 +140,73 @@ class RotaryEmbedding(CustomOp):
          key = torch.cat((key_rot, key_pass), dim=-1).reshape(key_shape)
          return query, key
@@ -233,10 +219,10 @@ index 73239576..891b26ea 100644
      def forward_cuda(
          self,
          positions: torch.Tensor,
-diff --git python/sglang/srt/managers/io_struct.py python/sglang/srt/managers/io_struct.py
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
 index 232fb385..c04a9e49 100644
---- python/sglang/srt/managers/io_struct.py
-+++ python/sglang/srt/managers/io_struct.py
+--- a/python/sglang/srt/managers/io_struct.py
++++ b/python/sglang/srt/managers/io_struct.py
 @@ -23,6 +23,7 @@ from enum import Enum
  from typing import Any, Dict, List, Optional, Union
 
@@ -265,10 +251,10 @@ index 232fb385..c04a9e49 100644
 
  @dataclass
  class EmbeddingReqInput:
-diff --git python/sglang/srt/managers/schedule_batch.py python/sglang/srt/managers/schedule_batch.py
-index 1f00bd64..d2749a96 100644
---- python/sglang/srt/managers/schedule_batch.py
-+++ python/sglang/srt/managers/schedule_batch.py
+diff --git a/python/sglang/srt/managers/schedule_batch.py b/python/sglang/srt/managers/schedule_batch.py
+index 1f00bd64..ab5901ec 100644
+--- a/python/sglang/srt/managers/schedule_batch.py
++++ b/python/sglang/srt/managers/schedule_batch.py
 @@ -32,6 +32,7 @@ ScheduleBatch -> ModelWorkerBatch -> ForwardBatch
  import copy
  import dataclasses
@@ -309,7 +295,7 @@ index 1f00bd64..d2749a96 100644
      ):
          # Input and output info
          self.rid = rid
-@@ -378,6 +397,37 @@ class Req:
+@@ -378,6 +397,36 @@ class Req:
          self.spec_verify_ct = 0
          self.lora_path = lora_path
 
@@ -339,7 +325,6 @@ index 1f00bd64..d2749a96 100644
 +        self.first_req = None
 +        self.path_input_ids: List[List[int]] = None
 +        self.prompt_cache_num = None
-+        self.cpu_compute = False
 +
 +    def is_depcache_mode(self):
 +        return self.dep_prompt is not None
@@ -347,7 +332,7 @@ index 1f00bd64..d2749a96 100644
      @property
      def seqlen(self):
          return len(self.origin_input_ids) + len(self.output_ids)
-@@ -398,7 +448,7 @@ class Req:
+@@ -398,7 +447,7 @@ class Req:
          enable_hierarchical_cache=False,
      ):
          self.fill_ids = self.origin_input_ids + self.output_ids
@@ -356,7 +341,7 @@ index 1f00bd64..d2749a96 100644
              # tree cache is None if the prefix is not computed with tree cache.
              if enable_hierarchical_cache:
                  self.prefix_indices, self.last_node, self.last_node_global = (
-@@ -512,6 +562,9 @@ class Req:
+@@ -512,6 +561,9 @@ class Req:
  bid = 0
 
 
@@ -366,7 +351,7 @@ index 1f00bd64..d2749a96 100644
  @dataclasses.dataclass
  class ScheduleBatch:
      """Store all information of a batch on the scheduler."""
-@@ -592,6 +645,8 @@ class ScheduleBatch:
+@@ -592,6 +644,8 @@ class ScheduleBatch:
      # Enable custom logit processor
      enable_custom_logit_processor: bool = False
 
@@ -375,7 +360,7 @@ index 1f00bd64..d2749a96 100644
      # Whether to return hidden states
      return_hidden_states: bool = False
 
-@@ -606,6 +661,7 @@ class ScheduleBatch:
+@@ -606,6 +660,7 @@ class ScheduleBatch:
          enable_overlap: bool,
          spec_algorithm: SpeculativeAlgorithm,
          enable_custom_logit_processor: bool,
@@ -383,7 +368,7 @@ index 1f00bd64..d2749a96 100644
      ):
          return_logprob = any(req.return_logprob for req in reqs)
 
-@@ -622,6 +678,7 @@ class ScheduleBatch:
+@@ -622,6 +677,7 @@ class ScheduleBatch:
              device=req_to_token_pool.device,
              spec_algorithm=spec_algorithm,
              enable_custom_logit_processor=enable_custom_logit_processor,
@@ -391,7 +376,7 @@ index 1f00bd64..d2749a96 100644
              return_hidden_states=any(req.return_hidden_states for req in reqs),
          )
 
-@@ -675,10 +732,12 @@ class ScheduleBatch:
+@@ -675,10 +731,12 @@ class ScheduleBatch:
              + len(seq_lens) * self.token_to_kv_pool_allocator.page_size
          ):
              if self.tree_cache is not None:
@@ -404,7 +389,7 @@ index 1f00bd64..d2749a96 100644
 
          out_cache_loc = self.token_to_kv_pool_allocator.alloc_extend(
              prefix_lens, seq_lens, last_loc, extend_num_tokens
-@@ -705,9 +764,11 @@ class ScheduleBatch:
+@@ -705,9 +763,11 @@ class ScheduleBatch:
              < len(seq_lens) * self.token_to_kv_pool_allocator.page_size
          ):
              if self.tree_cache is not None:
@@ -416,7 +401,7 @@ index 1f00bd64..d2749a96 100644
          out_cache_loc = self.token_to_kv_pool_allocator.alloc_decode(seq_lens, last_loc)
 
          if out_cache_loc is None:
-@@ -830,6 +891,58 @@ class ScheduleBatch:
+@@ -830,6 +890,58 @@ class ScheduleBatch:
              req.req_pool_idx = req_pool_indices[i]
              assert seq_len - pre_len == req.extend_input_len
 
@@ -475,7 +460,7 @@ index 1f00bd64..d2749a96 100644
              if pre_len > 0:
                  self.req_to_token_pool.write(
                      (req.req_pool_idx, slice(0, pre_len)), req.prefix_indices
-@@ -1290,6 +1403,12 @@ class ScheduleBatch:
+@@ -1290,6 +1402,12 @@ class ScheduleBatch:
              else:
                  self.sampling_info.grammars = None
 
@@ -488,7 +473,7 @@ index 1f00bd64..d2749a96 100644
          global bid
          bid += 1
          return ModelWorkerBatch(
-@@ -1332,6 +1451,8 @@ class ScheduleBatch:
+@@ -1332,6 +1450,8 @@ class ScheduleBatch:
                      else CaptureHiddenMode.NULL
                  )
              ),
@@ -497,7 +482,7 @@ index 1f00bd64..d2749a96 100644
              extend_input_logprob_token_ids=self.extend_input_logprob_token_ids,
          )
 
-@@ -1417,6 +1538,10 @@ class ModelWorkerBatch:
+@@ -1417,6 +1537,10 @@ class ModelWorkerBatch:
      # If set, the output of the batch contains the hidden states of the run.
      capture_hidden_mode: CaptureHiddenMode = None
 
@@ -508,10 +493,10 @@ index 1f00bd64..d2749a96 100644
 
  @triton.jit
  def write_req_to_token_pool_triton(
-diff --git python/sglang/srt/managers/schedule_policy.py python/sglang/srt/managers/schedule_policy.py
+diff --git a/python/sglang/srt/managers/schedule_policy.py b/python/sglang/srt/managers/schedule_policy.py
 index 8922e6e9..3ebacb28 100644
---- python/sglang/srt/managers/schedule_policy.py
-+++ python/sglang/srt/managers/schedule_policy.py
+--- a/python/sglang/srt/managers/schedule_policy.py
++++ b/python/sglang/srt/managers/schedule_policy.py
 @@ -21,9 +21,11 @@ from enum import Enum, auto
  from typing import Dict, List, Optional, Set, Union
 
@@ -649,10 +634,10 @@ index 8922e6e9..3ebacb28 100644
                  self._prefill_one_req(prefix_len, trunc_len, 0)
 
          return self.budget_state()
-diff --git python/sglang/srt/managers/scheduler.py python/sglang/srt/managers/scheduler.py
-index 68bef7e0..cb9c8d4f 100644
---- python/sglang/srt/managers/scheduler.py
-+++ python/sglang/srt/managers/scheduler.py
+diff --git a/python/sglang/srt/managers/scheduler.py b/python/sglang/srt/managers/scheduler.py
+index 68bef7e0..042f6e8a 100644
+--- a/python/sglang/srt/managers/scheduler.py
++++ b/python/sglang/srt/managers/scheduler.py
 @@ -13,13 +13,16 @@
  # ==============================================================================
  """A scheduler that manages a tensor parallel GPU worker."""
@@ -737,7 +722,7 @@ index 68bef7e0..cb9c8d4f 100644
          self.init_memory_pool_and_cache()
 
          # Init running status
-@@ -379,6 +397,61 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -379,6 +397,53 @@ class Scheduler(SchedulerOutputProcessorMixin):
              ]
          )
 
@@ -747,14 +732,6 @@ index 68bef7e0..cb9c8d4f 100644
 +        self.disable_dummy_request = server_args.disable_dummy_request
 +        self.jump_forward = server_args.jump_forward
 +        self.last_dummy_reqs = []
-+
-+        self.enable_cpu_compute = server_args.enable_cpu_compute
-+        self.cpu_last_compute_time: float = 0
-+        self.cpu_compute_num: int = 0
-+        self.cpu_time_per_token = server_args.time_per_token
-+
-+        if self.enable_cpu_compute:
-+            assert self.cpu_time_per_token > 0
 +
 +        # if self.jump_forward:
 +        #     assert self.disable_dummy_request
@@ -799,7 +776,7 @@ index 68bef7e0..cb9c8d4f 100644
      def init_tokenizer(self):
          server_args = self.server_args
 
-@@ -443,6 +516,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -443,6 +508,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
                      disable=server_args.disable_radix_cache,
                  )
 
@@ -809,7 +786,7 @@ index 68bef7e0..cb9c8d4f 100644
          self.decode_mem_cache_buf_multiplier = (
              1
              if self.spec_algorithm.is_none()
-@@ -477,6 +553,15 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -477,6 +545,15 @@ class Scheduler(SchedulerOutputProcessorMixin):
                  },
              )
 
@@ -825,21 +802,18 @@ index 68bef7e0..cb9c8d4f 100644
      @torch.no_grad()
      def event_loop_normal(self):
          """A normal scheduler loop."""
-@@ -484,12 +569,62 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -484,12 +561,30 @@ class Scheduler(SchedulerOutputProcessorMixin):
              recv_reqs = self.recv_requests()
              self.process_input_requests(recv_reqs)
 
 +            # time_start = time.time()
-+            get_batch_time = -time.time()
              batch = self.get_next_batch_to_run()
-+            get_batch_time += time.time()
 +            # print(f"get_new_batch cost {time.time() - time_start:.3f}s")
              self.cur_batch = batch
--
+
              if batch:
 -                result = self.run_batch(batch)
 -                self.process_batch_result(batch, result)
-+                gpu_compute_time = -time.time()
 +                if self.jump_forward:
 +                    time.sleep(random.uniform(0.5, 1.5))
 +                    self.just_store(batch)
@@ -848,50 +822,20 @@ index 68bef7e0..cb9c8d4f 100644
 +
 +                else:
 +                    # time_start = time.time()
-+                    # print(f"before start")
-+                    # self.check_memory()
-+
 +                    result = self.run_batch(batch)
 +                    # print(f"run_batch cost {time.time() - time_start:.3f}s")
 +
 +                    # time_start = time.time()
-+
-+                    if not self.disable_dummy_request:
-+                        for req in batch.reqs:
-+                            if req.first_req is not None:
-+                                req.cached_tokens = req.prompt_cache_num
-+                                # len(req.first_req.prefix_indices)
-+                                # req.first_req = None
++                    for req in batch.reqs:
++                        if req.first_req is not None:
++                            req.cached_tokens = len(req.first_req.prefix_indices)
 +
 +                    self.process_batch_result(batch, result)
 +                # print(f"process_batch_result cost {time.time() - time_start:.3f}s")
-+                    print(f"after start")
-+                    self.check_memory()
-+                self.current_stream.synchronize()
-+                # torch.cuda.synchronize()
-+                gpu_compute_time += time.time()
-+
-+                # update cpu compute info
-+                if self.enable_cpu_compute:
-+                    self.cpu_compute_num += int(
-+                        gpu_compute_time / self.cpu_time_per_token
-+                    )
-+
-+                    print(
-+                        f"{get_batch_time=}, {gpu_compute_time=}, {self.cpu_compute_num=} increase {int(gpu_compute_time / self.cpu_time_per_token)}"
-+                    )
-+                    # if self.cpu_last_compute_time > 0:
-+                    #     time_slap = time.time() - self.cpu_last_compute_time
-+                    #     self.cpu_compute_num += int(time_slap / self.cpu_time_per_token)
-+                    #     print(
-+                    #         f"{time_slap=}, {self.cpu_compute_num=} increate{int(time_slap / self.cpu_time_per_token)}"
-+                    #     )
-+                    # self.cpu_last_compute_time = time.time()
-+
              else:
                  # When the server is idle, do self-check and re-init some states
                  self.check_memory()
-@@ -630,6 +765,22 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -630,6 +725,22 @@ class Scheduler(SchedulerOutputProcessorMixin):
                  )
                  custom_logit_processor = None
 
@@ -914,7 +858,7 @@ index 68bef7e0..cb9c8d4f 100644
              req = Req(
                  recv_req.rid,
                  recv_req.input_text,
-@@ -644,7 +795,11 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -644,7 +755,11 @@ class Scheduler(SchedulerOutputProcessorMixin):
                  custom_logit_processor=custom_logit_processor,
                  return_hidden_states=recv_req.return_hidden_states,
                  eos_token_ids=self.model_config.hf_eos_token_id,
@@ -926,7 +870,7 @@ index 68bef7e0..cb9c8d4f 100644
              req.tokenizer = self.tokenizer
 
              if (
-@@ -837,6 +992,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -837,6 +952,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
              f"token usage: {num_used / self.max_total_num_tokens:.2f}, "
              f"#running-req: {running_bs}, "
              f"#queue-req: {len(self.waiting_queue)}, "
@@ -936,18 +880,16 @@ index 68bef7e0..cb9c8d4f 100644
          )
          logger.info(f)
 
-@@ -918,7 +1076,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
-             if not self.enable_hierarchical_cache
+@@ -919,6 +1037,8 @@ class Scheduler(SchedulerOutputProcessorMixin):
              else self.max_total_num_tokens - protected_size
          )
--        if memory_leak:
-+        if memory_leak or True:
+         if memory_leak:
 +            # evictable_size = self.tree_cache.evictable_size()
 +            # , {evictable_size=}
              msg = (
                  "KV cache pool leak detected! "
                  f"{available_size=}, {protected_size=}, {self.max_total_num_tokens=}\n"
-@@ -1001,15 +1161,466 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -1001,6 +1121,344 @@ class Scheduler(SchedulerOutputProcessorMixin):
 
          return ret
 
@@ -1044,15 +986,8 @@ index 68bef7e0..cb9c8d4f 100644
 +        cache_unhit_length = []
 +        token_length = []
 +
-+        all_save_num = 0
-+        cpu_overhead = 0
-+
-+
-+        cpu_compute = req_x.cpu_compute
-+
 +        for input_ids in all_input_ids:
 +            prefix_indices, last_node = self.tree_cache.match_prefix(input_ids)
-+
 +
 +            # last_node_tmp = last_node
 +            # last_node_info = []
@@ -1066,33 +1001,12 @@ index 68bef7e0..cb9c8d4f 100644
 +            #     f"depcche_cache_info {hash(tuple(input_ids))} {len(prefix_indices)=} {last_node_info=}"
 +            # )
 +
-+            last_num = len(input_ids) - len(prefix_indices)
-+
-+
-+
-+
-+            if self.enable_cpu_compute and last_num > 0 and not cpu_compute and self.cpu_compute_num >= 50:
-+                self.current_stream.synchronize()
-+                torch.cuda.synchronize()
-+                cpu_overhead -= time.time()
-+                req_x.cpu_compute = True
-+                save_num = min(self.cpu_compute_num, last_num)
-+                self.cpu_compute_num -= save_num
-+                all_save_num += save_num
-+                prefix_indices = torch.tensor([0] * save_num, device=self.device)
-+                self.tree_cache.insert(input_ids, prefix_indices)
-+                self.current_stream.synchronize()
-+                torch.cuda.synchronize()
-+                cpu_overhead += time.time()
-+
 +            if len(prefix_indices) > 0:
 +                prefix_indices_list.append(prefix_indices)
 +                all_last_nodes.append(last_node)
 +                # prefix_indices_num_list = prefix_indices.tolist()
 +                # print(f"input_ids: {input_ids[:5]}...{input_ids[-5:]} {len(input_ids)}")
 +                # print(f'prefix_indices: {prefix_indices_num_list[:5]}...{prefix_indices_num_list[-5:]} {len(prefix_indices_num_list)}')
-+
-+
 +            cache_hit_length.append(len(prefix_indices))
 +            cache_unhit_length.append(len(input_ids) - len(prefix_indices))
 +            token_length.append(len(input_ids))
@@ -1101,10 +1015,6 @@ index 68bef7e0..cb9c8d4f 100644
 +            prefix_indices_tensor = torch.cat(prefix_indices_list, dim=0)
 +        else:
 +            prefix_indices_tensor = []
-+
-+        print(f"### {all_save_num=} {self.cpu_compute_num=}, {cpu_overhead=:.3f}")
-+
-+
 +        req_x.prefix_indices = prefix_indices_tensor
 +        req_x.last_node = all_last_nodes
 +
@@ -1170,48 +1080,6 @@ index 68bef7e0..cb9c8d4f 100644
 +        # fill_custom_attention_time += time.time()
 +        # print(f"{fill_custom_attention_time=:.3f}")
 +
-+    def update_prefix_with_cpu_compute(self, req: Req):
-+        # assert (
-+        #     req.first_req is None
-+        # ), "the input req of update_prefix_with_cpu_compute must be dummy req!"
-+
-+        if req.first_req is  None: # dummy reqs
-+            path_input_ids = req.path_input_ids
-+        else:
-+            path_input_ids = self.get_system_context_input_ids(req)[1:]
-+
-+        save_token_prefill = 0
-+
-+        for path_token_ids in path_input_ids:
-+
-+            prefix_tokens, _ = self.tree_cache.match_prefix(path_token_ids)
-+
-+            old_prefix_len = len(prefix_tokens)
-+
-+            if old_prefix_len == len(path_token_ids) or (old_prefix_len > 0 and req.first_req is None):
-+                continue
-+
-+            path_kv_indices = torch.zeros(
-+                len(path_token_ids), dtype=torch.int32, device=self.tree_cache.device
-+            )
-+
-+            new_prefix_len = self.tree_cache.insert(path_token_ids, path_kv_indices)
-+
-+            # print(f"{old_prefix_len=}, {new_prefix_len=}")
-+
-+            assert new_prefix_len == old_prefix_len
-+
-+            # print(f"{len(path_token_ids)=}, {old_prefix_len=}")
-+
-+            self.cpu_compute_num -= len(path_token_ids) - old_prefix_len
-+
-+            save_token_prefill += len(path_token_ids) - old_prefix_len
-+
-+            if self.cpu_compute_num <= 50:
-+                break
-+
-+        print(f"### {save_token_prefill=}")
-+
 +    def process_depcache_reqeust(
 +        self, ready_queue: List[Req], dummy=False
 +    ) -> List[Req]:
@@ -1229,13 +1097,14 @@ index 68bef7e0..cb9c8d4f 100644
 +        processed_reqs = []
 +        if dummy:
 +            for req in ready_queue:
-+
-+                if req.first_req is not None:
-+                    continue
-+
-+                # if req.first_req is not None:
-+                #     print(f"{req.first_req.rid=}")
 +                assert req.first_req is None
++
++                # compure acutal prompt cache num
++                assert not req.prompt_cache_num
++                compute_prompt_cache_num_time -= time.time()
++                req.prompt_cache_num = self.compute_prompt_cache_num(req)
++                # print(f"{req.rid=} {req.prompt_cache_num=}")
++                compute_prompt_cache_num_time += time.time()
 +
 +                generate_dummy_req_time -= time.time()
 +                dummy_req = self.generate_dummy_req(req)
@@ -1244,41 +1113,12 @@ index 68bef7e0..cb9c8d4f 100644
 +                req.status = ReqStatus.WAIT
 +
 +                # print(f"{req.rid=} {dummy_req.rid=}")
++
 +                # print(f"curr_req.rid {req.rid}, first_rid {dummy_req.rid}")
-+
-+                # assert not req.prompt_cache_num
-+                # compute_prompt_cache_num_time -= time.time()
-+                # req.prompt_cache_num = self.compute_prompt_cache_num(req)
-+                # # print(f"{req.rid=} {req.prompt_cache_num=}")
-+                # compute_prompt_cache_num_time += time.time()
-+
-+                # before_prompt_cache_num = req.prompt_cache_num
-+
-+                # print(f"before {req.prompt_cache_num=}")
-+
-+                # if self.enable_cpu_compute and self.cpu_compute_num >= 50:
-+                #     time_start = time.time()
-+                #     self.update_prefix_with_cpu_compute(dummy_req)
-+                #     print(f"update_prefix_cpu cost {time.time() - time_start:.3f}")
-+
-+                req.prompt_cache_num = None
-+                assert not req.prompt_cache_num
-+                compute_prompt_cache_num_time -= time.time()
-+                req.prompt_cache_num = self.compute_prompt_cache_num(req)
-+                compute_prompt_cache_num_time += time.time()
-+
-+                # after_prompt_cache_num = req.prompt_cache_num
-+
-+                # print(
-+                #     f"\nprompt_cache_num: before {before_prompt_cache_num} after {after_prompt_cache_num}, {len(req.depprompt_origin_input_ids)}"
-+                # )
-+
-+                # compure acutal prompt cache num
 +
 +                update_depcache_info_first_time -= time.time()
 +                self.update_depcache_info(dummy_req, dummy_req.path_input_ids, 0)
 +                update_depcache_info_first_time += time.time()
-+                # print(f"{dummy_req.rid=}, {dummy_req.cache_unhit_num=}")
 +
 +                if dummy_req.cache_unhit_num == 0:
 +                    # print(f"dummy {dummy_req.rid} done!")
@@ -1344,12 +1184,6 @@ index 68bef7e0..cb9c8d4f 100644
 +                # Step2-3: compute prefix indices and cache_hit, cache_unhit info
 +                # print(f"### dummy request {req.rid}")
 +
-+                # if self.enable_cpu_compute and self.cpu_compute_num >= 1000:
-+                #     time_start = time.time()
-+                #     self.update_prefix_with_cpu_compute(req)
-+                #     print(f"update_prefix_cpu(dep_req) cost {time.time() - time_start:.3f}")
-+
-+
 +                update_depcache_info_curr_update_time = -time.time()
 +                self.depcache_cache_info(req, system_subgraph_input_ids)
 +                # print(f"{len(req.prefix_indices)=}, {len(req.origin_input_ids)=}")
@@ -1400,43 +1234,29 @@ index 68bef7e0..cb9c8d4f 100644
      def get_new_batch_prefill(self) -> Optional[ScheduleBatch]:
          # Check if the grammar is ready in the grammar queue
          if self.grammar_queue:
-             self.move_ready_grammar_requests()
-
-         # Handle the cases where prefill is not allowed
-+        # print(f"{len(self.running_batch.reqs)=}")
-+        # print(f"{self.running_batch.batch_is_full=} {len(self.waiting_queue)=} {len(self.last_dummy_reqs)=}")
-+        if self.running_batch.batch_is_full and len(self.waiting_queue) > 0:
-+            assert False
-         if (
--            self.running_batch.batch_is_full or len(self.waiting_queue) == 0
-+            self.running_batch.batch_is_full or (len(self.waiting_queue) == 0 and len(self.last_dummy_reqs) == 0)
-         ) and self.chunked_req is None:
-+            # print("call empty")
-             return None
-
-         running_bs = len(self.running_batch.reqs)
-@@ -1017,13 +1628,49 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -1017,13 +1475,50 @@ class Scheduler(SchedulerOutputProcessorMixin):
              self.running_batch.batch_is_full = True
              return None
 
 +        # ready_queue = self.waiting_queue[: self.max_running_requests]
 +
-+        if self.disable_dummy_request:
-+            ready_queue = self.waiting_queue[: self.max_running_requests]
-+        else:
++        assert len(self.waiting_queue) > 0
++
++        if self.waiting_queue[0].is_depcache_mode():
 +            if len(self.last_dummy_reqs) > 0:
 +                ready_queue = self.last_dummy_reqs
 +                self.last_dummy_reqs = []
 +                assert len(ready_queue) > 0
-+                print(f"process_depcache_reqeust False")
 +                ready_queue = self.process_depcache_reqeust(ready_queue, dummy=False)
 +            else:
 +                self.last_dummy_reqs = self.waiting_queue[: self.max_running_requests]
-+                print(f"process_depcache_reqeust True {len(self.last_dummy_reqs)=}")
 +                ready_queue = self.process_depcache_reqeust(
 +                    self.last_dummy_reqs, dummy=True
 +                )
-+                # assert len(self.last_dummy_reqs) == len(ready_queue)
++
++        # hack for normal request
++        else:
++            ready_queue = self.waiting_queue[: self.max_running_requests]
 +
 +        # # assume all depacadche reqs or nothing
 +        # if (
@@ -1466,7 +1286,7 @@ index 68bef7e0..cb9c8d4f 100644
 
          # Prefill policy
          adder = PrefillAdder(
-@@ -1044,7 +1691,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -1044,7 +1539,9 @@ class Scheduler(SchedulerOutputProcessorMixin):
              lora_set = set([req.lora_path for req in self.running_batch.reqs])
 
          # Get requests from the waiting queue to a new prefill batch
@@ -1477,14 +1297,7 @@ index 68bef7e0..cb9c8d4f 100644
              if (
                  self.lora_paths
                  and len(
-@@ -1059,16 +1708,19 @@ class Scheduler(SchedulerOutputProcessorMixin):
-
-             if running_bs + len(adder.can_run_list) >= self.max_running_requests:
-                 self.running_batch.batch_is_full = True
-+                assert False, f"{running_bs=}, {len(adder.can_run_list)=}, {self.max_running_requests=}"
-                 break
-
-             req.init_next_round_input(
+@@ -1065,10 +1562,12 @@ class Scheduler(SchedulerOutputProcessorMixin):
                  None if prefix_computed else self.tree_cache,
                  self.enable_hierarchical_cache,
              )
@@ -1497,7 +1310,7 @@ index 68bef7e0..cb9c8d4f 100644
              if res != AddReqResult.CONTINUE:
                  if res == AddReqResult.NO_TOKEN:
                      if self.enable_hierarchical_cache:
-@@ -1083,14 +1735,59 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -1083,13 +1582,44 @@ class Scheduler(SchedulerOutputProcessorMixin):
                          self.running_batch.batch_is_full = True
                  break
 
@@ -1518,18 +1331,6 @@ index 68bef7e0..cb9c8d4f 100644
 +
          # Update waiting queue
          can_run_list: List[Req] = adder.can_run_list
-+
-+        if not self.disable_dummy_request:
-+            if len(self.last_dummy_reqs) > 0: # process dummy req
-+                # assert len(can_run_list) == len(self.last_dummy_reqs) == len(ready_queue), f"{len(can_run_list)=}, {len(self.last_dummy_reqs)=}, {len(ready_queue)=}"
-+                pass
-+            else: # process father req of dummy req
-+                assert len(self.last_dummy_reqs) == 0
-+                if len(can_run_list) < len(ready_queue):
-+                    # assert False, 'father not process all...'
-+                    self.last_dummy_reqs = ready_queue[len(can_run_list):]
-+                    print(f"not finished father reqs{len(self.last_dummy_reqs)}")
-+
 +        # print(f"finish add req. {len(can_run_list)=} {len(self.waiting_queue)=}")
 +
 +        # can_run_list_ids = [req.dep_prompt.id for req in can_run_list]
@@ -1543,8 +1344,6 @@ index 68bef7e0..cb9c8d4f 100644
          self.waiting_queue = [
              x for x in self.waiting_queue if x not in set(can_run_list)
          ]
-
-+        print(f"{len(can_run_list)=}, {len(self.waiting_queue)}")
 +        # for req in can_run_list:
 +        #     print(f"can_run_list {req.status} {req.rid} ")
 +
@@ -1553,11 +1352,10 @@ index 68bef7e0..cb9c8d4f 100644
 +
 +        if self.enable_hierarchical_cache:
 +            self.tree_cache.read_to_load_cache()
-+
+
          if self.enable_hierarchical_cache:
              self.tree_cache.read_to_load_cache()
-
-@@ -1115,8 +1812,45 @@ class Scheduler(SchedulerOutputProcessorMixin):
+@@ -1115,8 +1645,38 @@ class Scheduler(SchedulerOutputProcessorMixin):
              self.enable_overlap,
              self.spec_algorithm,
              self.server_args.enable_custom_logit_processor,
@@ -1578,13 +1376,6 @@ index 68bef7e0..cb9c8d4f 100644
 +        #     )
 +        # time_start = time.time()
          new_batch.prepare_for_extend()
-+        # for req in new_batch.reqs:
-+        #     if req.extend_input_len == 0:
-+        #         print(f"{req.rid=}, {req.extend_input_len=}")
-+        #         assert req.first_req is not None  # father req fuckup
-+
-+        #     assert req.extend_input_len > 0
-+
 +        # print(f"# prepare_for_extend cost {time.time() - time_start:.3f}")
 +
 +        # print(f"prepare_for_extend done!")
@@ -1603,28 +1394,10 @@ index 68bef7e0..cb9c8d4f 100644
 
          # Mixed-style chunked prefill
          if (
-@@ -1136,6 +1870,17 @@ class Scheduler(SchedulerOutputProcessorMixin):
-         else:
-             new_batch.decoding_reqs = None
-
-+        # # update cpu compute info
-+        # if self.enable_cpu_compute:
-+        #     if self.cpu_last_compute_time > 0:
-+        #         time_slap = time.time() - self.cpu_last_compute_time
-+        #         self.cpu_compute_num += int(time_slap / self.cpu_time_per_token)
-+
-+        #         print(
-+        #             f"{time_slap=}, {self.cpu_compute_num=} increate{int(time_slap / self.cpu_time_per_token)}"
-+        #         )
-+        #     self.cpu_last_compute_time = time.time()
-+
-         return new_batch
-
-     def update_running_batch(self, batch: ScheduleBatch) -> Optional[ScheduleBatch]:
-diff --git python/sglang/srt/managers/tokenizer_manager.py python/sglang/srt/managers/tokenizer_manager.py
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
 index 3132060e..3ed25ee6 100644
---- python/sglang/srt/managers/tokenizer_manager.py
-+++ python/sglang/srt/managers/tokenizer_manager.py
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
 @@ -430,6 +430,7 @@ class TokenizerManager:
                  input_embeds=input_embeds,
                  session_params=session_params,
@@ -1633,10 +1406,10 @@ index 3132060e..3ed25ee6 100644
                  return_hidden_states=obj.return_hidden_states,
              )
          elif isinstance(obj, EmbeddingReqInput):
-diff --git python/sglang/srt/managers/tp_worker.py python/sglang/srt/managers/tp_worker.py
+diff --git a/python/sglang/srt/managers/tp_worker.py b/python/sglang/srt/managers/tp_worker.py
 index 1423f253..59a625ac 100644
---- python/sglang/srt/managers/tp_worker.py
-+++ python/sglang/srt/managers/tp_worker.py
+--- a/python/sglang/srt/managers/tp_worker.py
++++ b/python/sglang/srt/managers/tp_worker.py
 @@ -82,6 +82,7 @@ class TpModelWorker:
              is_draft_worker=is_draft_worker,
              req_to_token_pool=req_to_token_pool,
@@ -1645,10 +1418,10 @@ index 1423f253..59a625ac 100644
          )
          if server_args.skip_tokenizer_init:
              self.tokenizer = self.processor = None
-diff --git python/sglang/srt/mem_cache/base_prefix_cache.py python/sglang/srt/mem_cache/base_prefix_cache.py
+diff --git a/python/sglang/srt/mem_cache/base_prefix_cache.py b/python/sglang/srt/mem_cache/base_prefix_cache.py
 index f370346e..ce2e9148 100644
---- python/sglang/srt/mem_cache/base_prefix_cache.py
-+++ python/sglang/srt/mem_cache/base_prefix_cache.py
+--- a/python/sglang/srt/mem_cache/base_prefix_cache.py
++++ b/python/sglang/srt/mem_cache/base_prefix_cache.py
 @@ -33,10 +33,19 @@ class BasePrefixCache(ABC):
      def inc_lock_ref(self, node: Any):
          pass
@@ -1669,10 +1442,10 @@ index f370346e..ce2e9148 100644
      def evictable_size(self):
          return 0
 
-diff --git python/sglang/srt/mem_cache/hiradix_cache.py python/sglang/srt/mem_cache/hiradix_cache.py
+diff --git a/python/sglang/srt/mem_cache/hiradix_cache.py b/python/sglang/srt/mem_cache/hiradix_cache.py
 index 6b482599..fc0ebca4 100644
---- python/sglang/srt/mem_cache/hiradix_cache.py
-+++ python/sglang/srt/mem_cache/hiradix_cache.py
+--- a/python/sglang/srt/mem_cache/hiradix_cache.py
++++ b/python/sglang/srt/mem_cache/hiradix_cache.py
 @@ -7,6 +7,7 @@ from typing import List, Optional
  import torch
 
@@ -1784,10 +1557,10 @@ index 6b482599..fc0ebca4 100644
              if self.cache_controller.write_policy == "write_through":
                  self.write_backup(new_node)
          return 0
-diff --git python/sglang/srt/mem_cache/memory_pool.py python/sglang/srt/mem_cache/memory_pool.py
+diff --git a/python/sglang/srt/mem_cache/memory_pool.py b/python/sglang/srt/mem_cache/memory_pool.py
 index d8ea694c..7d9c9f0c 100644
---- python/sglang/srt/mem_cache/memory_pool.py
-+++ python/sglang/srt/mem_cache/memory_pool.py
+--- a/python/sglang/srt/mem_cache/memory_pool.py
++++ b/python/sglang/srt/mem_cache/memory_pool.py
 @@ -152,6 +152,37 @@ class TokenToKVPoolAllocator:
          self.free_slots = self.free_slots[need_size:]
          return select_index
@@ -1908,10 +1681,10 @@ index d8ea694c..7d9c9f0c 100644
      def assign_flat_data(self, indices, flat_data):
          self.kv_buffer[:, :, indices] = flat_data
 
-diff --git python/sglang/srt/mem_cache/radix_cache.py python/sglang/srt/mem_cache/radix_cache.py
-index 951f4d86..44f6087d 100644
---- python/sglang/srt/mem_cache/radix_cache.py
-+++ python/sglang/srt/mem_cache/radix_cache.py
+diff --git a/python/sglang/srt/mem_cache/radix_cache.py b/python/sglang/srt/mem_cache/radix_cache.py
+index 951f4d86..3b526048 100644
+--- a/python/sglang/srt/mem_cache/radix_cache.py
++++ b/python/sglang/srt/mem_cache/radix_cache.py
 @@ -20,6 +20,8 @@ The radix tree data structure for managing the KV cache.
  """
 
@@ -2101,7 +1874,7 @@ index 951f4d86..44f6087d 100644
          if value:
              value = torch.concat(value)
          else:
-@@ -165,6 +286,186 @@ class RadixCache(BasePrefixCache):
+@@ -165,6 +286,177 @@ class RadixCache(BasePrefixCache):
              value = [x for x in key]
          return self._insert_helper(self.root_node, key, value)
 
@@ -2125,8 +1898,6 @@ index 951f4d86..44f6087d 100644
 +        # all_path_len = 0
 +        # all_new_prefix_len = 0
 +        # all_free_len = 0
-+
-+        # print(f"{req.status=}, {req.first_req is None=}")
 +
 +        for idx in range(len(cache_hit_offset) - 1):
 +            unhit_start = cache_unhit_offset[idx]
@@ -2153,7 +1924,6 @@ index 951f4d86..44f6087d 100644
 +            # insert path kv cache
 +            # match_prefix, _ = self.match_prefix(path_token_ids)
 +            new_prefix_len = self.insert(path_token_ids, path_kv_indices.clone())
-+
 +            # print(
 +            #     f"insert {len(path_token_ids)-new_prefix_len}, {len(path_token_ids)=} {new_prefix_len=}"
 +            # )
@@ -2205,10 +1975,6 @@ index 951f4d86..44f6087d 100644
 +                kv_indices[unhit_start : unhit_start + new_prefix_len - hit_len]
 +            )
 +
-+
-+            # if req.first_req is None:
-+            #     print(f"{len(path_token_ids)=}, {new_prefix_len=}, free [{unhit_start}, {unhit_start + new_prefix_len - hit_len}]")
-+
 +            if not finished:  # update the prefix_indices in token_to_kv_pool
 +                new_indices, new_last_node = self.match_prefix(
 +                    path_token_ids, just_look=True
@@ -2258,8 +2024,6 @@ index 951f4d86..44f6087d 100644
 +                self.token_to_kv_pool_allocator.free(
 +                    kv_indices[prefix_len : prefix_len + query_len]
 +                )
-+                # self.dec_lock_ref_nodes(req.first_req.last_node)
-+                # self.req_to_token_pool.free(req.first_req.req_pool_idx)
 +                # print(f"free query {query_len} tokens")
 +
 +            # if (
@@ -2288,7 +2052,7 @@ index 951f4d86..44f6087d 100644
      def cache_finished_req(self, req: Req):
          """Cache request when it finishes."""
          if self.disable:
-@@ -180,25 +481,50 @@ class RadixCache(BasePrefixCache):
+@@ -180,25 +472,49 @@ class RadixCache(BasePrefixCache):
              req.req_pool_idx, : len(token_ids)
          ]
 
@@ -2298,7 +2062,6 @@ index 951f4d86..44f6087d 100644
 -            self.token_to_kv_pool_allocator.free(kv_indices[page_aligned_len:])
 +        # two case for dep req: 1) only prefill 2) prefill + decode
 +        # one case for normal req: prefill or prefill + decode
-+        # print(f"{req.status=}, {req.already_cache_unfinish}")
 +        if (
 +            req.status in [ReqStatus.QUERY, ReqStatus.DUMMY]
 +            and not req.already_cache_unfinish
@@ -2357,7 +2120,7 @@ index 951f4d86..44f6087d 100644
 
      def cache_unfinished_req(self, req: Req):
          """Cache request when it is unfinished."""
-@@ -210,38 +536,50 @@ class RadixCache(BasePrefixCache):
+@@ -210,38 +526,50 @@ class RadixCache(BasePrefixCache):
              req.req_pool_idx, : len(token_ids)
          ]
 
@@ -2436,7 +2199,7 @@ index 951f4d86..44f6087d 100644
 
      def pretty_print(self):
          self._print_helper(self.root_node, 0)
-@@ -250,22 +588,250 @@ class RadixCache(BasePrefixCache):
+@@ -250,22 +578,250 @@ class RadixCache(BasePrefixCache):
      def total_size(self):
          return self._total_size_helper()
 
@@ -2688,7 +2451,7 @@ index 951f4d86..44f6087d 100644
              self.token_to_kv_pool_allocator.free(x.value)
              num_evicted += len(x.value)
              self._delete_leaf(x)
-@@ -273,6 +839,11 @@ class RadixCache(BasePrefixCache):
+@@ -273,6 +829,11 @@ class RadixCache(BasePrefixCache):
              if len(x.parent.children) == 0:
                  heapq.heappush(leaves, x.parent)
 
@@ -2700,7 +2463,7 @@ index 951f4d86..44f6087d 100644
      def inc_lock_ref(self, node: TreeNode):
          if self.disable:
              return 0
-@@ -287,6 +858,23 @@ class RadixCache(BasePrefixCache):
+@@ -287,6 +848,23 @@ class RadixCache(BasePrefixCache):
              node = node.parent
          return delta
 
@@ -2724,7 +2487,7 @@ index 951f4d86..44f6087d 100644
      def dec_lock_ref(self, node: TreeNode):
          if self.disable:
              return 0
-@@ -301,6 +889,18 @@ class RadixCache(BasePrefixCache):
+@@ -301,6 +879,18 @@ class RadixCache(BasePrefixCache):
              node = node.parent
          return delta
 
@@ -2743,7 +2506,7 @@ index 951f4d86..44f6087d 100644
      def evictable_size(self):
          return self.evictable_size_
 
-@@ -320,24 +920,39 @@ class RadixCache(BasePrefixCache):
+@@ -320,24 +910,39 @@ class RadixCache(BasePrefixCache):
          return torch.concat(values)
 
      ##### Internal Helper Functions #####
@@ -2788,7 +2551,7 @@ index 951f4d86..44f6087d 100644
                  node = child
                  key = key[prefix_len:]
 
-@@ -362,6 +977,7 @@ class RadixCache(BasePrefixCache):
+@@ -362,6 +967,7 @@ class RadixCache(BasePrefixCache):
 
      def _insert_helper(self, node: TreeNode, key: List, value):
          node.last_access_time = time.time()
@@ -2796,7 +2559,7 @@ index 951f4d86..44f6087d 100644
          if len(key) == 0:
              return 0
 
-@@ -390,6 +1006,19 @@ class RadixCache(BasePrefixCache):
+@@ -390,6 +996,19 @@ class RadixCache(BasePrefixCache):
              new_node.value = value
              node.children[child_key] = new_node
              self.evictable_size_ += len(value)
@@ -2816,7 +2579,7 @@ index 951f4d86..44f6087d 100644
          return total_prefix_length
 
      def _print_helper(self, node: TreeNode, indent: int):
-@@ -443,11 +1072,96 @@ class RadixCache(BasePrefixCache):
+@@ -443,11 +1062,96 @@ class RadixCache(BasePrefixCache):
          return ret_list
 
 
@@ -2914,10 +2677,10 @@ index 951f4d86..44f6087d 100644
      tree.insert("Hello_L.A.!")
      # tree.insert("Hello_world! Happy")
      # tree.insert("I love you!")
-diff --git python/sglang/srt/model_executor/forward_batch_info.py python/sglang/srt/model_executor/forward_batch_info.py
+diff --git a/python/sglang/srt/model_executor/forward_batch_info.py b/python/sglang/srt/model_executor/forward_batch_info.py
 index 11d90882..04f34570 100644
---- python/sglang/srt/model_executor/forward_batch_info.py
-+++ python/sglang/srt/model_executor/forward_batch_info.py
+--- a/python/sglang/srt/model_executor/forward_batch_info.py
++++ b/python/sglang/srt/model_executor/forward_batch_info.py
 @@ -222,6 +222,13 @@ class ForwardBatch:
      # For Qwen2-VL
      mrope_positions: torch.Tensor = None
@@ -2942,10 +2705,10 @@ index 11d90882..04f34570 100644
              extend_input_logprob_token_ids_gpu=extend_input_logprob_token_ids_gpu,
          )
 
-diff --git python/sglang/srt/model_executor/model_runner.py python/sglang/srt/model_executor/model_runner.py
+diff --git a/python/sglang/srt/model_executor/model_runner.py b/python/sglang/srt/model_executor/model_runner.py
 index 1b447b2b..17678297 100644
---- python/sglang/srt/model_executor/model_runner.py
-+++ python/sglang/srt/model_executor/model_runner.py
+--- a/python/sglang/srt/model_executor/model_runner.py
++++ b/python/sglang/srt/model_executor/model_runner.py
 @@ -102,6 +102,7 @@ class ModelRunner:
          is_draft_worker: bool = False,
          req_to_token_pool: Optional[ReqToTokenPool] = None,
@@ -2995,10 +2758,10 @@ index 1b447b2b..17678297 100644
          return max_num_token
 
      def init_memory_pool(
-diff --git python/sglang/srt/openai_api/adapter.py python/sglang/srt/openai_api/adapter.py
+diff --git a/python/sglang/srt/openai_api/adapter.py b/python/sglang/srt/openai_api/adapter.py
 index e6a7d998..1ee61447 100644
---- python/sglang/srt/openai_api/adapter.py
-+++ python/sglang/srt/openai_api/adapter.py
+--- a/python/sglang/srt/openai_api/adapter.py
++++ b/python/sglang/srt/openai_api/adapter.py
 @@ -1227,6 +1227,9 @@ async def v1_chat_completions(tokenizer_manager, raw_request: Request):
      all_requests = [ChatCompletionRequest(**request_json)]
      adapted_request, request = v1_chat_generate_request(all_requests, tokenizer_manager)
@@ -3009,10 +2772,10 @@ index e6a7d998..1ee61447 100644
      if adapted_request.stream:
          parser_dict = {}
          reasoning_parser_dict = {}
-diff --git python/sglang/srt/openai_api/protocol.py python/sglang/srt/openai_api/protocol.py
+diff --git a/python/sglang/srt/openai_api/protocol.py b/python/sglang/srt/openai_api/protocol.py
 index 0b614832..c5523993 100644
---- python/sglang/srt/openai_api/protocol.py
-+++ python/sglang/srt/openai_api/protocol.py
+--- a/python/sglang/srt/openai_api/protocol.py
++++ b/python/sglang/srt/openai_api/protocol.py
 @@ -298,6 +298,13 @@ class ToolChoice(BaseModel):
      type: Literal["function"] = Field(default="function", examples=["function"])
 
@@ -3036,10 +2799,10 @@ index 0b614832..c5523993 100644
 
  class FunctionResponse(BaseModel):
      """Function response."""
-diff --git python/sglang/srt/server_args.py python/sglang/srt/server_args.py
-index dc927f09..8374bee0 100644
---- python/sglang/srt/server_args.py
-+++ python/sglang/srt/server_args.py
+diff --git a/python/sglang/srt/server_args.py b/python/sglang/srt/server_args.py
+index dc927f09..1936699f 100644
+--- a/python/sglang/srt/server_args.py
++++ b/python/sglang/srt/server_args.py
 @@ -67,9 +67,14 @@ class ServerArgs:
      max_total_tokens: Optional[int] = None
      chunked_prefill_size: Optional[int] = None
@@ -3055,19 +2818,17 @@ index dc927f09..8374bee0 100644
      page_size: int = 1
 
      # Other runtime options
-@@ -174,6 +179,11 @@ class ServerArgs:
+@@ -174,6 +179,9 @@ class ServerArgs:
      flashinfer_mla_disable_ragged: bool = False
      warmups: Optional[str] = None
 
 +    disable_dummy_request: bool = False
-+    enable_cpu_compute: bool = False
-+    time_per_token: float = 0
 +    jump_forward: bool = False
 +
      # Debug tensor dumps
      debug_tensor_dump_output_folder: Optional[str] = None
      debug_tensor_dump_input_file: Optional[str] = None
-@@ -465,6 +475,12 @@ class ServerArgs:
+@@ -465,6 +473,12 @@ class ServerArgs:
              default=ServerArgs.mem_fraction_static,
              help="The fraction of the memory used for static allocation (model weights and KV cache memory pool). Use a smaller value if you see out-of-memory errors.",
          )
@@ -3080,7 +2841,7 @@ index dc927f09..8374bee0 100644
          parser.add_argument(
              "--max-running-requests",
              type=int,
-@@ -497,6 +513,31 @@ class ServerArgs:
+@@ -497,6 +511,31 @@ class ServerArgs:
              choices=["lpm", "random", "fcfs", "dfs-weight"],
              help="The scheduling policy of the requests.",
          )
@@ -3112,7 +2873,7 @@ index dc927f09..8374bee0 100644
          parser.add_argument(
              "--schedule-conservativeness",
              type=float,
-@@ -984,6 +1025,26 @@ class ServerArgs:
+@@ -984,6 +1023,16 @@ class ServerArgs:
              action="store_true",
              help="Enable hierarchical cache",
          )
@@ -3122,16 +2883,6 @@ index dc927f09..8374bee0 100644
 +            help="Enable hierarchical cache",
 +        )
 +        parser.add_argument(
-+            "--enable-cpu-compute",
-+            action="store_true",
-+            help="Enable kv cache precomputation on CPU side",
-+        )
-+        parser.add_argument(
-+            "--time-per-token",
-+            action="store_true",
-+            help="Enable kv cache precomputation on CPU side",
-+        )
-+        parser.add_argument(
 +            "--jump-forward",
 +            action="store_true",
 +            help="Enable hierarchical cache",
@@ -3139,10 +2890,3 @@ index dc927f09..8374bee0 100644
 
          # Server warmups
          parser.add_argument(
-diff --git sgl-kernel/3rdparty/cutlass sgl-kernel/3rdparty/cutlass
-index 06e560d9..3c28697b 160000
---- sgl-kernel/3rdparty/cutlass
-+++ sgl-kernel/3rdparty/cutlass
-@@ -1 +1 @@
--Subproject commit 06e560d98a5fe8acb975db2c4c26817b6c90acb1
-+Subproject commit 3c28697b9f41fee4517b1758ffe83a85ac3ce2b4
